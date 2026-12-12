@@ -65,8 +65,13 @@ export default function ProfilePage() {
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
 
+  // Hydrate the form from the saved profile once it loads. The ref guard
+  // prevents a later profile refresh from overwriting edits the user is
+  // currently typing (e.g. after an email-change confirmation refresh).
+  const hydratedRef = useRef(false);
   useEffect(() => {
-    if (profile) {
+    if (profile && !hydratedRef.current) {
+      hydratedRef.current = true;
       setFullName(
         profile.full_name ||
           [profile.first_name, profile.last_name].filter(Boolean).join(" ")
@@ -115,6 +120,7 @@ export default function ProfilePage() {
 
       const { error } = await updateProfile({ avatar_url: publicUrl });
       if (error) throw error;
+      hydratedRef.current = true;
       setAvatarUrl(publicUrl);
       toast({ title: "Profile picture updated" });
     } catch (err: any) {
@@ -133,6 +139,7 @@ export default function ProfilePage() {
     try {
       const { error } = await updateProfile({ avatar_url: null });
       if (error) throw error;
+      hydratedRef.current = true;
       setAvatarUrl(null);
       toast({ title: "Profile picture removed" });
     } catch (err: any) {
@@ -160,6 +167,7 @@ export default function ProfilePage() {
       agency_name: agencyName.trim() || null,
     });
     setSavingProfile(false);
+    hydratedRef.current = true;
     if (error) {
       setProfileError(error.message || "Could not save your profile. Please try again.");
       return;

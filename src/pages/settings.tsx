@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
@@ -135,7 +135,7 @@ function formatDate(value: string | null) {
 }
 
 export default function SettingsPage() {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const { toast } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -145,6 +145,7 @@ export default function SettingsPage() {
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
   const [privacy, setPrivacy] = useState<Privacy>(DEFAULT_PRIVACY);
   const [savingPrefs, setSavingPrefs] = useState(false);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const [subscription, setSubscription] = useState<Subscription>(null);
   const [billingHistory, setBillingHistory] = useState<BillingRow[]>([]);
@@ -200,50 +201,58 @@ export default function SettingsPage() {
     void load();
   }, [load]);
 
-  const saveSettings = async (
+  // Saves are queued so rapid toggles cannot race: each upsert waits for the
+  // previous one, and the last queued snapshot always wins.
+  const saveSettings = (
     next: { notifications: Notifications; preferences: Preferences; privacy: Privacy },
     successMessage: string
   ) => {
     if (!user) return;
     setSavingPrefs(true);
-    const { error } = await supabase.from("user_settings").upsert(
-      {
-        user_id: user.id,
-        notifications: next.notifications,
-        preferences: next.preferences,
-        privacy: next.privacy,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id" }
-    );
-    setSavingPrefs(false);
-    if (error) {
-      toast({
-        title: "Could not save settings",
-        description: error.message,
-        variant: "destructive",
+    saveQueueRef.current = saveQueueRef.current
+      .catch(() => undefined)
+      .then(async () => {
+        const { error } = await supabase.from("user_settings").upsert(
+          {
+            user_id: user.id,
+            notifications: next.notifications,
+            preferences: next.preferences,
+            privacy: next.privacy,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "user_id" }
+        );
+        if (error) {
+          toast({
+            title: "Could not save settings",
+            description: error.message,
+            variant: "destructive",
+          });
+          return;
+        }
+        toast({ title: successMessage });
+      })
+      .finally(() => {
+        setSavingPrefs(false);
       });
-      return;
-    }
-    toast({ title: successMessage });
   };
 
   const toggleNotification = (key: keyof Notifications, value: boolean) => {
     const next = { ...notifications, [key]: value };
     setNotifications(next);
-    void saveSettings({ notifications: next, preferences, privacy }, "Notification preferences saved");
+    saveSettings({ notifications: next, preferences, privacy }, "Notification preferences saved");
   };
 
   const togglePreference = (key: keyof Preferences, value: boolean | string) => {
     const next = { ...preferences, [key]: value };
     setPreferences(next);
-    void saveSettings({ notifications, preferences: next, privacy }, "Account preferences saved");
+    saveSettings({ notifications, preferences: next, privacy }, "Account preferences saved");
   };
 
   const togglePrivacy = (key: keyof Privacy, value: boolean | string) => {
     const next = { ...privacy, [key]: value };
     setPrivacy(next);
-    void saveSettings({ notifications, preferences, privacy: next }, "Privacy settings saved");
+    saveSettings({ notifications, preferences, privacy: next }, "Privacy settings saved");
   };
 
   const handleDisconnect = async (row: IntegrationRow) => {
