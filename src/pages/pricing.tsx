@@ -24,6 +24,7 @@ import {
   AlertTriangle,
   CheckCircle2,
 } from "lucide-react";
+import { PLAN_FEATURES, FREE_AI_MONTHLY_LIMIT } from "@/lib/plans";
 
 type PlanDef = {
   key: PlanKey;
@@ -36,39 +37,26 @@ type PlanDef = {
   highlighted?: boolean;
 };
 
+// Exact Ahbee AI subscription structure — do not move features between plans.
 const PLANS: PlanDef[] = [
   {
     key: "growth",
     name: "Growth",
     price: "$10",
     period: "/month",
-    description: "For freelancers and small agencies getting started with AI marketing.",
+    description: "Premium marketing tools for growing agencies.",
     icon: Rocket,
-    features: [
-      "AI Marketing Assistant",
-      "AI Content Generator",
-      "SEO Audit tool",
-      "Client Management",
-      "Website Builder",
-      "Email Marketing drafts",
-      "Marketing Reports",
-    ],
+    features: PLAN_FEATURES.growth,
   },
   {
     key: "business_pro",
     name: "Business Pro",
     price: "$15",
     period: "/month",
-    description: "Everything in Growth, plus advanced SEO tools and brand visibility.",
+    description: "Everything in Growth, plus SEO and visibility tools.",
     icon: Building2,
     highlighted: true,
-    features: [
-      "Everything in Growth",
-      "Advanced SEO tools",
-      "Google Search Console integration",
-      "Ah Bee Brand Spotlight",
-      "Priority support",
-    ],
+    features: PLAN_FEATURES.business_pro,
   },
 ];
 
@@ -171,14 +159,17 @@ export default function PricingPage() {
               $0<span className="text-base font-normal text-muted-foreground">/month</span>
             </p>
             <ul className="mt-4 space-y-2 text-sm">
-              {["AI Marketing Assistant", "Core marketing tools", "Client Management"].map(
-                (f) => (
-                  <li key={f} className="flex items-start gap-2">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
-                    <span>{f}</span>
-                  </li>
-                )
-              )}
+              {PLAN_FEATURES.free.map((f) => (
+                <li key={f} className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
+                  <span>
+                    {f}
+                    {f === "Limited AI usage"
+                      ? ` (${FREE_AI_MONTHLY_LIMIT} AI generations/month)`
+                      : ""}
+                  </span>
+                </li>
+              ))}
             </ul>
           </CardContent>
           <CardFooter>

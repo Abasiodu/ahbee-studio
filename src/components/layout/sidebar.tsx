@@ -23,28 +23,53 @@ import {
   LogOut,
   Globe,
   Plug,
+  Lock,
+  Sparkles,
+  Megaphone,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
+import { useSubscription } from "@/hooks/useSubscription";
+import {
+  FEATURE_MIN_PLAN,
+  PLAN_LABELS,
+  type FeatureKey,
+  type PlanTier,
+} from "@/lib/plans";
 
-const navigation = [
-  { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
-  { title: "AI Assistant", url: "/ai-assistant", icon: Bot },
+type NavItem = {
+  title: string;
+  url: string;
+  icon: any;
+  feature?: FeatureKey;
+};
+
+const navigation: NavItem[] = [
+  { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard, feature: "unified_dashboard" },
+  { title: "AI Assistant", url: "/ai-assistant", icon: Bot, feature: "ai_assistant" },
   { title: "Content Generator", url: "/content-generator", icon: FileText },
-  { title: "SEO Audit", url: "/seo-audit", icon: Search },
-  { title: "Clients", url: "/clients", icon: Users },
+  { title: "SEO Audit", url: "/seo-audit", icon: Search, feature: "seo_audits" },
+  { title: "Clients", url: "/clients", icon: Users, feature: "connected_accounts" },
   { title: "Website Builder", url: "/website-builder", icon: Globe },
-  { title: "Email Marketing", url: "/email-marketing", icon: Mail },
-  { title: "Reports", url: "/reports", icon: BarChart3 },
-  { title: "Integrations", url: "/integrations", icon: Plug },
+  { title: "Email Marketing", url: "/email-marketing", icon: Mail, feature: "email_marketing" },
+  { title: "Reports", url: "/reports", icon: BarChart3, feature: "unified_dashboard" },
+  { title: "Integrations", url: "/integrations", icon: Plug, feature: "integrations" },
+  { title: "Brand Spotlight", url: "/brand-spotlight", icon: Megaphone, feature: "brand_spotlight" },
   { title: "Profile", url: "/profile", icon: Users },
   { title: "Settings", url: "/settings", icon: Settings },
 ];
+
+function requiredPlanLabel(feature?: FeatureKey): string | null {
+  if (!feature) return null;
+  const required: PlanTier = FEATURE_MIN_PLAN[feature];
+  return required === "free" ? null : PLAN_LABELS[required];
+}
 
 export function SidebarNav() {
   const location = useLocation();
   const navigate = useNavigate();
   const { signOut } = useAuth();
+  const { plan, loading: planLoading, hasFeature } = useSubscription();
 
   const handleSignOut = async () => {
     await signOut();
@@ -69,15 +94,34 @@ export function SidebarNav() {
           <SidebarMenu>
             {navigation.map((item) => {
               const isActive = location.pathname === item.url;
+              const locked =
+                !planLoading && !!item.feature && !hasFeature(item.feature);
+              const requiredLabel = locked ? requiredPlanLabel(item.feature) : null;
               return (
                 <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild isActive={isActive} tooltip={item.title}>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={isActive}
+                    tooltip={
+                      locked && requiredLabel
+                        ? `${item.title} — ${requiredLabel} plan`
+                        : item.title
+                    }
+                  >
                     <Link
                       to={item.url}
                       className="flex items-center gap-3 w-full px-3 py-2 text-sm font-medium transition-colors"
                     >
                       <item.icon className="w-4 h-4 shrink-0" />
-                      <span className="group-data-[collapsible=icon]:hidden">{item.title}</span>
+                      <span className="group-data-[collapsible=icon]:hidden flex-1">
+                        {item.title}
+                      </span>
+                      {locked && (
+                        <span className="group-data-[collapsible=icon]:hidden flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-orange-500">
+                          <Lock className="w-3 h-3" />
+                          {requiredLabel}
+                        </span>
+                      )}
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -88,6 +132,38 @@ export function SidebarNav() {
       </SidebarContent>
 
       <SidebarFooter className="px-4 py-4 border-t border-border">
+        {!planLoading && plan === "free" && (
+          <div
+            className="mb-3 flex items-center gap-3 px-3 py-2.5 rounded-lg bg-orange-500/10 text-orange-600 cursor-pointer transition-colors hover:bg-orange-500/20"
+            onClick={() => navigate("/pricing")}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") navigate("/pricing");
+            }}
+          >
+            <Sparkles className="w-4 h-4 shrink-0" />
+            <span className="group-data-[collapsible=icon]:hidden text-sm font-medium">
+              Upgrade to Growth — $10/mo
+            </span>
+          </div>
+        )}
+        {!planLoading && plan === "growth" && (
+          <div
+            className="mb-3 flex items-center gap-3 px-3 py-2.5 rounded-lg bg-orange-500/10 text-orange-600 cursor-pointer transition-colors hover:bg-orange-500/20"
+            onClick={() => navigate("/pricing")}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") navigate("/pricing");
+            }}
+          >
+            <Sparkles className="w-4 h-4 shrink-0" />
+            <span className="group-data-[collapsible=icon]:hidden text-sm font-medium">
+              Upgrade to Business Pro — $15/mo
+            </span>
+          </div>
+        )}
         <div
           className={cn(
             "flex items-center gap-3 px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-accent rounded-lg cursor-pointer transition-colors",

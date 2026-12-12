@@ -1,6 +1,7 @@
 import { defineHandler } from "nitro";
 import { createError, getQuery, sendRedirect } from "nitro/h3";
 import { getGoogleConfig, getServiceClient, GSC_PROVIDER, GSC_SCOPE } from "../../../../utils/gsc";
+import { requirePlan } from "../../../../utils/plans";
 
 export default defineHandler(async (event) => {
   const { clientId } = getGoogleConfig();
@@ -16,6 +17,9 @@ export default defineHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: "Invalid or expired session" });
   }
   const userId = data.user.id;
+
+  // Connecting Search Console for visibility analysis requires Business Pro.
+  await requirePlan(userId, "business_pro");
 
   // Mark the integration as pending while the user completes OAuth.
   const { error: upsertError } = await supabase.from("integrations").upsert(

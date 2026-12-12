@@ -1,7 +1,16 @@
 import { defineHandler } from "nitro";
 import { readBody, createError } from "nitro/h3";
+import { verifyUser } from "../../utils/gsc";
+import { consumeFreeAiUsage, getUserPlan } from "../../utils/plans";
 
 export default defineHandler(async (event) => {
+  // AI usage is plan-gated server-side: Free gets a limited monthly quota,
+  // Growth/Business Pro are unlimited. The plan comes only from the
+  // webhook-written subscriptions row — never from the client.
+  const userId = await verifyUser(event);
+  const plan = await getUserPlan(userId);
+  await consumeFreeAiUsage(userId, plan);
+
   const apiKey = process.env.OPENROUTER_API_KEY;
 
   if (!apiKey) {

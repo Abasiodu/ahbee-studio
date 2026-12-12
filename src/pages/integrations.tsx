@@ -13,6 +13,8 @@ import {
   type GscProperty,
   type GscStatus,
 } from "@/lib/gsc";
+import { useSubscription } from "@/hooks/useSubscription";
+import { PLAN_LABELS, PLAN_PRICES } from "@/lib/plans";
 import {
   Card,
   CardContent,
@@ -136,6 +138,8 @@ const GSC_ID = "google_search_console";
 
 export default function IntegrationsPage() {
   const { user } = useAuth();
+  const { plan, hasFeature } = useSubscription();
+  const canUseVisibility = hasFeature("website_visibility");
   const [searchParams, setSearchParams] = useSearchParams();
   const [integrations, setIntegrations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -164,6 +168,8 @@ export default function IntegrationsPage() {
   }, [user]);
 
   const loadGscStatus = useCallback(async () => {
+    // Search Console visibility is Business Pro only — skip probing below that tier.
+    if (!canUseVisibility) return null;
     try {
       const status = await getGscStatus();
       setGscStatus(status);
@@ -172,7 +178,7 @@ export default function IntegrationsPage() {
       // Status endpoint may fail before server env is configured; fall back to DB row.
       return null;
     }
-  }, []);
+  }, [canUseVisibility]);
 
   useEffect(() => {
     if (!user) return;
@@ -293,6 +299,40 @@ export default function IntegrationsPage() {
   };
 
   const renderGscCard = (option: IntegrationOption) => {
+    // Website visibility analysis (Search Console) is Business Pro only.
+    // Growth keeps marketing integrations + connected accounts, but the
+    // visibility connection itself requires Business Pro.
+    if (!canUseVisibility) {
+      return (
+        <Card key={option.id} className="flex flex-col border-orange-500/30">
+          <CardHeader>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                <option.icon className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <CardTitle className="text-base">{option.name}</CardTitle>
+                <CardDescription className="text-xs">
+                  {option.category} · {PLAN_LABELS.business_pro}
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="flex-1 space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Website visibility analysis with Google Search Console is a Business Pro feature
+              ({PLAN_PRICES.business_pro}/month). You are on the {PLAN_LABELS[plan]} plan.
+            </p>
+          </CardContent>
+          <CardFooter>
+            <Button asChild className="w-full">
+              <a href="/pricing">Upgrade to Business Pro</a>
+            </Button>
+          </CardFooter>
+        </Card>
+      );
+    }
+
     const row = integrations.find((i) => i.provider === GSC_ID) || gscStatus;
     const isConnected = row?.status === "connected";
     const isError = row?.status === "error";

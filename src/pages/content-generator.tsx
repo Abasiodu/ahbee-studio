@@ -5,6 +5,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { callOpenRouter } from "@/lib/api";
 import { formatRelativeDate } from "@/lib/utils";
+import { UpgradeBanner } from "@/components/subscription/upgrade-banner";
+import { FREE_AI_MONTHLY_LIMIT } from "@/lib/plans";
 import {
   Card,
   CardContent,
@@ -267,6 +269,13 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
           <p className="text-destructive">{error}</p>
         </div>
       )}
+
+      <UpgradeBanner />
+
+      <p className="text-xs text-muted-foreground">
+        Free plan includes limited AI usage ({FREE_AI_MONTHLY_LIMIT} generations/month). Growth and
+        Business Pro include unlimited AI usage.
+      </p>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Configuration panel */}

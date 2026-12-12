@@ -1,7 +1,14 @@
 import { defineHandler } from "nitro";
 import { readBody, createError } from "nitro/h3";
+import { verifyUser } from "../../utils/gsc";
+import { requirePlan } from "../../utils/plans";
 
 export default defineHandler(async (event) => {
+  // SEO audits (incl. visibility analysis + improvement recommendations)
+  // are Business Pro only — enforced here regardless of the frontend.
+  const userId = await verifyUser(event);
+  await requirePlan(userId, "business_pro");
+
   const body = await readBody<{ url: string }>(event);
 
   if (!body?.url) {

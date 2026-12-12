@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { startPaddleCheckout, cancelPaddleSubscription, type PlanKey } from "@/lib/paddle";
+import { PLAN_FEATURES, PLAN_LABELS, normalizePlan } from "@/lib/plans";
 import { useToast } from "@/components/ui/use-toast";
 import {
   Card,
@@ -330,9 +331,8 @@ export default function SettingsPage() {
 
   if (!user) return null;
 
-  const planLabel = subscription?.plan
-    ? subscription.plan.charAt(0).toUpperCase() + subscription.plan.slice(1)
-    : "Free";
+  const effectivePlan = normalizePlan(subscription?.plan);
+  const planLabel = PLAN_LABELS[effectivePlan];
   const isPaidPlan = !!subscription && subscription.plan !== "free";
   const hasProvider = !!subscription?.provider;
   const isPaddle = subscription?.provider === "paddle";
@@ -405,6 +405,15 @@ export default function SettingsPage() {
                     {formatDate(subscription?.current_period_end || null)}
                   </p>
                 </div>
+              </div>
+
+              <div className="rounded-lg border border-border bg-muted/40 p-4 text-sm">
+                <p className="font-medium">Your {planLabel} plan includes</p>
+                <ul className="mt-2 space-y-1 text-muted-foreground">
+                  {PLAN_FEATURES[effectivePlan].map((f) => (
+                    <li key={f}>✓ {f}</li>
+                  ))}
+                </ul>
               </div>
 
               {!hasProvider ? (

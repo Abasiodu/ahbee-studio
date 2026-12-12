@@ -1,6 +1,7 @@
 import { defineHandler } from "nitro";
 import { readBody, createError } from "nitro/h3";
 import { getIntegrationRow, googleFetch, verifyUser } from "../../../../utils/gsc";
+import { requirePlan } from "../../../../utils/plans";
 
 function isoDate(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -18,6 +19,8 @@ function normalizeRows(rows: any[] | undefined, keyName: string) {
 
 export default defineHandler(async (event) => {
   const userId = await verifyUser(event);
+  // Website visibility analysis (Search Console data) is Business Pro only.
+  await requirePlan(userId, "business_pro");
   const body = await readBody<{ startDate?: string; endDate?: string }>(event);
 
   const row = await getIntegrationRow(userId);

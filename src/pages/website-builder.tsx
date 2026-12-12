@@ -16,6 +16,7 @@ import {
   type WebsiteTemplate,
 } from "@/lib/website-templates";
 import { SiteRenderer } from "@/components/website/site-renderer";
+import { UpgradeBanner } from "@/components/subscription/upgrade-banner";
 import {
   Card,
   CardContent,
@@ -305,6 +306,8 @@ export default function WebsiteBuilder() {
           <p className="text-destructive">{error}</p>
         </div>
       )}
+
+      <UpgradeBanner />
 
       {view === "dashboard" && (
         <Card>

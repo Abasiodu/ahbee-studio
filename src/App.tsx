@@ -23,8 +23,11 @@ import AuthCallbackPage from "./pages/auth/callback";
 import ProfilePage from "./pages/profile";
 import SettingsPage from "./pages/settings";
 import PricingPage from "./pages/pricing";
+import BrandSpotlightPage from "./pages/brand-spotlight";
 import { useAuth } from "@/hooks/useAuth";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { FeatureGate } from "@/components/subscription/feature-gate";
+import type { FeatureKey } from "@/lib/plans";
 
 const queryClient = new QueryClient();
 
@@ -44,6 +47,16 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (loading) return <LoadingScreen />;
   if (!isAuthenticated) return <Navigate to="/auth/login" replace />;
   return <>{children}</>;
+}
+
+/**
+ * Route-level plan gate. The page itself stays mounted (so existing
+ * features are preserved); FeatureGate swaps in an upgrade prompt when
+ * the user's plan does not include the feature. Server routes and RLS
+ * enforce the same tiers independently.
+ */
+function PlanRoute({ feature, children }: { feature: FeatureKey; children: React.ReactNode }) {
+  return <FeatureGate feature={feature}>{children}</FeatureGate>;
 }
 
 function AuthRoute({ children }: { children: React.ReactNode }) {
@@ -75,18 +88,19 @@ const App = () => (
               </ProtectedRoute>
             }
           >
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/ai-assistant" element={<AIAssistant />} />
+            <Route path="/dashboard" element={<PlanRoute feature="unified_dashboard"><Dashboard /></PlanRoute>} />
+            <Route path="/ai-assistant" element={<PlanRoute feature="ai_assistant"><AIAssistant /></PlanRoute>} />
             <Route path="/content-generator" element={<ContentGenerator />} />
-            <Route path="/seo-audit" element={<SEOAudit />} />
-            <Route path="/clients" element={<ClientsPage />} />
+            <Route path="/seo-audit" element={<PlanRoute feature="seo_audits"><SEOAudit /></PlanRoute>} />
+            <Route path="/clients" element={<PlanRoute feature="connected_accounts"><ClientsPage /></PlanRoute>} />
             <Route path="/website-builder" element={<WebsiteBuilder />} />
-            <Route path="/email-marketing" element={<EmailMarketing />} />
-            <Route path="/reports" element={<ReportsPage />} />
-            <Route path="/integrations" element={<IntegrationsPage />} />
+            <Route path="/email-marketing" element={<PlanRoute feature="email_marketing"><EmailMarketing /></PlanRoute>} />
+            <Route path="/reports" element={<PlanRoute feature="unified_dashboard"><ReportsPage /></PlanRoute>} />
+            <Route path="/integrations" element={<PlanRoute feature="integrations"><IntegrationsPage /></PlanRoute>} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/pricing" element={<PricingPage />} />
+            <Route path="/brand-spotlight" element={<BrandSpotlightPage />} />
             {/* Legacy combined page — redirect so old links/bookmarks keep working */}
             <Route path="/auth/profile" element={<Navigate to="/profile" replace />} />
           </Route>

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { getGscStatus, getGscData, type GscData, type GscRow } from "@/lib/gsc";
+import { useSubscription } from "@/hooks/useSubscription";
 import {
   Card,
   CardContent,
@@ -65,6 +66,8 @@ function fmtPos(p: number): string {
 }
 
 export function GscPanel() {
+  const { plan, loading: planLoading, hasFeature } = useSubscription();
+  const canUseVisibility = hasFeature("website_visibility");
   const [status, setStatus] = useState<string | null>(null);
   const [propertyName, setPropertyName] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
@@ -89,6 +92,13 @@ export function GscPanel() {
   }, []);
 
   useEffect(() => {
+    // Website visibility analysis is Business Pro only — don't even
+    // probe the GSC endpoints for lower plans.
+    if (planLoading) return;
+    if (!canUseVisibility) {
+      setChecking(false);
+      return;
+    }
     let cancelled = false;
     (async () => {
       try {
@@ -108,7 +118,7 @@ export function GscPanel() {
     return () => {
       cancelled = true;
     };
-  }, [loadData]);
+  }, [loadData, planLoading, canUseVisibility]);
 
   const applyPreset = (days: number) => {
     setRangeDays(days);
@@ -127,11 +137,37 @@ export function GscPanel() {
     loadData(customStart, customEnd);
   };
 
-  if (checking) {
+  if (checking || planLoading) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-10">
           <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!canUseVisibility) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Search className="w-5 h-5 text-orange-500" />
+            Website Visibility Analysis
+          </CardTitle>
+          <CardDescription>
+            {plan === "growth"
+              ? "Website visibility analysis (Google Search Console) is a Business Pro feature. Upgrade to Business Pro ($15/month) to see clicks, impressions, CTR and rankings here."
+              : "Website visibility analysis is available on Business Pro ($15/month). Upgrade to unlock Search Console visibility data on your dashboard."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link to="/pricing">
+            <Button>
+              <Search className="w-4 h-4 mr-2" />
+              Upgrade to Business Pro
+            </Button>
+          </Link>
         </CardContent>
       </Card>
     );

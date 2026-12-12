@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { callOpenRouter } from "@/lib/api";
 import { getGscStatus, getGscData } from "@/lib/gsc";
+import { useSubscription } from "@/hooks/useSubscription";
 import { cn, formatRelativeDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +35,8 @@ type ChatMessage = { role: string; content: string };
 
 export default function AIAssistant() {
   const { user } = useAuth();
+  const { hasFeature } = useSubscription();
+  const canUseVisibility = hasFeature("website_visibility");
   const [conversations, setConversations] = useState<any[]>([]);
   const [activeConversation, setActiveConversation] = useState<any | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -62,6 +65,8 @@ export default function AIAssistant() {
     if (!user) return;
     loadConversations();
     (async () => {
+      // Search Console visibility context is Business Pro only.
+      if (!canUseVisibility) return;
       try {
         const s = await getGscStatus();
         if (s?.status === "connected" && s?.property_id) {
@@ -168,7 +173,7 @@ export default function AIAssistant() {
         // If the user asks about their Search Console data, fetch the real
         // numbers first and give them to the AI as context.
         const wantsGsc = /search console|gsc|clicks|impressions|\bctr\b|rankings?|search performance/i.test(text);
-        if (wantsGsc && gscConnected) {
+        if (wantsGsc && gscConnected && canUseVisibility) {
           try {
             const gsc = await getGscData();
             const fmtRow = (r: any) =>
@@ -362,7 +367,7 @@ export default function AIAssistant() {
             </Button>
           </div>
 
-          {gscConnected && (
+          {gscConnected && canUseVisibility && (
             <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-border bg-muted/30">
               <span className="text-xs text-muted-foreground">
                 Search Console connected{gscProperty ? `: ${gscProperty}` : ""}

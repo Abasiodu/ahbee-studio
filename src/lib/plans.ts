@@ -1,0 +1,99 @@
+export type PlanTier = "free" | "growth" | "business_pro";
+
+export const PLAN_RANK: Record<PlanTier, number> = {
+  free: 0,
+  growth: 1,
+  business_pro: 2,
+};
+
+export const PLAN_LABELS: Record<PlanTier, string> = {
+  free: "Free",
+  growth: "Growth",
+  business_pro: "Business Pro",
+};
+
+export const PLAN_PRICES: Record<PlanTier, string> = {
+  free: "$0",
+  growth: "$10",
+  business_pro: "$15",
+};
+
+/** Free-plan AI generations allowed per calendar month (enforced server-side). */
+export const FREE_AI_MONTHLY_LIMIT = 20;
+
+export type FeatureKey =
+  | "website_builder"
+  | "ai_usage"
+  | "email_marketing"
+  | "integrations"
+  | "connected_accounts"
+  | "unified_dashboard"
+  | "ai_assistant"
+  | "seo_audits"
+  | "website_visibility"
+  | "seo_recommendations"
+  | "brand_spotlight";
+
+export const FEATURE_MIN_PLAN: Record<FeatureKey, PlanTier> = {
+  website_builder: "free",
+  ai_usage: "free",
+  email_marketing: "growth",
+  integrations: "growth",
+  connected_accounts: "growth",
+  unified_dashboard: "growth",
+  ai_assistant: "growth",
+  seo_audits: "business_pro",
+  website_visibility: "business_pro",
+  seo_recommendations: "business_pro",
+  brand_spotlight: "business_pro",
+};
+
+export const FEATURE_LABELS: Record<FeatureKey, string> = {
+  website_builder: "Basic website builder",
+  ai_usage: "AI usage",
+  email_marketing: "Premium email marketing",
+  integrations: "Marketing integrations",
+  connected_accounts: "Connected account management",
+  unified_dashboard: "Unified marketing dashboard",
+  ai_assistant: "AI marketing assistant",
+  seo_audits: "SEO audits",
+  website_visibility: "Website visibility analysis",
+  seo_recommendations: "SEO improvement recommendations",
+  brand_spotlight: "Ahbee Brand Spotlight advertising",
+};
+
+/** Exact plan feature lists shown on the pricing page. */
+export const PLAN_FEATURES: Record<PlanTier, string[]> = {
+  free: ["Basic website builder", "Limited AI usage"],
+  growth: [
+    "Premium email marketing",
+    "Marketing integrations",
+    "Connected account management",
+    "Unified marketing dashboard",
+    "AI marketing assistant",
+  ],
+  business_pro: [
+    "Everything in Growth",
+    "SEO audits",
+    "Website visibility analysis",
+    "SEO improvement recommendations",
+    "Ahbee Brand Spotlight advertising opportunities",
+  ],
+};
+
+export function normalizePlan(plan: string | null | undefined): PlanTier {
+  if (plan === "growth" || plan === "business_pro") return plan;
+  return "free";
+}
+
+export function hasPlanAtLeast(plan: PlanTier, minimum: PlanTier): boolean {
+  return PLAN_RANK[plan] >= PLAN_RANK[minimum];
+}
+
+export function hasFeature(plan: PlanTier, feature: FeatureKey): boolean {
+  return hasPlanAtLeast(plan, FEATURE_MIN_PLAN[feature]);
+}
+
+export function requiredPlanForFeature(feature: FeatureKey): PlanTier {
+  return FEATURE_MIN_PLAN[feature];
+}

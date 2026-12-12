@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { PLAN_FEATURES, PLAN_LABELS, PLAN_PRICES } from "@/lib/plans";
 import {
   ArrowRight,
   Bot,
@@ -130,6 +131,46 @@ export default function Index() {
 
       <div className="py-20 px-6 border-t border-border">
         <div className="max-w-7xl mx-auto">
+          <h2 className="text-3xl font-bold mb-4 text-center">Simple plans that grow with your agency</h2>
+          <p className="text-center text-muted-foreground mb-12 max-w-2xl mx-auto">
+            Start free with the basic website builder and limited AI usage. Upgrade to Growth for
+            premium email marketing, integrations and the AI marketing assistant — or Business Pro
+            for SEO audits and website visibility analysis.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
+            {(
+              [
+                { key: "free" as const, name: PLAN_LABELS.free, price: PLAN_PRICES.free },
+                { key: "growth" as const, name: PLAN_LABELS.growth, price: PLAN_PRICES.growth },
+                {
+                  key: "business_pro" as const,
+                  name: PLAN_LABELS.business_pro,
+                  price: PLAN_PRICES.business_pro,
+                },
+              ]
+            ).map((tier) => (
+              <div
+                key={tier.key}
+                className={`p-6 rounded-xl border bg-card ${
+                  tier.key === "business_pro"
+                    ? "border-orange-500/60 shadow-lg shadow-orange-500/10"
+                    : "border-border"
+                }`}
+              >
+                <h3 className="font-semibold text-lg">{tier.name}</h3>
+                <p className="text-3xl font-bold mt-2">
+                  {tier.price}
+                  <span className="text-base font-normal text-muted-foreground">/month</span>
+                </p>
+                <ul className="mt-4 space-y-2 text-sm text-muted-foreground">
+                  {PLAN_FEATURES[tier.key].map((f) => (
+                    <li key={f}>✓ {f}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+
           <h2 className="text-3xl font-bold mb-12 text-center">Everything you need to manage your marketing</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             {features.map((feature) => (

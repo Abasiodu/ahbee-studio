@@ -6,6 +6,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { formatRelativeDate, cn } from "@/lib/utils";
 import { GscPanel } from "@/components/gsc-panel";
+import { useSubscription } from "@/hooks/useSubscription";
+import { PLAN_LABELS, PLAN_PRICES } from "@/lib/plans";
 import {
   Card,
   CardContent,
@@ -141,6 +143,8 @@ function buildLast14Days(
 
 export default function Dashboard() {
   const { user, profile } = useAuth();
+  const { plan, hasFeature } = useSubscription();
+  const canSeeSeo = hasFeature("seo_audits");
   const [stats, setStats] = useState({
     clients: 0,
     seoAudits: 0,
@@ -184,7 +188,8 @@ export default function Dashboard() {
 
     setStats({
       clients: clientsRes.count || 0,
-      seoAudits: seoRes.count || 0,
+      // SEO audit counts are Business Pro only — never surface them below.
+      seoAudits: canSeeSeo ? seoRes.count || 0 : 0,
       content: contentRes.count || 0,
       campaigns: campaignsRes.count || 0,
     });
@@ -192,7 +197,7 @@ export default function Dashboard() {
     setChartData(
       buildLast14Days(
         (chartClients.data || []).map((r: any) => r.created_at),
-        (chartAudits.data || []).map((r: any) => r.created_at),
+        canSeeSeo ? (chartAudits.data || []).map((r: any) => r.created_at) : [],
         (chartContent.data || []).map((r: any) => r.created_at)
       )
     );
@@ -207,9 +212,11 @@ export default function Dashboard() {
     recentClients.data?.forEach((c) =>
       activities.push({ type: "client", title: `New client: ${c.name}`, date: c.created_at })
     );
-    recentSeo.data?.forEach((s) =>
-      activities.push({ type: "seo", title: `SEO audit: ${s.url}`, date: s.created_at })
-    );
+    if (canSeeSeo) {
+      recentSeo.data?.forEach((s) =>
+        activities.push({ type: "seo", title: `SEO audit: ${s.url}`, date: s.created_at })
+      );
+    }
     recentContent.data?.forEach((c) =>
       activities.push({ type: "content", title: `Content: ${c.topic}`, date: c.created_at })
     );
@@ -252,7 +259,9 @@ export default function Dashboard() {
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {statCardDefs.map((stat) => (
+        {statCardDefs
+          .filter((stat) => stat.key !== "seoAudits" || canSeeSeo)
+          .map((stat) => (
           <Card key={stat.title}>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium">{stat.title}</CardTitle>
@@ -285,7 +294,9 @@ export default function Dashboard() {
           <CardHeader>
             <CardTitle>Activity Overview</CardTitle>
             <CardDescription>
-              Clients added, SEO audits run and content saved over the past 14 days
+              {canSeeSeo
+                ? "Clients added, SEO audits run and content saved over the past 14 days"
+                : "Clients added and content saved over the past 14 days"}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -298,7 +309,9 @@ export default function Dashboard() {
                     <YAxis allowDecimals={false} />
                     <Tooltip />
                     <Bar dataKey="clients" name="Clients" fill="#1E3A8A" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="audits" name="SEO audits" fill="#F97316" radius={[4, 4, 0, 0]} />
+                    {canSeeSeo && (
+                      <Bar dataKey="audits" name="SEO audits" fill="#F97316" radius={[4, 4, 0, 0]} />
+                    )}
                     <Bar dataKey="content" name="Content saved" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -308,7 +321,9 @@ export default function Dashboard() {
                 <BarChart3 className="w-10 h-10 mb-3 opacity-40" />
                 <p className="font-medium">No activity in the last 14 days</p>
                 <p className="text-sm mt-1 max-w-sm">
-                  Add a client, run an SEO audit or save generated content and it will appear here.
+                  {canSeeSeo
+                    ? "Add a client, run an SEO audit or save generated content and it will appear here."
+                    : "Add a client or save generated content and it will appear here."}
                 </p>
               </div>
             )}
@@ -343,7 +358,9 @@ export default function Dashboard() {
                   <Clock className="w-8 h-8 mx-auto mb-2 opacity-50" />
                   <p>No recent activities</p>
                   <p className="text-xs mt-2">
-                    Start by adding clients, running SEO audits, or generating content.
+                    {canSeeSeo
+                      ? "Start by adding clients, running SEO audits, or generating content."
+                      : "Start by adding clients or generating content."}
                   </p>
                 </div>
               )}
@@ -355,10 +372,22 @@ export default function Dashboard() {
       <div>
         <h2 className="text-lg font-semibold mb-3">Quick Actions</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {quickActions.map((action) => (
-            <QuickActionCard key={action.title} {...action} />
-          ))}
+          {quickActions
+            .filter((action) => action.href !== "/seo-audit" || canSeeSeo)
+            .map((action) => (
+              <QuickActionCard key={action.title} {...action} />
+            ))}
         </div>
+        {!canSeeSeo && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            SEO audits, website visibility analysis and SEO improvement recommendations are{" "}
+            {PLAN_LABELS.business_pro} features ({PLAN_PRICES.business_pro}/month).{" "}
+            <Link to="/pricing" className="font-medium text-orange-600 hover:underline">
+              Upgrade to {PLAN_LABELS.business_pro}
+            </Link>{" "}
+            — you are on the {PLAN_LABELS[plan]} plan.
+          </p>
+        )}
       </div>
     </div>
   );

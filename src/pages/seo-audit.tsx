@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
+import { useSubscription } from "@/hooks/useSubscription";
 import { formatRelativeDate } from "@/lib/utils";
 import {
   Card,
@@ -38,6 +39,8 @@ function parseTechnicalSeo(raw: any): Record<string, any> {
 
 export default function SEOAudit() {
   const { user } = useAuth();
+  const { hasFeature } = useSubscription();
+  const canAudit = hasFeature("seo_audits");
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [audit, setAudit] = useState<any | null>(null);
@@ -65,7 +68,7 @@ export default function SEOAudit() {
   };
 
   const runAudit = useCallback(async () => {
-    if (!url.trim()) return;
+    if (!url.trim() || !canAudit) return;
     setLoading(true);
     setError(null);
     setAudit(null);
@@ -115,7 +118,7 @@ export default function SEOAudit() {
     } finally {
       setLoading(false);
     }
-  }, [url, user]);
+  }, [url, user, canAudit]);
 
   const openHistoryItem = (item: any) => {
     setAudit(item);
@@ -205,7 +208,7 @@ export default function SEOAudit() {
                     placeholder="https://example.com"
                     className="flex-1"
                   />
-                  <Button type="submit" disabled={loading || !url.trim()} className="px-4">
+                  <Button type="submit" disabled={loading || !url.trim() || !canAudit} className="px-4">
                     {loading ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
                     ) : (

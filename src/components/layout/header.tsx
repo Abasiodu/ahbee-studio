@@ -2,10 +2,11 @@
 
 import { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Bell, User, LogOut, Settings } from "lucide-react";
+import { Bell, User, LogOut, Settings, CreditCard } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useAuth } from "@/hooks/useAuth";
+import { PlanBadge } from "@/components/subscription/plan-badge";
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "Dashboard",
@@ -20,6 +21,7 @@ const pageTitles: Record<string, string> = {
   "/profile": "Profile",
   "/settings": "Settings",
   "/pricing": "Pricing",
+  "/brand-spotlight": "Brand Spotlight",
 };
 
 export function Header() {
@@ -61,6 +63,8 @@ export function Header() {
         </div>
 
         <div className="flex items-center gap-3">
+          <PlanBadge className="hidden sm:inline-flex" />
+
           <div className="hidden md:flex items-center gap-1">
             <div className="w-2 h-2 rounded-full bg-green-500" />
             <span className="text-xs font-medium text-muted-foreground">Online</span>
@@ -121,6 +125,15 @@ export function Header() {
                     }}
                   >
                     <Settings className="w-4 h-4" /> Settings
+                  </button>
+                  <button
+                    className="flex w-full items-center gap-2 px-3 py-2 text-sm rounded-md hover:bg-accent transition-colors"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      navigate("/pricing");
+                    }}
+                  >
+                    <CreditCard className="w-4 h-4" /> Pricing &amp; plans
                   </button>
                   <button
                     className="flex w-full items-center gap-2 px-3 py-2 text-sm rounded-md hover:bg-accent transition-colors"
