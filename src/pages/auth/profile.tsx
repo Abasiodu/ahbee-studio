@@ -17,16 +17,16 @@ import { Label } from "@/components/ui/label";
 import { User, Mail, Shield, LogOut, ArrowLeft } from "lucide-react";
 
 export default function ProfilePage() {
-  const { user, profile, updateProfile, signOut, isAuthenticated } = useAuth();
+  const { user, profile, updateProfile, signOut, isAuthenticated, loading } = useAuth();
   const navigate = useNavigate();
   const [fullName, setFullName] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!loading && !isAuthenticated) {
       navigate("/auth/login");
     }
-  }, [isAuthenticated, navigate]);
+  }, [loading, isAuthenticated, navigate]);
 
   useEffect(() => {
     if (profile) {
@@ -36,6 +36,14 @@ export default function ProfilePage() {
       );
     }
   }, [profile]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-orange-500"></div>
+      </div>
+    );
+  }
 
   if (!isAuthenticated || !user) {
     return null;

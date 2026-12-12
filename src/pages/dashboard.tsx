@@ -78,6 +78,12 @@ export default function Dashboard() {
     loadRecentActivities();
   }, [user]);
 
+  // Failsafe: never leave the dashboard stuck on the spinner.
+  useEffect(() => {
+    const t = window.setTimeout(() => setLoading(false), 5000);
+    return () => window.clearTimeout(t);
+  }, []);
+
   const loadStats = async () => {
     const [clientsRes, seoRes, contentRes, campaignsRes] = await Promise.all([
       supabase.from("clients").select("*", { count: "exact", head: true }).eq("user_id", user!.id),
