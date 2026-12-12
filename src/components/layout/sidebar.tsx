@@ -58,7 +58,7 @@ export function SidebarNav() {
             <span className="text-white font-bold text-sm">A</span>
           </div>
           <span className="text-xl font-bold tracking-tight text-sidebar-foreground group-data-[collapsible=icon]:hidden">
-            Ahbee Studio
+            Ahbee AI
           </span>
         </div>
       </SidebarHeader>

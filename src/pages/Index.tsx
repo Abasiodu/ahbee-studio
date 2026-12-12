@@ -82,7 +82,7 @@ export default function Index() {
               <div className="w-8 h-8 rounded-lg bg-orange-500 flex items-center justify-center">
                 <span className="text-white font-bold text-sm">A</span>
               </div>
-              <span className="text-xl font-bold tracking-tight">Ahbee Studio</span>
+              <span className="text-xl font-bold tracking-tight">Ahbee AI</span>
             </div>
             <div className="flex items-center gap-6">
               <Link
@@ -105,7 +105,7 @@ export default function Index() {
       <div className="relative overflow-hidden py-20 px-6">
         <div className="max-w-7xl mx-auto text-center">
           <h1 className="text-5xl md:text-7xl font-bold tracking-tight mb-6">
-            Ahbee Studio
+            Ahbee AI
           </h1>
           <p className="text-xl md:text-2xl text-muted-foreground mb-8 max-w-2xl mx-auto">
             AI-powered digital marketing and agency management platform built by
@@ -151,7 +151,7 @@ export default function Index() {
             <div className="w-6 h-6 rounded-lg bg-orange-500 flex items-center justify-center">
               <span className="text-white font-bold text-xs">A</span>
             </div>
-            <span className="font-bold">Ahbee Studio</span>
+            <span className="font-bold">Ahbee AI</span>
           </div>
           <p className="text-xs text-muted-foreground">
             Developed by <a href="https://ahbeeagency.com" className="text-orange-600 hover:underline">Ahbee Agency</a>

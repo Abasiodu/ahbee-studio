@@ -51,7 +51,7 @@ export default function UpdatePasswordPage() {
             <div className="w-10 h-10 rounded-lg bg-orange-500 flex items-center justify-center">
               <span className="text-white font-bold">A</span>
             </div>
-            <span className="text-2xl font-bold tracking-tight">Ahbee Studio</span>
+            <span className="text-2xl font-bold tracking-tight">Ahbee AI</span>
           </div>
           <CardTitle>Set a new password</CardTitle>
           <CardDescription>

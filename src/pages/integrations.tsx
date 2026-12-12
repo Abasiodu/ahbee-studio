@@ -49,7 +49,7 @@ const integrationOptions: IntegrationOption[] = [
       "Create a Google Cloud project and enable the Google Analytics Data API.",
       "Create OAuth 2.0 credentials (Web application) and add this app's callback URL.",
       "Store the client ID/secret as server-side environment variables (never in the browser).",
-      "Complete the OAuth consent flow so Ahbee Studio can read your GA4 property.",
+      "Complete the OAuth consent flow so Ahbee AI can read your GA4 property.",
       "Once connected, traffic figures can be pulled into Marketing Reports automatically.",
     ],
     docsUrl: "https://developers.google.com/analytics/devguides/reporting/data/v1",
@@ -67,7 +67,7 @@ const integrationOptions: IntegrationOption[] = [
       "Create OAuth 2.0 credentials and add this app's callback URL as an authorized redirect URI.",
       "Store the client ID/secret as server-side environment variables (never in the browser).",
       "Complete the OAuth consent flow granting the webmasters.readonly scope.",
-      "Once connected, Ahbee Studio can fetch clicks, impressions, CTR and average position per query/page.",
+      "Once connected, Ahbee AI can fetch clicks, impressions, CTR and average position per query/page.",
     ],
     docsUrl: "https://developers.google.com/webmaster-tools/v1/searchanalytics/query",
     docsLabel: "Search Console API documentation",
@@ -114,7 +114,7 @@ const integrationOptions: IntegrationOption[] = [
       "Choose a provider (e.g. Resend, SendGrid, Amazon SES) and create an API key.",
       "Verify your sending domain (SPF/DKIM records) with the provider.",
       "Store the API key as a server-side environment variable (never in the browser).",
-      "Ahbee Studio will then be able to send campaigns you explicitly approve.",
+      "Ahbee AI will then be able to send campaigns you explicitly approve.",
       "Until a provider is configured, campaigns stay as drafts in Email Marketing.",
     ],
   },
@@ -189,7 +189,7 @@ export default function IntegrationsPage() {
       <div>
         <h1 className="text-2xl font-bold">Integrations</h1>
         <p className="text-muted-foreground">
-          Connect Ahbee Studio to your marketing tools and platforms
+          Connect Ahbee AI to your marketing tools and platforms
         </p>
       </div>
 

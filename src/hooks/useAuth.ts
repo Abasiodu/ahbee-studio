@@ -97,7 +97,7 @@ export function useAuth() {
         title: "Account created",
         description: needsConfirmation
           ? "Please check your email to confirm your account."
-          : "Welcome to Ahbee Studio!",
+          : "Welcome to Ahbee AI!",
       });
       return { error: null, needsConfirmation };
     },

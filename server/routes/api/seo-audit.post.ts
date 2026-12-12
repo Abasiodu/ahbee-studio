@@ -28,7 +28,7 @@ export default defineHandler(async (event) => {
     const startTime = Date.now();
     const response = await fetch(url.toString(), {
       headers: {
-        "User-Agent": "Ahbee Studio SEO Audit Bot/1.0",
+        "User-Agent": "Ahbee AI SEO Audit Bot/1.0",
       },
     });
 

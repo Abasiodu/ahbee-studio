@@ -42,11 +42,11 @@ export default function LoginPage() {
             <div className="w-10 h-10 rounded-lg bg-orange-500 flex items-center justify-center">
               <span className="text-white font-bold">A</span>
             </div>
-            <span className="text-2xl font-bold tracking-tight">Ahbee Studio</span>
+            <span className="text-2xl font-bold tracking-tight">Ahbee AI</span>
           </div>
           <CardTitle>Welcome back</CardTitle>
           <CardDescription>
-            Sign in to your Ahbee Studio account to manage your marketing activities
+            Sign in to your Ahbee AI account to manage your marketing activities
           </CardDescription>
         </CardHeader>
         <CardContent>

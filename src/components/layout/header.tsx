@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Bell, User, LogOut } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -26,7 +26,11 @@ export function Header() {
   const navigate = useNavigate();
   const { user, profile, signOut } = useAuth();
 
-  const title = pageTitles[location.pathname] || "Ahbee Studio";
+  const title = pageTitles[location.pathname] || "Ahbee AI";
+
+  useEffect(() => {
+    document.title = `${title} · Ahbee AI`;
+  }, [title]);
   const displayName =
     profile?.full_name ||
     [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") ||

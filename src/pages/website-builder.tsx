@@ -231,7 +231,7 @@ Write compelling, professional copy suitable for a ${websiteType}.`;
 
         <footer className="mt-12 pt-8 border-t border-gray-200 text-center">
           <p className="text-gray-500 text-sm">
-            Built with Ahbee Studio &copy; {new Date().getFullYear()}
+            Built with Ahbee AI &copy; {new Date().getFullYear()}
           </p>
         </footer>
       </div>

@@ -43,7 +43,7 @@ export default function ResetPasswordPage() {
               <div className="w-10 h-10 rounded-lg bg-green-500 flex items-center justify-center">
                 <MailOpen className="text-white" />
               </div>
-              <span className="text-2xl font-bold tracking-tight">Ahbee Studio</span>
+              <span className="text-2xl font-bold tracking-tight">Ahbee AI</span>
             </div>
             <CardTitle>Check your email</CardTitle>
             <CardDescription>
@@ -79,7 +79,7 @@ export default function ResetPasswordPage() {
             <div className="w-10 h-10 rounded-lg bg-orange-500 flex items-center justify-center">
               <span className="text-white font-bold">A</span>
             </div>
-            <span className="text-2xl font-bold tracking-tight">Ahbee Studio</span>
+            <span className="text-2xl font-bold tracking-tight">Ahbee AI</span>
           </div>
           <CardTitle>Reset your password</CardTitle>
           <CardDescription>

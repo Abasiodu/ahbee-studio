@@ -31,8 +31,8 @@ export default defineHandler(async (event) => {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
-        "HTTP-Referer": "https://ahbeestudio.com",
-        "X-Title": "Ahbee Studio",
+        "HTTP-Referer": "https://ahbeeagency.com",
+        "X-Title": "Ahbee AI",
       },
       body: JSON.stringify({
         model: body.model || "openrouter/auto",

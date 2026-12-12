@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 
-// Public (publishable/anon) credentials for the connected Ahbee Studio project.
+// Public (publishable/anon) credentials for the connected Ahbee AI project.
 // These are safe to expose in the browser — access is controlled by Row Level
 // Security. Never put a service_role / secret key here.
 const supabaseUrl =
