@@ -378,6 +378,11 @@ export type Database = {
           provider: string | null;
           provider_customer_id: string | null;
           provider_subscription_id: string | null;
+          paddle_customer_id: string | null;
+          paddle_subscription_id: string | null;
+          paddle_status: string | null;
+          paddle_price_id: string | null;
+          current_period_start: string | null;
           current_period_end: string | null;
           cancel_at_period_end: boolean;
           created_at: string;
@@ -391,6 +396,11 @@ export type Database = {
           provider?: string | null;
           provider_customer_id?: string | null;
           provider_subscription_id?: string | null;
+          paddle_customer_id?: string | null;
+          paddle_subscription_id?: string | null;
+          paddle_status?: string | null;
+          paddle_price_id?: string | null;
+          current_period_start?: string | null;
           current_period_end?: string | null;
           cancel_at_period_end?: boolean;
         };
@@ -402,6 +412,11 @@ export type Database = {
           provider?: string | null;
           provider_customer_id?: string | null;
           provider_subscription_id?: string | null;
+          paddle_customer_id?: string | null;
+          paddle_subscription_id?: string | null;
+          paddle_status?: string | null;
+          paddle_price_id?: string | null;
+          current_period_start?: string | null;
           current_period_end?: string | null;
           cancel_at_period_end?: boolean;
           updated_at?: string;
@@ -413,6 +428,9 @@ export type Database = {
           user_id: string;
           provider: string | null;
           provider_invoice_id: string | null;
+          paddle_transaction_id: string | null;
+          paddle_subscription_id: string | null;
+          paddle_customer_id: string | null;
           amount_cents: number | null;
           currency: string | null;
           status: string | null;
@@ -426,6 +444,9 @@ export type Database = {
           user_id: string;
           provider?: string | null;
           provider_invoice_id?: string | null;
+          paddle_transaction_id?: string | null;
+          paddle_subscription_id?: string | null;
+          paddle_customer_id?: string | null;
           amount_cents?: number | null;
           currency?: string | null;
           status?: string | null;
@@ -438,6 +459,9 @@ export type Database = {
           user_id?: string;
           provider?: string | null;
           provider_invoice_id?: string | null;
+          paddle_transaction_id?: string | null;
+          paddle_subscription_id?: string | null;
+          paddle_customer_id?: string | null;
           amount_cents?: number | null;
           currency?: string | null;
           status?: string | null;

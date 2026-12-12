@@ -1,0 +1,265 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useAuth } from "@/hooks/useAuth";
+import { startPaddleCheckout, getBillingStatus, type PlanKey } from "@/lib/paddle";
+import { useToast } from "@/components/ui/use-toast";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Check,
+  Loader2,
+  Sparkles,
+  Building2,
+  Rocket,
+  AlertTriangle,
+  CheckCircle2,
+} from "lucide-react";
+
+type PlanDef = {
+  key: PlanKey;
+  name: string;
+  price: string;
+  period: string;
+  description: string;
+  icon: any;
+  features: string[];
+  highlighted?: boolean;
+};
+
+const PLANS: PlanDef[] = [
+  {
+    key: "growth",
+    name: "Growth",
+    price: "$10",
+    period: "/month",
+    description: "For freelancers and small agencies getting started with AI marketing.",
+    icon: Rocket,
+    features: [
+      "AI Marketing Assistant",
+      "AI Content Generator",
+      "SEO Audit tool",
+      "Client Management",
+      "Website Builder",
+      "Email Marketing drafts",
+      "Marketing Reports",
+    ],
+  },
+  {
+    key: "business_pro",
+    name: "Business Pro",
+    price: "$15",
+    period: "/month",
+    description: "Everything in Growth, plus advanced SEO tools and brand visibility.",
+    icon: Building2,
+    highlighted: true,
+    features: [
+      "Everything in Growth",
+      "Advanced SEO tools",
+      "Google Search Console integration",
+      "Ah Bee Brand Spotlight",
+      "Priority support",
+    ],
+  },
+];
+
+export default function PricingPage() {
+  const { isAuthenticated, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { toast } = useToast();
+
+  const [checkoutPlan, setCheckoutPlan] = useState<PlanKey | null>(null);
+  const [currentPlan, setCurrentPlan] = useState<string | null>(null);
+  const [statusLoading, setStatusLoading] = useState(false);
+
+  const checkoutResult = searchParams.get("checkout");
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let cancelled = false;
+    setStatusLoading(true);
+    getBillingStatus()
+      .then((s) => {
+        if (!cancelled) setCurrentPlan(s.plan);
+      })
+      .catch(() => {
+        if (!cancelled) setCurrentPlan(null);
+      })
+      .finally(() => {
+        if (!cancelled) setStatusLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
+
+  const handleCheckout = async (plan: PlanKey) => {
+    if (!isAuthenticated) {
+      navigate("/auth/login");
+      return;
+    }
+    setCheckoutPlan(plan);
+    try {
+      const url = await startPaddleCheckout(plan);
+      window.location.href = url;
+    } catch (err: any) {
+      toast({
+        title: "Checkout could not start",
+        description: err?.message || "Please try again in a moment.",
+        variant: "destructive",
+      });
+      setCheckoutPlan(null);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-8 py-4">
+      <div className="text-center">
+        <h1 className="text-3xl font-bold tracking-tight">Simple, agency-friendly pricing</h1>
+        <p className="mx-auto mt-2 max-w-2xl text-muted-foreground">
+          Start free. Upgrade when you need more power. Payments are processed securely
+          by Paddle — your plan activates only after Paddle confirms payment.
+        </p>
+      </div>
+
+      {checkoutResult === "success" && (
+        <div className="flex items-start gap-3 rounded-lg border border-green-500/40 bg-green-500/10 p-4 text-sm text-green-700 dark:text-green-400">
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
+          <div>
+            <p className="font-semibold">Payment received — thank you!</p>
+            <p className="mt-0.5">
+              Paddle is confirming your subscription now. Your plan will appear in{" "}
+              <Link to="/settings" className="underline">
+                Settings → Subscription &amp; billing
+              </Link>{" "}
+              within a few seconds. If it has not updated yet, refresh that page shortly.
+            </p>
+          </div>
+        </div>
+      )}
+      {checkoutResult === "cancelled" && (
+        <div className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-700 dark:text-amber-400">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+          <p>
+            Checkout was cancelled before payment completed. No charge was made and your
+            plan is unchanged. You can try again whenever you are ready.
+          </p>
+        </div>
+      )}
+
+      <div className="grid gap-6 md:grid-cols-3">
+        {/* Free */}
+        <Card className="flex flex-col">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-orange-500" /> Free
+            </CardTitle>
+            <CardDescription>Explore Ahbee AI with core tools.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex-1">
+            <p className="text-3xl font-bold">
+              $0<span className="text-base font-normal text-muted-foreground">/month</span>
+            </p>
+            <ul className="mt-4 space-y-2 text-sm">
+              {["AI Marketing Assistant", "Core marketing tools", "Client Management"].map(
+                (f) => (
+                  <li key={f} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
+                    <span>{f}</span>
+                  </li>
+                )
+              )}
+            </ul>
+          </CardContent>
+          <CardFooter>
+            {currentPlan === "free" || currentPlan === null ? (
+              <Badge variant="secondary" className="w-full justify-center py-2">
+                Current plan
+              </Badge>
+            ) : (
+              <Button variant="outline" className="w-full" disabled>
+                Free plan
+              </Button>
+            )}
+          </CardFooter>
+        </Card>
+
+        {PLANS.map((plan) => {
+          const isCurrent = currentPlan === plan.key;
+          const busy = checkoutPlan === plan.key;
+          return (
+            <Card
+              key={plan.key}
+              className={
+                plan.highlighted
+                  ? "flex flex-col border-orange-500/60 shadow-lg shadow-orange-500/10"
+                  : "flex flex-col"
+              }
+            >
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="flex items-center gap-2">
+                    <plan.icon className="h-5 w-5 text-orange-500" /> {plan.name}
+                  </CardTitle>
+                  {plan.highlighted && <Badge>Most popular</Badge>}
+                </div>
+                <CardDescription>{plan.description}</CardDescription>
+              </CardHeader>
+              <CardContent className="flex-1">
+                <p className="text-3xl font-bold">
+                  {plan.price}
+                  <span className="text-base font-normal text-muted-foreground">
+                    {plan.period}
+                  </span>
+                </p>
+                <ul className="mt-4 space-y-2 text-sm">
+                  {plan.features.map((f) => (
+                    <li key={f} className="flex items-start gap-2">
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
+                      <span>{f}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+              <CardFooter>
+                {isCurrent ? (
+                  <Badge variant="secondary" className="w-full justify-center py-2">
+                    Current plan
+                  </Badge>
+                ) : (
+                  <Button
+                    className="w-full"
+                    disabled={busy || authLoading || statusLoading}
+                    onClick={() => handleCheckout(plan.key)}
+                  >
+                    {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    {busy
+                      ? "Opening secure checkout…"
+                      : isAuthenticated
+                        ? `Upgrade to ${plan.name}`
+                        : "Sign in to upgrade"}
+                  </Button>
+                )}
+              </CardFooter>
+            </Card>
+          );
+        })}
+      </div>
+
+      <p className="text-center text-xs text-muted-foreground">
+        Secure checkout by Paddle. Subscriptions renew monthly and can be cancelled any
+        time from Settings — access continues until the end of the paid period.
+      </p>
+    </div>
+  );
+}

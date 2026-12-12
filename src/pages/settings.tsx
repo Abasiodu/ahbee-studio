@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
+import { startPaddleCheckout, cancelPaddleSubscription, type PlanKey } from "@/lib/paddle";
 import { useToast } from "@/components/ui/use-toast";
 import {
   Card,
@@ -151,6 +152,8 @@ export default function SettingsPage() {
   const [billingHistory, setBillingHistory] = useState<BillingRow[]>([]);
   const [integrations, setIntegrations] = useState<IntegrationRow[]>([]);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
+  const [checkoutPlan, setCheckoutPlan] = useState<PlanKey | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -282,6 +285,49 @@ export default function SettingsPage() {
     void load();
   };
 
+  const handleCheckout = async (plan: PlanKey) => {
+    setCheckoutPlan(plan);
+    try {
+      const url = await startPaddleCheckout(plan);
+      window.location.href = url;
+    } catch (err: any) {
+      toast({
+        title: "Checkout could not start",
+        description: err?.message || "Please try again in a moment.",
+        variant: "destructive",
+      });
+      setCheckoutPlan(null);
+    }
+  };
+
+  const handleCancelSubscription = async () => {
+    if (
+      !window.confirm(
+        "Cancel your subscription? You will keep access until the end of the current billing period, then move to the Free plan."
+      )
+    ) {
+      return;
+    }
+    setCancelling(true);
+    try {
+      await cancelPaddleSubscription();
+      toast({
+        title: "Subscription cancellation scheduled",
+        description:
+          "Your plan stays active until the end of the current period. Paddle will confirm by email.",
+      });
+      void load();
+    } catch (err: any) {
+      toast({
+        title: "Could not cancel subscription",
+        description: err?.message || "Please try again in a moment.",
+        variant: "destructive",
+      });
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   if (!user) return null;
 
   const planLabel = subscription?.plan
@@ -289,6 +335,7 @@ export default function SettingsPage() {
     : "Free";
   const isPaidPlan = !!subscription && subscription.plan !== "free";
   const hasProvider = !!subscription?.provider;
+  const isPaddle = subscription?.provider === "paddle";
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -362,13 +409,20 @@ export default function SettingsPage() {
 
               {!hasProvider ? (
                 <div className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-                  <p className="font-medium text-foreground">No payment provider connected yet</p>
+                  <p className="font-medium text-foreground">You are on the Free plan</p>
                   <p className="mt-1">
-                    Ahbee AI does not have a payment provider configured, so upgrades,
-                    downgrades, payment-method changes and cancellation cannot be processed
-                    here yet. You are on the free plan — nothing will be charged. When a
-                    provider (such as Stripe) is connected, plan changes, the customer
-                    billing portal and cancellation will appear in this section.
+                    Upgrade to Growth ($10/month) or Business Pro ($15/month) with secure
+                    Paddle checkout. Your plan activates only after Paddle confirms
+                    payment via webhook — nothing is charged until you complete checkout.
+                  </p>
+                </div>
+              ) : isPaddle ? (
+                <div className="rounded-lg border border-border p-4 text-sm text-muted-foreground">
+                  <p>
+                    Your subscription is managed by Paddle. Plan changes take effect after
+                    Paddle confirms them, and invoices appear in your billing history
+                    below. Payment-method updates are handled securely by Paddle during
+                    checkout.
                   </p>
                 </div>
               ) : (
@@ -382,36 +436,61 @@ export default function SettingsPage() {
               )}
 
               <div className="flex flex-wrap gap-2">
-                <Button disabled={!hasProvider} title={hasProvider ? undefined : "Available once a payment provider is connected"}>
-                  Upgrade plan
-                </Button>
-                <Button variant="outline" disabled={!hasProvider} title={hasProvider ? undefined : "Available once a payment provider is connected"}>
-                  Downgrade plan
-                </Button>
-                <Button variant="outline" disabled={!hasProvider} title={hasProvider ? undefined : "Available once a payment provider is connected"}>
-                  Manage payment method
+                {subscription?.plan !== "growth" && (
+                  <Button
+                    onClick={() => handleCheckout("growth")}
+                    disabled={checkoutPlan !== null}
+                  >
+                    {checkoutPlan === "growth" && (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    )}
+                    {subscription?.plan === "business_pro"
+                      ? "Downgrade to Growth — $10/mo"
+                      : "Upgrade to Growth — $10/mo"}
+                  </Button>
+                )}
+                {subscription?.plan !== "business_pro" && (
+                  <Button
+                    variant="outline"
+                    onClick={() => handleCheckout("business_pro")}
+                    disabled={checkoutPlan !== null}
+                  >
+                    {checkoutPlan === "business_pro" && (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    )}
+                    {subscription?.plan === "growth"
+                      ? "Upgrade to Business Pro — $15/mo"
+                      : "Upgrade to Business Pro — $15/mo"}
+                  </Button>
+                )}
+                <Button variant="outline" asChild>
+                  <Link to="/pricing">Compare plans</Link>
                 </Button>
                 <Button
                   variant="destructive"
-                  disabled={!hasProvider || !isPaidPlan}
+                  disabled={!isPaddle || !isPaidPlan || cancelling || subscription?.cancel_at_period_end}
+                  onClick={handleCancelSubscription}
                   title={
-                    !hasProvider
-                      ? "Available once a payment provider is connected"
+                    !isPaddle
+                      ? "No active Paddle subscription to cancel"
                       : !isPaidPlan
                         ? "You are on the free plan"
-                        : undefined
+                        : subscription?.cancel_at_period_end
+                          ? "Already scheduled to cancel at period end"
+                          : undefined
                   }
                 >
-                  Cancel subscription
+                  {cancelling && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {subscription?.cancel_at_period_end
+                    ? "Cancellation scheduled"
+                    : "Cancel subscription"}
                 </Button>
               </div>
-              {!hasProvider && (
-                <p className="text-xs text-muted-foreground">
-                  Upgrade, downgrade, payment-method management and cancellation are
-                  disabled until a payment provider is configured — no fake checkout is
-                  shown.
-                </p>
-              )}
+              <p className="text-xs text-muted-foreground">
+                Checkout is handled securely by Paddle. Upgrades and downgrades start a
+                new Paddle checkout for the selected plan; your previous subscription is
+                replaced once Paddle confirms the new payment.
+              </p>
 
               <div>
                 <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
