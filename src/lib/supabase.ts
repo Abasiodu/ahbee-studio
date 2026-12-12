@@ -446,6 +446,29 @@ export type Database = {
           issued_at?: string | null;
         };
       };
+      paddle_webhook_events: {
+        Row: {
+          event_id: string;
+          event_type: string;
+          subscription_id: string | null;
+          transaction_id: string | null;
+          processed_at: string;
+        };
+        Insert: {
+          event_id: string;
+          event_type: string;
+          subscription_id?: string | null;
+          transaction_id?: string | null;
+          processed_at?: string;
+        };
+        Update: {
+          event_id?: string;
+          event_type?: string;
+          subscription_id?: string | null;
+          transaction_id?: string | null;
+          processed_at?: string;
+        };
+      };
     };
     Views: {
       [_ in never]: never;

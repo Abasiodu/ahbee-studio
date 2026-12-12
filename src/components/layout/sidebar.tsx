@@ -23,6 +23,7 @@ import {
   LogOut,
   Globe,
   Plug,
+  CreditCard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
@@ -37,6 +38,7 @@ const navigation = [
   { title: "Email Marketing", url: "/email-marketing", icon: Mail },
   { title: "Reports", url: "/reports", icon: BarChart3 },
   { title: "Integrations", url: "/integrations", icon: Plug },
+  { title: "Pricing", url: "/pricing", icon: CreditCard },
   { title: "Profile", url: "/profile", icon: Users },
   { title: "Settings", url: "/settings", icon: Settings },
 ];
