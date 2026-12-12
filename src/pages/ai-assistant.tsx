@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { callOpenRouter } from "@/lib/api";
+import { getGscStatus, getGscData } from "@/lib/gsc";
 import { cn, formatRelativeDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +18,7 @@ import {
   Trash2,
   AlertTriangle,
   PanelLeftOpen,
+  Search,
 } from "lucide-react";
 
 const suggestedPrompts = [
@@ -41,6 +43,9 @@ export default function AIAssistant() {
   const [error, setError] = useState<string | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [showListMobile, setShowListMobile] = useState(false);
+  const [gscConnected, setGscConnected] = useState(false);
+  const [gscProperty, setGscProperty] = useState<string | null>(null);
+  const [analysingGsc, setAnalysingGsc] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const activeConversationRef = useRef<any | null>(null);
@@ -56,6 +61,17 @@ export default function AIAssistant() {
   useEffect(() => {
     if (!user) return;
     loadConversations();
+    (async () => {
+      try {
+        const s = await getGscStatus();
+        if (s?.status === "connected" && s?.property_id) {
+          setGscConnected(true);
+          setGscProperty(s.property_name || s.property_id);
+        }
+      } catch {
+        // GSC status is optional context — ignore failures here.
+      }
+    })();
   }, [user]);
 
   const loadConversations = async () => {
@@ -147,10 +163,39 @@ export default function AIAssistant() {
       }
 
       try {
-        const aiResponse = await callOpenRouter(
-          history.map((m) => ({ role: m.role, content: m.content })),
-          { model: "openrouter/auto", temperature: 0.7, max_tokens: 1500 }
-        );
+        const apiMessages = history.map((m) => ({ role: m.role, content: m.content }));
+
+        // If the user asks about their Search Console data, fetch the real
+        // numbers first and give them to the AI as context.
+        const wantsGsc = /search console|gsc|clicks|impressions|\bctr\b|rankings?|search performance/i.test(text);
+        if (wantsGsc && gscConnected) {
+          try {
+            const gsc = await getGscData();
+            const fmtRow = (r: any) =>
+              `${r.key} — clicks: ${r.clicks}, impressions: ${r.impressions}, CTR: ${(r.ctr * 100).toFixed(2)}%, avg position: ${r.position ? r.position.toFixed(1) : "n/a"}`;
+            const context = [
+              `Real Google Search Console data for property "${gsc.property}" (${gsc.startDate} to ${gsc.endDate}):`,
+              `Totals — clicks: ${gsc.totals.clicks}, impressions: ${gsc.totals.impressions}, CTR: ${(gsc.totals.ctr * 100).toFixed(2)}%, average position: ${gsc.totals.position ? gsc.totals.position.toFixed(1) : "n/a"}.`,
+              "Top queries:",
+              ...gsc.topQueries.slice(0, 15).map(fmtRow),
+              "Top pages:",
+              ...gsc.topPages.slice(0, 15).map(fmtRow),
+              "Analyse this data and give specific, actionable SEO recommendations based only on these figures.",
+            ].join("\n");
+            apiMessages.unshift({
+              role: "system",
+              content: `You are Ahbee AI, a marketing analyst. Use the following real Search Console data when answering:\n\n${context}`,
+            });
+          } catch {
+            // Fall through to a normal answer without GSC context.
+          }
+        }
+
+        const aiResponse = await callOpenRouter(apiMessages, {
+          model: "openrouter/auto",
+          temperature: 0.7,
+          max_tokens: 1500,
+        });
 
         setMessages([...history, { role: "assistant", content: aiResponse }]);
 
@@ -179,6 +224,19 @@ export default function AIAssistant() {
     },
     [input, messages, user, loading]
   );
+
+  const analyseSearchConsole = async () => {
+    if (analysingGsc || loading) return;
+    setAnalysingGsc(true);
+    try {
+      await sendMessage(
+        undefined,
+        "Analyse my Google Search Console data and give me specific SEO recommendations based on the real numbers."
+      );
+    } finally {
+      setAnalysingGsc(false);
+    }
+  };
 
   const copyMessage = async (content: string, idx: number) => {
     try {
@@ -303,6 +361,27 @@ export default function AIAssistant() {
               New
             </Button>
           </div>
+
+          {gscConnected && (
+            <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-border bg-muted/30">
+              <span className="text-xs text-muted-foreground">
+                Search Console connected{gscProperty ? `: ${gscProperty}` : ""}
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={analyseSearchConsole}
+                disabled={analysingGsc || loading}
+              >
+                {analysingGsc || loading ? (
+                  <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                ) : (
+                  <Search className="w-3.5 h-3.5 mr-1.5" />
+                )}
+                Analyse Search Console data
+              </Button>
+            </div>
+          )}
 
           {error && (
             <div className="mx-4 mt-4 flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">

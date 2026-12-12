@@ -1,8 +1,18 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
+import {
+  getGscStatus,
+  getGscProperties,
+  selectGscProperty,
+  disconnectGsc,
+  gscConnectUrl,
+  type GscProperty,
+  type GscStatus,
+} from "@/lib/gsc";
 import {
   Card,
   CardContent,
@@ -25,6 +35,8 @@ import {
   ExternalLink,
   ChevronDown,
   ChevronUp,
+  XCircle,
+  RefreshCw,
 } from "lucide-react";
 
 type IntegrationOption = {
@@ -66,8 +78,8 @@ const integrationOptions: IntegrationOption[] = [
       "In Google Cloud Console, enable the Google Search Console API for your project.",
       "Create OAuth 2.0 credentials and add this app's callback URL as an authorized redirect URI.",
       "Store the client ID/secret as server-side environment variables (never in the browser).",
-      "Complete the OAuth consent flow granting the webmasters.readonly scope.",
-      "Once connected, Ahbee AI can fetch clicks, impressions, CTR and average position per query/page.",
+      "Click Connect below and grant read-only access (webmasters.readonly).",
+      "Select your verified property — Ahbee AI can then fetch clicks, impressions, CTR and average position per query/page.",
     ],
     docsUrl: "https://developers.google.com/webmaster-tools/v1/searchanalytics/query",
     docsLabel: "Search Console API documentation",
@@ -120,31 +132,121 @@ const integrationOptions: IntegrationOption[] = [
   },
 ];
 
+const GSC_ID = "google_search_console";
+
 export default function IntegrationsPage() {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [integrations, setIntegrations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!user) return;
-    loadIntegrations();
-  }, [user]);
+  // GSC-specific state
+  const [gscStatus, setGscStatus] = useState<GscStatus>(null);
+  const [gscProperties, setGscProperties] = useState<GscProperty[]>([]);
+  const [gscLoadingProps, setGscLoadingProps] = useState(false);
+  const [gscNotice, setGscNotice] = useState<string | null>(null);
 
-  const loadIntegrations = async () => {
+  const loadIntegrations = useCallback(async () => {
     if (!user) return;
     setLoading(true);
     const { data, error: loadError } = await supabase
       .from("integrations")
-      .select("*")
+      .select("id, provider, status, connected_at, property_id, property_name, google_email, last_error, updated_at")
       .eq("user_id", user.id);
     if (loadError) {
       setError(`Could not load integrations: ${loadError.message}`);
     }
     setIntegrations(data || []);
     setLoading(false);
+  }, [user]);
+
+  const loadGscStatus = useCallback(async () => {
+    try {
+      const status = await getGscStatus();
+      setGscStatus(status);
+      return status;
+    } catch {
+      // Status endpoint may fail before server env is configured; fall back to DB row.
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    loadIntegrations();
+    loadGscStatus();
+  }, [user, loadIntegrations, loadGscStatus]);
+
+  // Handle OAuth redirect results
+  useEffect(() => {
+    const connected = searchParams.get("gsc_connected");
+    const gscError = searchParams.get("gsc_error");
+    if (connected) {
+      setGscNotice("Google Search Console connected. Now select a property below.");
+      loadIntegrations();
+      loadGscStatus();
+      const next = new URLSearchParams(searchParams);
+      next.delete("gsc_connected");
+      setSearchParams(next, { replace: true });
+    } else if (gscError) {
+      setError(gscError);
+      const next = new URLSearchParams(searchParams);
+      next.delete("gsc_error");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, loadIntegrations, loadGscStatus, setSearchParams]);
+
+  const loadProperties = async () => {
+    setGscLoadingProps(true);
+    setError(null);
+    try {
+      const props = await getGscProperties();
+      setGscProperties(props);
+      if (props.length === 0) {
+        setGscNotice(
+          "No verified Search Console properties were found for this Google account. Verify a property in Google Search Console first, then try again."
+        );
+      }
+    } catch (err: any) {
+      setError(err?.message || "Could not load your Search Console properties.");
+    } finally {
+      setGscLoadingProps(false);
+    }
+  };
+
+  const handleSelectProperty = async (propertyId: string) => {
+    setBusyId(GSC_ID);
+    setError(null);
+    try {
+      await selectGscProperty(propertyId);
+      setGscNotice(`Property "${propertyId}" selected. Search data will now appear on your Dashboard.`);
+      await loadGscStatus();
+      await loadIntegrations();
+    } catch (err: any) {
+      setError(err?.message || "Could not save the selected property.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDisconnectGsc = async () => {
+    if (!window.confirm("Disconnect Google Search Console? Ahbee AI will lose access to your search data.")) return;
+    setBusyId(GSC_ID);
+    setError(null);
+    try {
+      await disconnectGsc();
+      setGscStatus(null);
+      setGscProperties([]);
+      setGscNotice(null);
+      await loadIntegrations();
+    } catch (err: any) {
+      setError(err?.message || "Could not disconnect Google Search Console.");
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const requestConnection = async (id: string) => {
@@ -177,10 +279,208 @@ export default function IntegrationsPage() {
   const statusBadge = (row: any) => {
     if (!row) return <Badge variant="secondary">Not connected</Badge>;
     if (row.status === "connected") return <Badge>Connected</Badge>;
+    if (row.status === "error")
+      return (
+        <Badge variant="destructive">
+          <XCircle className="w-3 h-3 mr-1" /> Connection error
+        </Badge>
+      );
     return (
       <Badge variant="outline" className="text-amber-600 border-amber-500/40">
         <Clock className="w-3 h-3 mr-1" /> Pending setup
       </Badge>
+    );
+  };
+
+  const renderGscCard = (option: IntegrationOption) => {
+    const row = integrations.find((i) => i.provider === GSC_ID) || gscStatus;
+    const isConnected = row?.status === "connected";
+    const isError = row?.status === "error";
+    const isPending = !!row && row.status === "pending";
+    const expanded = expandedId === GSC_ID;
+    const needsProperty = isConnected && !row?.property_id;
+
+    return (
+      <Card key={option.id} className="flex flex-col border-orange-500/30">
+        <CardHeader>
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
+              <option.icon className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <CardTitle className="text-base">{option.name}</CardTitle>
+              <CardDescription className="text-xs">{option.category}</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="flex-1 space-y-3">
+          <p className="text-sm text-muted-foreground">{option.description}</p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {statusBadge(row)}
+            {isConnected && row.connected_at && (
+              <span className="text-xs text-muted-foreground">
+                since {new Date(row.connected_at).toLocaleDateString()}
+              </span>
+            )}
+          </div>
+
+          {row?.google_email && (
+            <p className="text-xs text-muted-foreground">
+              Google account: <span className="font-medium text-foreground">{row.google_email}</span>
+            </p>
+          )}
+
+          {isConnected && row.property_name && (
+            <p className="text-xs text-muted-foreground flex items-start gap-1.5">
+              <CheckCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-green-500" />
+              <span>
+                Property: <span className="font-medium text-foreground">{row.property_name}</span>
+              </span>
+            </p>
+          )}
+
+          {needsProperty && (
+            <p className="text-xs text-muted-foreground flex items-start gap-1.5">
+              <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-500" />
+              Connected — now choose which verified property to sync.
+            </p>
+          )}
+
+          {isPending && (
+            <p className="text-xs text-muted-foreground flex items-start gap-1.5">
+              <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-500" />
+              Waiting for Google sign-in to complete. If you closed the Google window, click
+              Connect again.
+            </p>
+          )}
+
+          {isError && row.last_error && (
+            <p className="text-xs text-destructive flex items-start gap-1.5">
+              <XCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              {row.last_error}
+            </p>
+          )}
+
+          {gscNotice && (
+            <p className="text-xs text-muted-foreground rounded-lg border border-border bg-muted/40 p-2.5">
+              {gscNotice}
+            </p>
+          )}
+
+          {isConnected && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {row.property_id ? "Change property" : "Select a property"}
+                </p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={loadProperties}
+                  disabled={gscLoadingProps || busyId === GSC_ID}
+                >
+                  {gscLoadingProps ? (
+                    <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5 mr-1" />
+                  )}
+                  Refresh
+                </Button>
+              </div>
+              {gscLoadingProps ? (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
+                  <Loader2 className="w-4 h-4 animate-spin" /> Loading your verified properties…
+                </div>
+              ) : gscProperties.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Click Refresh to load the properties verified under your Google account.
+                </p>
+              ) : (
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                  {gscProperties.map((prop) => (
+                    <button
+                      key={prop.siteUrl}
+                      onClick={() => handleSelectProperty(prop.siteUrl)}
+                      disabled={busyId === GSC_ID}
+                      className={`w-full flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors disabled:opacity-50 ${
+                        row.property_id === prop.siteUrl
+                          ? "border-orange-500/60 bg-orange-500/5"
+                          : "border-border hover:bg-accent"
+                      }`}
+                    >
+                      <span className="truncate">{prop.siteUrl}</span>
+                      <Badge variant="secondary" className="shrink-0 text-[10px]">
+                        {prop.permissionLevel}
+                      </Badge>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {expanded && (
+            <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Setup instructions
+              </p>
+              <ol className="list-decimal list-inside space-y-1.5 text-xs text-muted-foreground">
+                {option.setupSteps.map((step, i) => (
+                  <li key={i}>{step}</li>
+                ))}
+              </ol>
+              {option.docsUrl && (
+                <a
+                  href={option.docsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-xs text-orange-600 hover:text-orange-500"
+                >
+                  {option.docsLabel} <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
+          )}
+        </CardContent>
+        <CardFooter className="flex flex-col items-stretch gap-2">
+          <div className="flex gap-2">
+            {!row || isError ? (
+              <Button
+                onClick={() => {
+                  window.location.href = gscConnectUrl();
+                }}
+                className="flex-1"
+              >
+                {isError ? "Reconnect Google Account" : "Connect Google Account"}
+              </Button>
+            ) : isPending ? (
+              <Button
+                onClick={() => {
+                  window.location.href = gscConnectUrl();
+                }}
+                className="flex-1"
+              >
+                Continue with Google
+              </Button>
+            ) : (
+              <Button
+                variant="destructive"
+                onClick={handleDisconnectGsc}
+                disabled={busyId === GSC_ID}
+                className="flex-1"
+              >
+                {busyId === GSC_ID ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                Disconnect
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => setExpandedId(expanded ? null : GSC_ID)}>
+              {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              <span className="ml-1 hidden sm:inline">{expanded ? "Hide setup" : "Setup"}</span>
+            </Button>
+          </div>
+        </CardFooter>
+      </Card>
     );
   };
 
@@ -207,6 +507,8 @@ export default function IntegrationsPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {integrationOptions.map((option) => {
+            if (option.id === GSC_ID) return renderGscCard(option);
+
             const row = integrations.find((i) => i.provider === option.id);
             const isConnected = row?.status === "connected";
             const isPending = !!row && row.status !== "connected";
@@ -332,12 +634,12 @@ export default function IntegrationsPage() {
             to finish it. No data is imported automatically.
           </li>
           <li>
-            Email delivery requires a properly configured email provider and your explicit
-            approval before anything is sent.
+            Google Search Console uses read-only access. OAuth tokens are stored securely on the
+            server and are never exposed to the browser.
           </li>
           <li>
-            API keys and secrets must always be stored server-side — never paste them into this
-            app's browser settings.
+            Email delivery requires a properly configured email provider and your explicit
+            approval before anything is sent.
           </li>
         </ul>
       </div>

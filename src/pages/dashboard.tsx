@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { formatRelativeDate, cn } from "@/lib/utils";
+import { GscPanel } from "@/components/gsc-panel";
 import {
   Card,
   CardContent,
@@ -276,6 +277,8 @@ export default function Dashboard() {
           </Card>
         ))}
       </div>
+
+      <GscPanel />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2">
