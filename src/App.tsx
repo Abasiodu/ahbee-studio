@@ -21,31 +21,20 @@ import ResetPasswordPage from "./pages/auth/reset-password";
 import UpdatePasswordPage from "./pages/auth/update-password";
 import AuthCallbackPage from "./pages/auth/callback";
 import ProfilePage from "./pages/auth/profile";
-import { useAuth, AuthProvider } from "@/contexts/AuthContext";
+import { useAuth } from "@/hooks/useAuth";
 
 const queryClient = new QueryClient();
 
-function LoadingScreen() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-background">
-      <div className="flex flex-col items-center gap-4">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-500"></div>
-        <p className="text-sm text-muted-foreground">Loading Ahbee Studio…</p>
-      </div>
-    </div>
-  );
-}
-
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, loading } = useAuth();
-  if (loading) return <LoadingScreen />;
+  if (loading) return null;
   if (!isAuthenticated) return <Navigate to="/auth/login" replace />;
   return <>{children}</>;
 }
 
 function AuthRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, loading, isRecovery } = useAuth();
-  if (loading) return <LoadingScreen />;
+  if (loading) return null;
   if (isRecovery) return <Navigate to="/auth/update-password" replace />;
   if (isAuthenticated) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
@@ -56,7 +45,6 @@ const App = () => (
     <TooltipProvider>
       <Toaster />
       <Sonner />
-      <AuthProvider>
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Index />} />
@@ -86,7 +74,6 @@ const App = () => (
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
-      </AuthProvider>
     </TooltipProvider>
   </QueryClientProvider>
 );
