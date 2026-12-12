@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
+import { formatRelativeDate } from "@/lib/utils";
 import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -18,12 +18,23 @@ import { Badge } from "@/components/ui/badge";
 import {
   Search,
   Loader2,
-  CheckCircle,
   AlertTriangle,
   Info,
-  Copy,
-  RefreshCw,
+  Trash2,
+  History,
+  CheckCircle,
+  XCircle,
 } from "lucide-react";
+
+function parseTechnicalSeo(raw: any): Record<string, any> {
+  if (!raw) return {};
+  if (typeof raw === "object") return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
 
 export default function SEOAudit() {
   const { user } = useAuth();
@@ -31,6 +42,27 @@ export default function SEOAudit() {
   const [loading, setLoading] = useState(false);
   const [audit, setAudit] = useState<any | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const [history, setHistory] = useState<any[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(true);
+
+  useEffect(() => {
+    if (!user) return;
+    loadHistory();
+  }, [user]);
+
+  const loadHistory = async () => {
+    if (!user) return;
+    setLoadingHistory(true);
+    const { data } = await supabase
+      .from("seo_audits")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    setHistory(data || []);
+    setLoadingHistory(false);
+  };
 
   const runAudit = useCallback(async () => {
     if (!url.trim()) return;
@@ -42,20 +74,25 @@ export default function SEOAudit() {
       const response = await fetch("/api/seo-audit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url: url.trim() }),
       });
 
+      const data = await response.json().catch(() => null);
+
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || "SEO audit failed");
+        throw new Error(
+          data?.statusMessage || data?.message || `SEO audit failed (HTTP ${response.status})`
+        );
+      }
+      if (!data) {
+        throw new Error("The audit returned an empty response. Please try again.");
       }
 
-      const data = await response.json();
       setAudit(data);
 
       // Save to database
       if (user) {
-        await supabase.from("seo_audits").insert({
+        const { error: insertError } = await supabase.from("seo_audits").insert({
           user_id: user.id,
           url: data.url,
           title: data.title,
@@ -69,13 +106,66 @@ export default function SEOAudit() {
           content_recommendations: data.content_recommendations,
           overall_score: data.overall_score,
         });
+        if (!insertError) {
+          loadHistory();
+        }
       }
     } catch (err: any) {
-      setError(err.message);
+      setError(err?.message || "SEO audit failed. Please try again.");
     } finally {
       setLoading(false);
     }
   }, [url, user]);
+
+  const openHistoryItem = (item: any) => {
+    setAudit(item);
+    setUrl(item.url || "");
+    setError(null);
+  };
+
+  const deleteHistoryItem = async (item: any) => {
+    if (!window.confirm("Delete this audit from your history?")) return;
+    await supabase.from("seo_audits").delete().eq("id", item.id);
+    setHistory((prev) => prev.filter((h) => h.id !== item.id));
+    if (audit?.id === item.id) setAudit(null);
+  };
+
+  const technical = parseTechnicalSeo(audit?.technical_seo);
+  const recommendations: string[] = audit?.content_recommendations
+    ? audit.content_recommendations.split(". ").map((r: string) => r.trim()).filter(Boolean)
+    : [];
+
+  const techChecks: { label: string; ok: boolean | null; detail?: string }[] = audit
+    ? [
+        {
+          label: "Viewport meta tag",
+          ok: technical.has_viewport ?? audit.mobile_friendly ?? null,
+        },
+        { label: "Mobile friendly", ok: audit.mobile_friendly ?? null },
+        { label: "Canonical tag", ok: technical.has_canonical ?? null },
+        { label: "Robots meta tag", ok: technical.has_robots ?? null },
+        { label: "Open Graph tags", ok: technical.has_open_graph ?? null },
+        {
+          label: "Images with alt text",
+          ok:
+            technical.images_count === undefined
+              ? null
+              : technical.images_without_alt === 0,
+          detail:
+            technical.images_count !== undefined
+              ? `${technical.images_count} image(s), ${technical.images_without_alt} missing alt text`
+              : undefined,
+        },
+        {
+          label: "Links found",
+          ok: null,
+          detail:
+            technical.links_count !== undefined
+              ? `${technical.links_count} link(s) on page`
+              : undefined,
+        },
+      ]
+    : [];
 
   return (
     <div className="space-y-6">
@@ -89,13 +179,23 @@ export default function SEOAudit() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-4">
+        <div className="lg:col-span-4 space-y-6">
           <Card>
             <CardHeader>
               <CardTitle>Enter Website URL</CardTitle>
+              <CardDescription>
+                We fetch the page and check its title, meta tags, headings, images and technical
+                SEO signals.
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="space-y-2">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  runAudit();
+                }}
+                className="space-y-2"
+              >
                 <Label htmlFor="url">Website URL</Label>
                 <div className="flex gap-2">
                   <Input
@@ -105,21 +205,19 @@ export default function SEOAudit() {
                     placeholder="https://example.com"
                     className="flex-1"
                   />
-                  <Button
-                    onClick={runAudit}
-                    disabled={loading || !url.trim()}
-                    className="px-4"
-                  >
+                  <Button type="submit" disabled={loading || !url.trim()} className="px-4">
                     {loading ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
                     ) : (
                       <Search className="w-4 h-4" />
                     )}
+                    <span className="hidden sm:inline ml-2">Audit</span>
                   </Button>
                 </div>
-              </div>
+              </form>
               <p className="text-xs text-muted-foreground">
-                Enter a full URL including http:// or https://
+                Enter a full URL including http:// or https://. Results are saved to your audit
+                history below.
               </p>
             </CardContent>
           </Card>
@@ -137,31 +235,106 @@ export default function SEOAudit() {
               </CardContent>
             </Card>
           )}
+
+          {/* Audit history */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <History className="w-4 h-4" /> Audit History
+              </CardTitle>
+              <CardDescription>{history.length} saved audit(s)</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {loadingHistory ? (
+                <div className="flex items-center justify-center py-6">
+                  <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+                </div>
+              ) : history.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">
+                  No audits yet. Run your first audit above.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                  {history.map((item) => (
+                    <div
+                      key={item.id}
+                      className="group flex items-start gap-2 rounded-lg border border-border p-3 hover:bg-accent transition-colors"
+                    >
+                      <button
+                        onClick={() => openHistoryItem(item)}
+                        className="flex-1 min-w-0 text-left"
+                      >
+                        <p className="text-sm font-medium truncate">{item.url}</p>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          {item.overall_score !== null && item.overall_score !== undefined && (
+                            <Badge
+                              variant={
+                                item.overall_score >= 70
+                                  ? "default"
+                                  : item.overall_score >= 40
+                                    ? "secondary"
+                                    : "destructive"
+                              }
+                              className="text-[10px]"
+                            >
+                              Score {item.overall_score}
+                            </Badge>
+                          )}
+                          <span className="text-[11px] text-muted-foreground">
+                            {formatRelativeDate(item.created_at)}
+                          </span>
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => deleteHistoryItem(item)}
+                        className="shrink-0 p-1 rounded text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
+                        aria-label="Delete audit"
+                        title="Delete audit"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
         <div className="lg:col-span-8">
-          {!audit ? (
+          {loading ? (
+            <Card>
+              <CardContent className="text-center py-20">
+                <Loader2 className="w-12 h-12 mx-auto mb-4 animate-spin text-orange-500" />
+                <h3 className="font-semibold mb-2">Auditing website...</h3>
+                <p className="text-muted-foreground">
+                  Fetching the page and checking SEO signals. This can take a few seconds.
+                </p>
+              </CardContent>
+            </Card>
+          ) : !audit ? (
             <Card>
               <CardContent className="text-center py-20">
                 <Search className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
                 <h3 className="font-semibold mb-2">No audit results yet</h3>
-                <p className="text-muted-foreground">
-                  Enter a website URL above to run an SEO audit and see detailed results.
+                <p className="text-muted-foreground max-w-md mx-auto">
+                  Enter a website URL and click Audit to see detailed results, or pick a previous
+                  audit from your history.
                 </p>
               </CardContent>
             </Card>
           ) : (
-            <>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <StatCard
                   title="Overall Score"
-                  value={audit.overall_score !== null ? audit.overall_score : "N/A"}
+                  value={audit.overall_score !== null && audit.overall_score !== undefined ? audit.overall_score : "N/A"}
                   subtitle="out of 100"
                 />
                 <StatCard
                   title="Load Time"
                   value={audit.load_time ? `${audit.load_time}ms` : "N/A"}
-                  subtitle="Page loading performance"
+                  subtitle="Server response time"
                 />
                 <StatCard
                   title="Mobile Friendly"
@@ -170,103 +343,137 @@ export default function SEOAudit() {
                 />
                 <StatCard
                   title="Images"
-                  value={audit.image_alt_text ? "Checked" : "N/A"}
-                  subtitle="Alt text analysis"
+                  value={
+                    technical.images_count !== undefined
+                      ? `${technical.images_count}`
+                      : audit.image_alt_text
+                        ? "Checked"
+                        : "N/A"
+                  }
+                  subtitle={
+                    technical.images_without_alt !== undefined
+                      ? `${technical.images_without_alt} missing alt text`
+                      : "Alt text analysis"
+                  }
                 />
               </div>
 
-              <div className="space-y-6">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Page Title</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p>{audit.title || "No title found"}</p>
-                    {audit.title && (
-                      <p className="text-xs text-muted-foreground mt-2">
-                        Length: {audit.title.length} characters
-                        {audit.title.length > 60 && " - Consider shortening (under 60 chars recommended)"}
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Page Title</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p>{audit.title || "No title found"}</p>
+                  {audit.title && (
+                    <p className="text-xs text-muted-foreground mt-2">
+                      Length: {audit.title.length} characters
+                      {audit.title.length > 60 &&
+                        " - Consider shortening (under 60 chars recommended)"}
+                      {audit.title.length <= 60 && audit.title.length >= 30 &&
+                        " - Good length"}
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
 
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Meta Description</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p>{audit.meta_description || "No meta description found"}</p>
-                    {audit.meta_description && (
-                      <p className="text-xs text-muted-foreground mt-2">
-                        Length: {audit.meta_description.length} characters
-                        {audit.meta_description.length > 160 && " - Consider shortening (under 160 chars recommended)"}
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Meta Description</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p>{audit.meta_description || "No meta description found"}</p>
+                  {audit.meta_description && (
+                    <p className="text-xs text-muted-foreground mt-2">
+                      Length: {audit.meta_description.length} characters
+                      {audit.meta_description.length > 160 &&
+                        " - Consider shortening (under 160 chars recommended)"}
+                      {audit.meta_description.length <= 160 &&
+                        audit.meta_description.length >= 120 &&
+                        " - Good length"}
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
 
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Heading Structure</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    {audit.heading_structure && audit.heading_structure.length > 0 ? (
-                      <ul className="space-y-2 text-sm">
-                        {audit.heading_structure.map((h: string, i: number) => (
-                          <li key={i} className="flex items-center gap-2">
-                            <span className="text-xs font-mono text-orange-500">{h.split(":")[0]}</span>
-                            <span>{h.split(":").slice(1).join(":").trim()}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-muted-foreground">No heading structure found</p>
-                    )}
-                  </CardContent>
-                </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Heading Structure</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {audit.heading_structure && audit.heading_structure.length > 0 ? (
+                    <ul className="space-y-2 text-sm">
+                      {audit.heading_structure.map((h: string, i: number) => (
+                        <li key={i} className="flex items-center gap-2">
+                          <span className="text-xs font-mono text-orange-500">
+                            {h.split(":")[0]}
+                          </span>
+                          <span>{h.split(":").slice(1).join(":").trim()}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-muted-foreground">No heading structure found</p>
+                  )}
+                </CardContent>
+              </Card>
 
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Technical SEO</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm">Viewport meta tag</span>
-                        <Badge variant={audit.mobile_friendly ? "default" : "secondary"}>
-                          {audit.mobile_friendly ? "Present" : "Missing"}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Technical SEO Checks</CardTitle>
+                  <CardDescription>Signals detected in the page HTML</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {techChecks.map((check) => (
+                      <div key={check.label} className="flex items-center justify-between gap-3">
+                        <span className="text-sm flex items-center gap-2">
+                          {check.ok === true ? (
+                            <CheckCircle className="w-4 h-4 text-green-500 shrink-0" />
+                          ) : check.ok === false ? (
+                            <XCircle className="w-4 h-4 text-destructive shrink-0" />
+                          ) : (
+                            <Info className="w-4 h-4 text-muted-foreground shrink-0" />
+                          )}
+                          {check.label}
+                          {check.detail && (
+                            <span className="text-xs text-muted-foreground">({check.detail})</span>
+                          )}
+                        </span>
+                        <Badge
+                          variant={
+                            check.ok === true
+                              ? "default"
+                              : check.ok === false
+                                ? "destructive"
+                                : "secondary"
+                          }
+                        >
+                          {check.ok === true ? "Present" : check.ok === false ? "Missing" : "Info"}
                         </Badge>
                       </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm">Mobile friendly</span>
-                        <Badge variant={audit.mobile_friendly ? "default" : "destructive"}>
-                          {audit.mobile_friendly ? "Yes" : "No"}
-                        </Badge>
-                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+
+              {recommendations.length > 0 && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Recommendations</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-2">
+                      {recommendations.map((rec: string, i: number) => (
+                        <div key={i} className="flex items-start gap-2 text-sm">
+                          <Info className="w-4 h-4 text-orange-500 shrink-0 mt-0.5" />
+                          <p>{rec}</p>
+                        </div>
+                      ))}
                     </div>
                   </CardContent>
                 </Card>
-
-                {audit.content_recommendations && (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Recommendations</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="space-y-2">
-                        {audit.content_recommendations.split(". ").map((rec: string, i: number) => (
-                          <div key={i} className="flex items-start gap-2 text-sm">
-                            <Info className="w-4 h-4 text-orange-500 shrink-0 mt-0.5" />
-                            <p>{rec}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </CardContent>
-                  </Card>
-                )}
-              </div>
-            </>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -274,7 +481,15 @@ export default function SEOAudit() {
   );
 }
 
-function StatCard({ title, value, subtitle }: { title: string; value: string | number; subtitle: string }) {
+function StatCard({
+  title,
+  value,
+  subtitle,
+}: {
+  title: string;
+  value: string | number;
+  subtitle: string;
+}) {
   return (
     <Card>
       <CardContent className="p-5">

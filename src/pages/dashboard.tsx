@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { formatDate, formatRelativeDate, cn } from "@/lib/utils";
+import { formatRelativeDate, cn } from "@/lib/utils";
 import {
   Card,
   CardContent,
@@ -19,12 +20,22 @@ import {
   Search,
   FileText,
   Mail,
-  Activity,
   Clock,
-  TrendingUp,
   ArrowRight,
+  Bot,
+  Globe,
+  BarChart3,
+  AlertTriangle,
 } from "lucide-react";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
 
 const statCardDefs = [
   {
@@ -51,7 +62,7 @@ const statCardDefs = [
     icon: FileText,
     color: "text-purple-500",
     bg: "bg-purple-500/10",
-    description: "AI content pieces",
+    description: "AI content pieces saved",
     href: "/content-generator",
   },
   {
@@ -60,10 +71,72 @@ const statCardDefs = [
     icon: Mail,
     color: "text-green-500",
     bg: "bg-green-500/10",
-    description: "Active campaigns",
+    description: "Campaigns created",
     href: "/email-marketing",
   },
 ];
+
+const quickActions = [
+  {
+    title: "AI Assistant",
+    description: "Get marketing advice and strategies",
+    icon: Bot,
+    href: "/ai-assistant",
+  },
+  {
+    title: "Content Generator",
+    description: "Create social media and blog content",
+    icon: FileText,
+    href: "/content-generator",
+  },
+  {
+    title: "SEO Audit",
+    description: "Analyze any website for SEO",
+    icon: Search,
+    href: "/seo-audit",
+  },
+  {
+    title: "Website Builder",
+    description: "Draft website copy with AI",
+    icon: Globe,
+    href: "/website-builder",
+  },
+  {
+    title: "Email Marketing",
+    description: "Build email campaigns and drafts",
+    icon: Mail,
+    href: "/email-marketing",
+  },
+  {
+    title: "Reports",
+    description: "Track performance and insights",
+    icon: BarChart3,
+    href: "/reports",
+  },
+];
+
+type DayBucket = { label: string; clients: number; audits: number; content: number };
+
+function buildLast14Days(
+  clientDates: string[],
+  auditDates: string[],
+  contentDates: string[]
+): DayBucket[] {
+  const days: DayBucket[] = [];
+  const now = new Date();
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - i);
+    const key = d.toISOString().slice(0, 10);
+    days.push({
+      label: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      clients: clientDates.filter((x) => x.slice(0, 10) === key).length,
+      audits: auditDates.filter((x) => x.slice(0, 10) === key).length,
+      content: contentDates.filter((x) => x.slice(0, 10) === key).length,
+    });
+  }
+  return days;
+}
 
 export default function Dashboard() {
   const { user, profile } = useAuth();
@@ -74,81 +147,86 @@ export default function Dashboard() {
     campaigns: 0,
   });
   const [recentActivities, setRecentActivities] = useState<any[]>([]);
+  const [chartData, setChartData] = useState<DayBucket[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
-    loadStats();
-    loadRecentActivities();
+    loadDashboard();
   }, [user]);
 
-  const loadStats = async () => {
-    const [clientsRes, seoRes, contentRes, campaignsRes] = await Promise.all([
-      supabase.from("clients").select("*", { count: "exact", head: true }).eq("user_id", user!.id),
-      supabase.from("seo_audits").select("*", { count: "exact", head: true }).eq("user_id", user!.id),
-      supabase.from("generated_content").select("*", { count: "exact", head: true }).eq("user_id", user!.id),
-      supabase.from("email_campaigns").select("*", { count: "exact", head: true }).eq("user_id", user!.id),
-    ]);
+  const loadDashboard = async () => {
+    if (!user) return;
+    setLoading(true);
+    setError(null);
+
+    const since = new Date();
+    since.setDate(since.getDate() - 14);
+    const sinceIso = since.toISOString();
+
+    const [clientsRes, seoRes, contentRes, campaignsRes, chartClients, chartAudits, chartContent] =
+      await Promise.all([
+        supabase.from("clients").select("*", { count: "exact", head: true }).eq("user_id", user.id),
+        supabase.from("seo_audits").select("*", { count: "exact", head: true }).eq("user_id", user.id),
+        supabase.from("generated_content").select("*", { count: "exact", head: true }).eq("user_id", user.id),
+        supabase.from("email_campaigns").select("*", { count: "exact", head: true }).eq("user_id", user.id),
+        supabase.from("clients").select("created_at").eq("user_id", user.id).gte("created_at", sinceIso),
+        supabase.from("seo_audits").select("created_at").eq("user_id", user.id).gte("created_at", sinceIso),
+        supabase.from("generated_content").select("created_at").eq("user_id", user.id).gte("created_at", sinceIso),
+      ]);
+
+    const firstError = clientsRes.error || seoRes.error || contentRes.error || campaignsRes.error;
+    if (firstError) {
+      setError(`Could not load your dashboard data: ${firstError.message}`);
+    }
 
     setStats({
-      clients: (clientsRes.count as number) || 0,
-      seoAudits: (seoRes.count as number) || 0,
-      content: (contentRes.count as number) || 0,
-      campaigns: (campaignsRes.count as number) || 0,
+      clients: clientsRes.count || 0,
+      seoAudits: seoRes.count || 0,
+      content: contentRes.count || 0,
+      campaigns: campaignsRes.count || 0,
     });
-    setLoading(false);
-  };
 
-  const loadRecentActivities = async () => {
-    if (!user) return;
+    setChartData(
+      buildLast14Days(
+        (chartClients.data || []).map((r: any) => r.created_at),
+        (chartAudits.data || []).map((r: any) => r.created_at),
+        (chartContent.data || []).map((r: any) => r.created_at)
+      )
+    );
+
     const activities: any[] = [];
+    const [recentClients, recentSeo, recentContent] = await Promise.all([
+      supabase.from("clients").select("name, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(3),
+      supabase.from("seo_audits").select("url, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(3),
+      supabase.from("generated_content").select("topic, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(3),
+    ]);
 
-    const clientsRes = await supabase
-      .from("clients")
-      .select("name, created_at")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(3);
-
-    const seoRes = await supabase
-      .from("seo_audits")
-      .select("url, created_at")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(3);
-
-    const contentRes = await supabase
-      .from("generated_content")
-      .select("topic, created_at")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(3);
-
-    clientsRes.data?.forEach((c) => activities.push({ type: "client", title: `New client: ${c.name}`, date: c.created_at }));
-    seoRes.data?.forEach((s) => activities.push({ type: "seo", title: `SEO audit: ${s.url}`, date: s.created_at }));
-    contentRes.data?.forEach((c) => activities.push({ type: "content", title: `Content: ${c.topic}`, date: c.created_at }));
+    recentClients.data?.forEach((c) =>
+      activities.push({ type: "client", title: `New client: ${c.name}`, date: c.created_at })
+    );
+    recentSeo.data?.forEach((s) =>
+      activities.push({ type: "seo", title: `SEO audit: ${s.url}`, date: s.created_at })
+    );
+    recentContent.data?.forEach((c) =>
+      activities.push({ type: "content", title: `Content: ${c.topic}`, date: c.created_at })
+    );
 
     activities.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     setRecentActivities(activities.slice(0, 6));
+    setLoading(false);
   };
-
-  const chartData = [
-    { name: "Mon", clients: 2, audits: 1 },
-    { name: "Tue", clients: 3, audits: 2 },
-    { name: "Wed", clients: 1, audits: 3 },
-    { name: "Thu", clients: 4, audits: 2 },
-    { name: "Fri", clients: 3, audits: 4 },
-    { name: "Sat", clients: 2, audits: 1 },
-    { name: "Sun", clients: 1, audits: 2 },
-  ];
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="flex min-h-[50vh] items-center justify-center">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-500"></div>
       </div>
     );
   }
+
+  const hasChartActivity = chartData.some((d) => d.clients + d.audits + d.content > 0);
 
   return (
     <div className="space-y-6">
@@ -156,13 +234,21 @@ export default function Dashboard() {
         <div>
           <h1 className="text-2xl font-bold">Dashboard</h1>
           <p className="text-muted-foreground">
-            Welcome back{profile?.full_name ? `, ${profile.full_name}` : ""}. Here's what's happening with your marketing activities.
+            Welcome back{profile?.full_name ? `, ${profile.full_name}` : ""}. Here's what's
+            happening with your marketing activities.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Badge variant="outline">Today</Badge>
+          <Badge variant="outline">Last 14 days</Badge>
         </div>
       </div>
+
+      {error && (
+        <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
+          <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
+          <p className="text-destructive">{error}</p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {statCardDefs.map((stat) => (
@@ -180,9 +266,12 @@ export default function Dashboard() {
               <CardDescription className="text-xs">{stat.description}</CardDescription>
             </CardContent>
             <CardFooter>
-              <ButtonLink href={stat.href}>
+              <Link
+                to={stat.href}
+                className="text-sm text-orange-600 hover:text-orange-500 flex items-center gap-1"
+              >
                 View all <ArrowRight className="w-3 h-3 ml-1" />
-              </ButtonLink>
+              </Link>
             </CardFooter>
           </Card>
         ))}
@@ -192,21 +281,34 @@ export default function Dashboard() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Activity Overview</CardTitle>
-            <CardDescription>Clients and audits over the past 7 days</CardDescription>
+            <CardDescription>
+              Clients added, SEO audits run and content saved over the past 14 days
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="h-80 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="name" />
-                  <YAxis />
-                  <Tooltip />
-                  <Bar dataKey="clients" fill="#1E3A8A" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="audits" fill="#F97316" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            {hasChartActivity ? (
+              <div className="h-80 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip />
+                    <Bar dataKey="clients" name="Clients" fill="#1E3A8A" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="audits" name="SEO audits" fill="#F97316" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="content" name="Content saved" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="h-80 flex flex-col items-center justify-center text-center text-muted-foreground">
+                <BarChart3 className="w-10 h-10 mb-3 opacity-40" />
+                <p className="font-medium">No activity in the last 14 days</p>
+                <p className="text-sm mt-1 max-w-sm">
+                  Add a client, run an SEO audit or save generated content and it will appear here.
+                </p>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -225,9 +327,11 @@ export default function Dashboard() {
                       {activity.type === "seo" && <Search className="w-4 h-4" />}
                       {activity.type === "content" && <FileText className="w-4 h-4" />}
                     </div>
-                    <div>
-                      <p className="text-sm font-medium">{activity.title}</p>
-                      <p className="text-xs text-muted-foreground">{formatRelativeDate(activity.date)}</p>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{activity.title}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatRelativeDate(activity.date)}
+                      </p>
                     </div>
                   </div>
                 ))
@@ -235,7 +339,9 @@ export default function Dashboard() {
                 <div className="text-center py-8 text-muted-foreground">
                   <Clock className="w-8 h-8 mx-auto mb-2 opacity-50" />
                   <p>No recent activities</p>
-                  <p className="text-xs mt-2">Start by adding clients, running SEO audits, or generating content.</p>
+                  <p className="text-xs mt-2">
+                    Start by adding clients, running SEO audits, or generating content.
+                  </p>
                 </div>
               )}
             </div>
@@ -243,48 +349,40 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <QuickActionCard
-          title="AI Assistant"
-          description="Get marketing advice and strategies"
-          icon={LayoutDashboard}
-          href="/ai-assistant"
-        />
-        <QuickActionCard
-          title="Content Generator"
-          description="Create social media and blog content"
-          icon={FileText}
-          href="/content-generator"
-        />
-        <QuickActionCard
-          title="SEO Audit"
-          description="Analyze any website for SEO"
-          icon={Search}
-          href="/seo-audit"
-        />
+      <div>
+        <h2 className="text-lg font-semibold mb-3">Quick Actions</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {quickActions.map((action) => (
+            <QuickActionCard key={action.title} {...action} />
+          ))}
+        </div>
       </div>
     </div>
   );
 }
 
-function ButtonLink({ children, href }: { children: React.ReactNode; href: string }) {
+function QuickActionCard({
+  title,
+  description,
+  icon: Icon,
+  href,
+}: {
+  title: string;
+  description: string;
+  icon: any;
+  href: string;
+}) {
   return (
-    <a href={href} className="text-sm text-orange-600 hover:text-orange-500 flex items-center gap-1">
-      {children}
-    </a>
-  );
-}
-
-function QuickActionCard({ title, description, icon: Icon, href }: { title: string; description: string; icon: any; href: string }) {
-  return (
-    <Card onClick={() => {}} className="cursor-pointer hover:border-orange-500/50 transition-colors group">
-      <CardContent className="p-5">
-        <div className="w-10 h-10 rounded-lg bg-orange-500/10 flex items-center justify-center text-orange-500 group-hover:bg-orange-500 group-hover:text-white transition-colors">
-          <Icon className="w-5 h-5" />
-        </div>
-        <h3 className="font-semibold mt-4 mb-1">{title}</h3>
-        <p className="text-sm text-muted-foreground">{description}</p>
-      </CardContent>
-    </Card>
+    <Link to={href} className="block">
+      <Card className="cursor-pointer hover:border-orange-500/50 transition-colors group h-full">
+        <CardContent className="p-5">
+          <div className="w-10 h-10 rounded-lg bg-orange-500/10 flex items-center justify-center text-orange-500 group-hover:bg-orange-500 group-hover:text-white transition-colors">
+            <Icon className="w-5 h-5" />
+          </div>
+          <h3 className="font-semibold mt-4 mb-1">{title}</h3>
+          <p className="text-sm text-muted-foreground">{description}</p>
+        </CardContent>
+      </Card>
+    </Link>
   );
 }

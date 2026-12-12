@@ -8,7 +8,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -17,20 +16,29 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Users,
   Plus,
   Edit2,
   Trash2,
-  Search,
-  Filter,
-  Building2,
-  Mail,
-  Phone,
-  Globe,
-  FileText,
+  Loader2,
+  AlertTriangle,
 } from "lucide-react";
 
 type Client = {
@@ -48,38 +56,53 @@ type Client = {
 
 const statuses = ["Active", "Inactive", "Prospect", "Former"];
 
+const emptyForm = {
+  name: "",
+  email: "",
+  phone: "",
+  website: "",
+  business_name: "",
+  services: "",
+  status: "Active",
+  notes: "",
+};
+
 export default function ClientsPage() {
   const { user } = useAuth();
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Client | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [formData, setFormData] = useState(emptyForm);
 
-  const [formData, setFormData] = useState({
-    name: "",
-    email: "",
-    phone: "",
-    website: "",
-    business_name: "",
-    services: "",
-    status: "Active",
-    notes: "",
-  });
+  useEffect(() => {
+    if (!user) return;
+    loadClients();
+  }, [user]);
+
+  const loadClients = async () => {
+    if (!user) return;
+    setLoading(true);
+    const { data, error: loadError } = await supabase
+      .from("clients")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false });
+    if (loadError) {
+      setError(`Could not load clients: ${loadError.message}`);
+    }
+    setClients(data || []);
+    setLoading(false);
+  };
 
   const openCreate = () => {
     setEditing(null);
-    setFormData({
-      name: "",
-      email: "",
-      phone: "",
-      website: "",
-      business_name: "",
-      services: "",
-      status: "Active",
-      notes: "",
-    });
+    setFormData(emptyForm);
+    setError(null);
     setOpen(true);
   };
 
@@ -95,23 +118,8 @@ export default function ClientsPage() {
       status: client.status || "Active",
       notes: client.notes || "",
     });
+    setError(null);
     setOpen(true);
-  };
-
-  useEffect(() => {
-    if (!user) return;
-    loadClients();
-  }, [user]);
-
-  const loadClients = async () => {
-    if (!user) return;
-    const { data } = await supabase
-      .from("clients")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
-    setClients(data || []);
-    setLoading(false);
   };
 
   const filteredClients = clients.filter((c) => {
@@ -126,27 +134,41 @@ export default function ClientsPage() {
   const saveClient = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    setSaving(true);
+    setError(null);
 
     const services = formData.services
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const payload = {
+      name: formData.name,
+      email: formData.email || null,
+      phone: formData.phone || null,
+      website: formData.website || null,
+      business_name: formData.business_name || null,
+      services,
+      status: formData.status,
+      notes: formData.notes || null,
+    };
+
+    let saveError: any = null;
     if (editing) {
-      await supabase
+      const res = await supabase
         .from("clients")
-        .update({
-          ...formData,
-          services,
-          updated_at: new Date().toISOString(),
-        })
+        .update({ ...payload, updated_at: new Date().toISOString() })
         .eq("id", editing.id);
+      saveError = res.error;
     } else {
-      await supabase.from("clients").insert({
-        user_id: user.id,
-        ...formData,
-        services,
-      });
+      const res = await supabase.from("clients").insert({ user_id: user.id, ...payload });
+      saveError = res.error;
+    }
+
+    setSaving(false);
+    if (saveError) {
+      setError(`Could not save client: ${saveError.message}`);
+      return;
     }
 
     setOpen(false);
@@ -174,6 +196,13 @@ export default function ClientsPage() {
           Add Client
         </Button>
       </div>
+
+      {error && (
+        <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
+          <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
+          <p className="text-destructive">{error}</p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-3">
@@ -205,6 +234,9 @@ export default function ClientsPage() {
                   ))}
                 </select>
               </div>
+              <p className="text-xs text-muted-foreground">
+                {clients.length} total client(s) in your account.
+              </p>
             </CardContent>
           </Card>
         </div>
@@ -216,180 +248,192 @@ export default function ClientsPage() {
               <CardDescription>{filteredClients.length} client(s) found</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Client</TableHead>
-                      <TableHead className="text-center">Business</TableHead>
-                      <TableHead className="text-center">Contact</TableHead>
-                      <TableHead className="text-center">Status</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredClients.length === 0 ? (
+              {loading ? (
+                <div className="flex items-center justify-center py-10">
+                  <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
                       <TableRow>
-                        <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                          No clients found
-                        </TableCell>
+                        <TableHead>Client</TableHead>
+                        <TableHead className="text-center">Business</TableHead>
+                        <TableHead className="text-center">Contact</TableHead>
+                        <TableHead className="text-center">Status</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
                       </TableRow>
-                    ) : (
-                      filteredClients.map((client) => (
-                        <TableRow key={client.id}>
-                          <TableCell>
-                            <div className="font-medium">{client.name}</div>
-                            <div className="text-xs text-muted-foreground">
-                              {formatDate(client.created_at)}
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-center">
-                            {client.business_name || (
-                              <span className="text-muted-foreground text-xs">—</span>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-center">
-                            {client.email || client.phone || (
-                              <span className="text-muted-foreground text-xs">—</span>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-center">
-                            <Badge
-                              variant={
-                                client.status === "Active"
-                                  ? "default"
-                                  : client.status === "Prospect"
-                                  ? "secondary"
-                                  : "outline"
-                              }
-                            >
-                              {client.status}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => openEdit(client)}
-                            >
-                              <Edit2 className="w-3 h-3 mr-1" />
-                              Edit
-                            </Button>
-                            <Button
-                              variant="destructive"
-                              size="sm"
-                              onClick={() => deleteClient(client.id)}
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </Button>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredClients.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                            {clients.length === 0
+                              ? "No clients yet. Click \"Add Client\" to create your first one."
+                              : "No clients match your search or filter."}
                           </TableCell>
                         </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
+                      ) : (
+                        filteredClients.map((client) => (
+                          <TableRow key={client.id}>
+                            <TableCell>
+                              <div className="font-medium">{client.name}</div>
+                              <div className="text-xs text-muted-foreground">
+                                {formatDate(client.created_at)}
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-center">
+                              {client.business_name || (
+                                <span className="text-muted-foreground text-xs">—</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-center">
+                              {client.email || client.phone || (
+                                <span className="text-muted-foreground text-xs">—</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-center">
+                              <Badge
+                                variant={
+                                  client.status === "Active"
+                                    ? "default"
+                                    : client.status === "Prospect"
+                                      ? "secondary"
+                                      : "outline"
+                                }
+                              >
+                                {client.status}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="flex justify-end gap-1">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => openEdit(client)}
+                                >
+                                  <Edit2 className="w-3 h-3 mr-1" />
+                                  Edit
+                                </Button>
+                                <Button
+                                  variant="destructive"
+                                  size="sm"
+                                  onClick={() => deleteClient(client.id)}
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger asChild>
-          <Button variant="outline">
-            {editing ? "Edit Client" : "Add Client"}
-          </Button>
-        </DialogTrigger>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Client" : "Add New Client"}</DialogTitle>
             <DialogDescription>
               {editing ? "Update client information" : "Add a new client to your database"}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={saveClient}>
-            <DialogContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Full Name</Label>
-                  <Input
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Email</Label>
-                  <Input
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Phone</Label>
-                  <Input
-                    type="tel"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Website</Label>
-                  <Input
-                    type="url"
-                    value={formData.website}
-                    onChange={(e) => setFormData({ ...formData, website: e.target.value })}
-                  />
-                </div>
-              </div>
+          <form onSubmit={saveClient} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Business Name</Label>
+                <Label>Full Name</Label>
                 <Input
-                  value={formData.business_name}
-                  onChange={(e) => setFormData({ ...formData, business_name: e.target.value })}
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  required
                 />
               </div>
               <div className="space-y-2">
-                <Label>Services (comma-separated)</Label>
+                <Label>Email</Label>
                 <Input
-                  value={formData.services}
-                  onChange={(e) => setFormData({ ...formData, services: e.target.value })}
-                  placeholder="e.g. SEO, Social Media, PPC"
+                  type="email"
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Phone</Label>
+                <Input
+                  type="tel"
+                  value={formData.phone}
+                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                 />
               </div>
               <div className="space-y-2">
-                <Label>Status</Label>
-                <select
-                  value={formData.status}
-                  onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                  className="w-full p-2 border rounded-lg bg-input"
-                >
-                  {statuses.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-2">
-                <Label>Notes</Label>
-                <Textarea
-                  value={formData.notes}
-                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  placeholder="Add notes about this client..."
-                  className="min-h-[80px]"
+                <Label>Website</Label>
+                <Input
+                  type="url"
+                  value={formData.website}
+                  onChange={(e) => setFormData({ ...formData, website: e.target.value })}
+                  placeholder="https://..."
                 />
               </div>
-            </DialogContent>
+            </div>
+            <div className="space-y-2">
+              <Label>Business Name</Label>
+              <Input
+                value={formData.business_name}
+                onChange={(e) => setFormData({ ...formData, business_name: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Services (comma-separated)</Label>
+              <Input
+                value={formData.services}
+                onChange={(e) => setFormData({ ...formData, services: e.target.value })}
+                placeholder="e.g. SEO, Social Media, PPC"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Status</Label>
+              <select
+                value={formData.status}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                className="w-full p-2 border rounded-lg bg-input"
+              >
+                {statuses.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label>Notes</Label>
+              <Textarea
+                value={formData.notes}
+                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                placeholder="Add notes about this client..."
+                className="min-h-[80px]"
+              />
+            </div>
             <DialogFooter>
-              <Button type="button" onClick={() => setOpen(false)}>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={saving}>
                 Cancel
               </Button>
-              <Button type="submit">
-                {editing ? "Update Client" : "Add Client"}
+              <Button type="submit" disabled={saving}>
+                {saving ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Saving...
+                  </>
+                ) : editing ? (
+                  "Update Client"
+                ) : (
+                  "Add Client"
+                )}
               </Button>
             </DialogFooter>
           </form>

@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { callOpenRouter } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import {
   Card,
   CardContent,
@@ -16,19 +17,23 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Globe,
-  Layout,
-  FileText,
   Save,
   Eye,
   Code,
-  Palette,
   Plus,
   Trash2,
-  ArrowUp,
-  Download,
+  Loader2,
+  AlertTriangle,
+  Check,
 } from "lucide-react";
 
 const websiteTypes = [
@@ -49,7 +54,11 @@ export default function WebsiteBuilder() {
   const { user } = useAuth();
   const [projects, setProjects] = useState<any[]>([]);
   const [activeProject, setActiveProject] = useState<any | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loadingProjects, setLoadingProjects] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"editor" | "preview">("editor");
 
   // Editor state
@@ -66,12 +75,17 @@ export default function WebsiteBuilder() {
 
   const loadProjects = async () => {
     if (!user) return;
-    const { data } = await supabase
+    setLoadingProjects(true);
+    const { data, error: loadError } = await supabase
       .from("website_projects")
       .select("*")
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false });
+    if (loadError) {
+      setError(`Could not load projects: ${loadError.message}`);
+    }
     setProjects(data || []);
+    setLoadingProjects(false);
   };
 
   const createProject = () => {
@@ -82,43 +96,55 @@ export default function WebsiteBuilder() {
     setLayout("modern");
     setSiteCopy("");
     setViewMode("editor");
+    setError(null);
   };
 
   const saveProject = async () => {
-    if (!user) return;
-    setLoading(true);
+    if (!user || !siteName.trim()) return;
+    setSaving(true);
+    setError(null);
 
     const projectData = {
       user_id: user.id,
       name: siteName,
-      description: siteDescription,
+      description: siteDescription || null,
       website_type: websiteType,
-      copy: siteCopy,
+      copy: siteCopy || null,
       layout,
       published: false,
     };
 
+    let saveError: any = null;
     if (activeProject) {
-      await supabase
+      const res = await supabase
         .from("website_projects")
         .update({ ...projectData, updated_at: new Date().toISOString() })
         .eq("id", activeProject.id);
+      saveError = res.error;
     } else {
-      const { data } = await supabase
+      const res = await supabase
         .from("website_projects")
         .insert(projectData)
         .select()
         .single();
-      if (data) setActiveProject(data);
+      saveError = res.error;
+      if (res.data) setActiveProject(res.data);
     }
 
-    setLoading(false);
+    setSaving(false);
+    if (saveError) {
+      setError(`Could not save project: ${saveError.message}`);
+      return;
+    }
+    setSavedFlash(true);
+    setTimeout(() => setSavedFlash(false), 2000);
     loadProjects();
   };
 
   const generateCopy = async () => {
     if (!siteName.trim()) return;
-    setLoading(true);
+    setGenerating(true);
+    setError(null);
 
     const prompt = `Generate website copy for a ${websiteType} called "${siteName}".
 Description: ${siteDescription}
@@ -138,7 +164,8 @@ Write compelling, professional copy suitable for a ${websiteType}.`;
         [
           {
             role: "system",
-            content: "You are an expert website copywriter. Create compelling, conversion-focused website copy.",
+            content:
+              "You are an expert website copywriter. Create compelling, conversion-focused website copy.",
           },
           { role: "user", content: prompt },
         ],
@@ -146,44 +173,60 @@ Write compelling, professional copy suitable for a ${websiteType}.`;
       );
       setSiteCopy(response);
     } catch (err: any) {
-      alert(`Error generating copy: ${err.message}`);
+      setError(
+        err?.message
+          ? `AI copy generation failed: ${err.message}. Check that the server has OPENROUTER_API_KEY configured, then try again.`
+          : "AI copy generation failed. Please try again."
+      );
     } finally {
-      setLoading(false);
+      setGenerating(false);
     }
   };
 
   const selectProject = (project: any) => {
     setActiveProject(project);
-    setSiteName(project.name);
+    setSiteName(project.name || "");
     setSiteDescription(project.description || "");
-    setWebsiteType(project.website_type);
+    setWebsiteType(project.website_type || "business");
     setLayout(project.layout || "modern");
     setSiteCopy(project.copy || "");
     setViewMode("editor");
+    setError(null);
+  };
+
+  const deleteProject = async (project: any) => {
+    if (!window.confirm(`Delete the project "${project.name}"? This cannot be undone.`)) return;
+    await supabase.from("website_projects").delete().eq("id", project.id);
+    setProjects((prev) => prev.filter((p) => p.id !== project.id));
+    if (activeProject?.id === project.id) {
+      createProject();
+    }
   };
 
   const renderPreview = () => {
     const copyLines = siteCopy.split("\n").filter(Boolean);
     return (
-      <div className="bg-white p-8 rounded-xl shadow-2xl border border-gray-200">
+      <div className="bg-white p-8 rounded-xl shadow-2xl border border-gray-200 max-w-4xl mx-auto">
         <header className="mb-8">
           <h1 className="text-4xl font-bold text-gray-900">{siteName || "My Website"}</h1>
-          {siteDescription && (
-            <p className="text-gray-600 mt-2">{siteDescription}</p>
-          )}
+          {siteDescription && <p className="text-gray-600 mt-2">{siteDescription}</p>}
         </header>
 
         <div className="space-y-8">
-          {copyLines.map((line, i) => (
-            <div key={i} className="pb-6 border-b border-gray-100 last:border-0">
-              <h2 className="text-2xl font-semibold text-gray-900 mb-3">
-                {line.length > 60 ? line.slice(0, 60) + "..." : line}
-              </h2>
-              <p className="text-gray-600 leading-relaxed">
-                {line}
-              </p>
-            </div>
-          ))}
+          {copyLines.length === 0 ? (
+            <p className="text-gray-500">
+              No copy yet. Go back to the editor and click "Generate AI Copy" or write your own.
+            </p>
+          ) : (
+            copyLines.map((line, i) => (
+              <div key={i} className="pb-6 border-b border-gray-100 last:border-0">
+                <h2 className="text-2xl font-semibold text-gray-900 mb-3">
+                  {line.length > 60 ? line.slice(0, 60) + "..." : line}
+                </h2>
+                <p className="text-gray-600 leading-relaxed">{line}</p>
+              </div>
+            ))
+          )}
         </div>
 
         <footer className="mt-12 pt-8 border-t border-gray-200 text-center">
@@ -205,22 +248,23 @@ Write compelling, professional copy suitable for a ${websiteType}.`;
           </p>
         </div>
         <div className="flex gap-2">
-          <Button
-            onClick={createProject}
-            disabled={loading}
-          >
+          <Button onClick={createProject}>
             <Plus className="w-4 h-4 mr-2" />
             New Project
           </Button>
-          <Button
-            onClick={() => setViewMode("preview")}
-            disabled={!siteName}
-          >
+          <Button variant="outline" onClick={() => setViewMode("preview")} disabled={!siteName}>
             <Eye className="w-4 h-4 mr-2" />
             Preview
           </Button>
         </div>
       </div>
+
+      {error && (
+        <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
+          <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
+          <p className="text-destructive">{error}</p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Existing projects */}
@@ -228,31 +272,51 @@ Write compelling, professional copy suitable for a ${websiteType}.`;
           <Card>
             <CardHeader>
               <CardTitle>Your Projects</CardTitle>
+              <CardDescription>{projects.length} project(s)</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-2">
-                {projects.length === 0 ? (
-                  <p className="text-xs text-muted-foreground text-center py-4">
-                    No website projects yet
-                  </p>
-                ) : (
-                  projects.map((project) => (
-                    <button
-                      key={project.id}
-                      onClick={() => selectProject(project)}
-                      className={cn(
-                        "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors border",
-                        activeProject?.id === project.id
-                          ? "bg-accent text-accent-foreground border-transparent"
-                          : "border-border text-sidebar-foreground hover:bg-sidebar-accent"
-                      )}
-                    >
-                      <Globe className="w-4 h-4 shrink-0 opacity-50" />
-                      <span className="truncate">{project.name}</span>
-                    </button>
-                  ))
-                )}
-              </div>
+              {loadingProjects ? (
+                <div className="flex items-center justify-center py-6">
+                  <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {projects.length === 0 ? (
+                    <p className="text-xs text-muted-foreground text-center py-4">
+                      No website projects yet. Fill in the editor and click Save to create your
+                      first one.
+                    </p>
+                  ) : (
+                    projects.map((project) => (
+                      <div
+                        key={project.id}
+                        className={cn(
+                          "group w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors border",
+                          activeProject?.id === project.id
+                            ? "bg-accent text-accent-foreground border-transparent"
+                            : "border-border text-sidebar-foreground hover:bg-sidebar-accent"
+                        )}
+                      >
+                        <button
+                          onClick={() => selectProject(project)}
+                          className="flex items-center gap-3 flex-1 min-w-0 text-left"
+                        >
+                          <Globe className="w-4 h-4 shrink-0 opacity-50" />
+                          <span className="truncate">{project.name}</span>
+                        </button>
+                        <button
+                          onClick={() => deleteProject(project)}
+                          className="shrink-0 p-1 rounded text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
+                          aria-label="Delete project"
+                          title="Delete project"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -261,24 +325,30 @@ Write compelling, professional copy suitable for a ${websiteType}.`;
         <div className="lg:col-span-9">
           <Card>
             <CardHeader className="pb-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3">
                 <div>
                   <CardTitle>Website Editor</CardTitle>
                   <CardDescription>
-                    Edit your website content and settings
+                    {activeProject
+                      ? `Editing "${activeProject.name}"`
+                      : "New project — fill in the details and save"}
                   </CardDescription>
                 </div>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={saveProject}
-                    disabled={loading || !siteName}
-                  >
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={saveProject}
+                  disabled={saving || !siteName.trim()}
+                >
+                  {saving ? (
+                    <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                  ) : savedFlash ? (
+                    <Check className="w-3 h-3 mr-1 text-green-500" />
+                  ) : (
                     <Save className="w-3 h-3 mr-1" />
-                    Save
-                  </Button>
-                </div>
+                  )}
+                  {savedFlash ? "Saved" : "Save"}
+                </Button>
               </div>
             </CardHeader>
             <CardContent className="space-y-6">
@@ -336,26 +406,31 @@ Write compelling, professional copy suitable for a ${websiteType}.`;
 
               <div className="space-y-2">
                 <Label>Website Copy</Label>
-                <div className="flex gap-2">
-                  <Button
-                    onClick={generateCopy}
-                    disabled={loading || !siteName.trim()}
-                    className="flex-1"
-                  >
-                    {loading ? "Generating..." : "Generate AI Copy"}
-                  </Button>
-                </div>
+                <Button
+                  onClick={generateCopy}
+                  disabled={generating || !siteName.trim()}
+                  className="w-full sm:w-auto"
+                >
+                  {generating ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Generating...
+                    </>
+                  ) : (
+                    "Generate AI Copy"
+                  )}
+                </Button>
                 <Textarea
                   value={siteCopy}
                   onChange={(e) => setSiteCopy(e.target.value)}
-                  placeholder="Your website content..."
+                  placeholder="Your website content... Generate with AI or write your own."
                   className="min-h-[300px] font-mono text-sm"
                 />
               </div>
             </CardContent>
             <CardFooter>
               <p className="text-xs text-muted-foreground">
-                Websites are saved to your account. Publishing requires a separate hosting integration.
+                Websites are saved to your account. Publishing requires a separate hosting
+                integration — nothing is published automatically.
               </p>
             </CardFooter>
           </Card>
@@ -364,28 +439,26 @@ Write compelling, professional copy suitable for a ${websiteType}.`;
 
       {viewMode === "preview" && (
         <div className="fixed inset-0 z-50 bg-background flex flex-col">
-          <div className="p-4 border-b border-border flex items-center justify-between">
-            <h2 className="font-bold">Preview: {siteName || "My Website"}</h2>
-            <div className="flex gap-2">
+          <div className="p-4 border-b border-border flex items-center justify-between gap-3">
+            <h2 className="font-bold truncate">Preview: {siteName || "My Website"}</h2>
+            <div className="flex gap-2 shrink-0">
               <Button variant="outline" onClick={() => setViewMode("editor")}>
                 <Code className="w-4 h-4 mr-1" />
                 Edit
               </Button>
-              <Button onClick={saveProject} disabled={loading || !siteName}>
-                <Save className="w-4 h-4 mr-1" />
+              <Button onClick={saveProject} disabled={saving || !siteName.trim()}>
+                {saving ? (
+                  <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4 mr-1" />
+                )}
                 Save
               </Button>
             </div>
           </div>
-          <div className="flex-1 overflow-auto p-8">
-            {renderPreview()}
-          </div>
+          <div className="flex-1 overflow-auto p-4 sm:p-8">{renderPreview()}</div>
         </div>
       )}
     </div>
   );
-}
-
-function cn(...classes: (string | boolean | undefined)[]): string {
-  return classes.filter(Boolean).join(" ");
 }

@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { callOpenRouter } from "@/lib/api";
+import { formatRelativeDate } from "@/lib/utils";
 import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -16,7 +16,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   FileText,
   Copy,
@@ -24,22 +31,22 @@ import {
   Save,
   Edit,
   Trash2,
-  Layout,
-  Smartphone,
-  Briefcase,
-  MessageCircle,
+  Check,
   CheckCircle,
+  Loader2,
+  AlertTriangle,
+  X,
 } from "lucide-react";
 
 const platforms = [
-  { value: "instagram", label: "Instagram", icon: Smartphone },
-  { value: "facebook", label: "Facebook", icon: MessageCircle },
-  { value: "linkedin", label: "LinkedIn", icon: Briefcase },
-  { value: "tiktok", label: "TikTok", icon: Smartphone },
-  { value: "blog", label: "Blog Article", icon: FileText },
-  { value: "website", label: "Website Content", icon: Layout },
-  { value: "ad", label: "Advertising Copy", icon: Briefcase },
-  { value: "email", label: "Email Marketing", icon: MessageCircle },
+  { value: "instagram", label: "Instagram" },
+  { value: "facebook", label: "Facebook" },
+  { value: "linkedin", label: "LinkedIn" },
+  { value: "tiktok", label: "TikTok" },
+  { value: "blog", label: "Blog Article" },
+  { value: "website", label: "Website Content" },
+  { value: "ad", label: "Advertising Copy" },
+  { value: "email", label: "Email Marketing" },
 ];
 
 const tones = [
@@ -57,6 +64,9 @@ const lengths = [
   { value: "long", label: "Long" },
 ];
 
+const platformLabel = (value: string) =>
+  platforms.find((p) => p.value === value)?.label || value;
+
 export default function ContentGenerator() {
   const { user } = useAuth();
   const [platform, setPlatform] = useState("instagram");
@@ -67,13 +77,45 @@ export default function ContentGenerator() {
   const [generatedContent, setGeneratedContent] = useState("");
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  // Editing
+  const [editing, setEditing] = useState(false);
+  const [editText, setEditText] = useState("");
+
+  // Saved library
+  const [savedItems, setSavedItems] = useState<any[]>([]);
+  const [loadingSaved, setLoadingSaved] = useState(true);
+  const [selectedSavedId, setSelectedSavedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    loadSaved();
+  }, [user]);
+
+  const loadSaved = async () => {
+    if (!user) return;
+    setLoadingSaved(true);
+    const { data } = await supabase
+      .from("generated_content")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    setSavedItems(data || []);
+    setLoadingSaved(false);
+  };
 
   const generateContent = useCallback(async () => {
     if (!topic.trim() || !user) return;
     setLoading(true);
+    setError(null);
+    setSaved(false);
+    setEditing(false);
+    setSelectedSavedId(null);
 
-    const platformInfo = platforms.find((p) => p.value === platform);
-    const prompt = `Generate ${length} ${platformInfo?.label || platform} content for the ${industry || "general"} industry.
+    const prompt = `Generate ${length} ${platformLabel(platform)} content for the ${industry || "general"} industry.
 Topic: ${topic}
 Tone: ${tone}
 Length: ${length}
@@ -85,16 +127,20 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
         [
           {
             role: "system",
-            content: "You are an expert digital marketing copywriter. Create engaging, platform-optimized content.",
+            content:
+              "You are an expert digital marketing copywriter. Create engaging, platform-optimized content.",
           },
           { role: "user", content: prompt },
         ],
         { model: "openrouter/auto", temperature: 0.8, max_tokens: 1500 }
       );
       setGeneratedContent(response);
-      setSaved(false);
     } catch (err: any) {
-      alert(`Error generating content: ${err.message}`);
+      setError(
+        err?.message
+          ? `Content generation failed: ${err.message}. Check that the server has OPENROUTER_API_KEY configured, then try again.`
+          : "Content generation failed. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -102,24 +148,102 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
 
   const saveContent = async () => {
     if (!generatedContent || !user) return;
-    const { error } = await supabase.from("generated_content").insert({
+    const textToSave = editing ? editText : generatedContent;
+
+    if (selectedSavedId) {
+      const { error: updateError } = await supabase
+        .from("generated_content")
+        .update({
+          platform,
+          industry: industry || null,
+          topic,
+          tone,
+          length,
+          content: textToSave,
+          saved: true,
+        })
+        .eq("id", selectedSavedId);
+      if (updateError) {
+        setError(`Could not update saved content: ${updateError.message}`);
+        return;
+      }
+      setGeneratedContent(textToSave);
+      setEditing(false);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+      loadSaved();
+      return;
+    }
+
+    const { error: insertError } = await supabase.from("generated_content").insert({
       user_id: user.id,
       platform,
       industry: industry || null,
       topic,
       tone,
       length,
-      content: generatedContent,
+      content: textToSave,
       saved: true,
     });
-    if (!error) {
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
+    if (insertError) {
+      setError(`Could not save content: ${insertError.message}`);
+      return;
+    }
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+    loadSaved();
+  };
+
+  const copyContent = async () => {
+    try {
+      await navigator.clipboard.writeText(editing ? editText : generatedContent);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard unavailable — ignore
     }
   };
 
-  const copyContent = () => {
-    navigator.clipboard.writeText(generatedContent);
+  const startEdit = () => {
+    setEditText(generatedContent);
+    setEditing(true);
+  };
+
+  const cancelEdit = () => {
+    setEditing(false);
+    setEditText("");
+  };
+
+  const openSavedItem = (item: any) => {
+    setPlatform(item.platform || "instagram");
+    setIndustry(item.industry || "");
+    setTopic(item.topic || "");
+    setTone(item.tone || "professional");
+    setLength(item.length || "medium");
+    setGeneratedContent(item.content || "");
+    setSelectedSavedId(item.id);
+    setEditing(false);
+    setSaved(false);
+    setError(null);
+  };
+
+  const deleteSavedItem = async (item: any) => {
+    if (!window.confirm("Delete this saved content? This cannot be undone.")) return;
+    await supabase.from("generated_content").delete().eq("id", item.id);
+    setSavedItems((prev) => prev.filter((i) => i.id !== item.id));
+    if (selectedSavedId === item.id) {
+      setSelectedSavedId(null);
+      setGeneratedContent("");
+    }
+  };
+
+  const newContent = () => {
+    setGeneratedContent("");
+    setTopic("");
+    setSelectedSavedId(null);
+    setEditing(false);
+    setSaved(false);
+    setError(null);
   };
 
   return (
@@ -131,7 +255,18 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
             Generate high-quality marketing content for any platform using AI
           </p>
         </div>
+        <Button variant="outline" onClick={newContent}>
+          <FileText className="w-4 h-4 mr-2" />
+          New Content
+        </Button>
       </div>
+
+      {error && (
+        <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
+          <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
+          <p className="text-destructive">{error}</p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Configuration panel */}
@@ -139,6 +274,7 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
           <Card>
             <CardHeader>
               <CardTitle>Content Settings</CardTitle>
+              <CardDescription>Choose a platform, topic and tone</CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
               <div className="space-y-2">
@@ -213,8 +349,72 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
                 disabled={loading || !topic.trim()}
                 className="w-full py-3"
               >
-                {loading ? "Generating..." : "Generate Content"}
+                {loading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Generating...
+                  </>
+                ) : (
+                  "Generate Content"
+                )}
               </Button>
+            </CardContent>
+          </Card>
+
+          {/* Saved library */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Saved Content</CardTitle>
+              <CardDescription>{savedItems.length} saved item(s)</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {loadingSaved ? (
+                <div className="flex items-center justify-center py-6">
+                  <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+                </div>
+              ) : savedItems.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">
+                  Nothing saved yet. Generate content and click Save to build your library.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                  {savedItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className={`group flex items-start gap-2 rounded-lg border p-3 transition-colors ${
+                        selectedSavedId === item.id
+                          ? "border-orange-500/60 bg-orange-500/5"
+                          : "border-border hover:bg-accent"
+                      }`}
+                    >
+                      <button onClick={() => openSavedItem(item)} className="flex-1 min-w-0 text-left">
+                        <p className="text-sm font-medium truncate">{item.topic || "Untitled"}</p>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          <Badge variant="secondary" className="text-[10px]">
+                            {platformLabel(item.platform)}
+                          </Badge>
+                          {item.tone && (
+                            <Badge variant="outline" className="text-[10px] capitalize">
+                              {item.tone}
+                            </Badge>
+                          )}
+                          <span className="text-[11px] text-muted-foreground">
+                            {formatRelativeDate(item.created_at)}
+                          </span>
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => deleteSavedItem(item)}
+                        className="shrink-0 p-1 rounded text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
+                        aria-label="Delete saved content"
+                        title="Delete"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -223,26 +423,48 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
         <div className="lg:col-span-8">
           {generatedContent ? (
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle>Generated Content</CardTitle>
-                <div className="flex gap-2">
+              <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-2">
+                <div>
+                  <CardTitle>Generated Content</CardTitle>
+                  <CardDescription>
+                    {platformLabel(platform)}
+                    {industry ? ` · ${industry}` : ""} · {tone} · {length}
+                    {selectedSavedId ? " · saved item" : ""}
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-2">
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={copyContent}
                     disabled={!generatedContent}
                   >
-                    <Copy className="w-3 h-3 mr-1" />
-                    Copy
+                    {copied ? (
+                      <>
+                        <Check className="w-3 h-3 mr-1 text-green-500" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3 mr-1" /> Copy
+                      </>
+                    )}
                   </Button>
+                  {!editing ? (
+                    <Button variant="outline" size="sm" onClick={startEdit}>
+                      <Edit className="w-3 h-3 mr-1" /> Edit
+                    </Button>
+                  ) : (
+                    <Button variant="outline" size="sm" onClick={cancelEdit}>
+                      <X className="w-3 h-3 mr-1" /> Cancel edit
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={generateContent}
-                    disabled={loading}
+                    disabled={loading || !topic.trim()}
                   >
-                    <RefreshCw className="w-3 h-3 mr-1" />
-                    Regenerate
+                    <RefreshCw className="w-3 h-3 mr-1" /> Regenerate
                   </Button>
                   <Button
                     variant="outline"
@@ -251,23 +473,35 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
                     disabled={!generatedContent || saved}
                   >
                     {saved ? (
-                      <div className="flex items-center gap-1">
-                        <CheckCircle className="w-3 h-3" />
-                        Saved
-                      </div>
+                      <>
+                        <CheckCircle className="w-3 h-3 mr-1 text-green-500" /> Saved
+                      </>
                     ) : (
-                      <div className="flex items-center gap-1">
-                        <Save className="w-3 h-3" />
-                        Save
-                      </div>
+                      <>
+                        <Save className="w-3 h-3 mr-1" /> {selectedSavedId ? "Update" : "Save"}
+                      </>
                     )}
                   </Button>
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="prose prose-sm max-w-none text-foreground">
-                  {generatedContent}
-                </div>
+                {editing ? (
+                  <div className="space-y-3">
+                    <Textarea
+                      value={editText}
+                      onChange={(e) => setEditText(e.target.value)}
+                      className="min-h-[320px] whitespace-pre-wrap"
+                      aria-label="Edit generated content"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Edit the text, then click Save to store your changes. Cancel discards them.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="prose prose-sm max-w-none text-foreground whitespace-pre-wrap">
+                    {generatedContent}
+                  </div>
+                )}
               </CardContent>
             </Card>
           ) : (
@@ -275,8 +509,9 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
               <CardContent className="text-center py-20">
                 <FileText className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
                 <h3 className="font-semibold mb-2">No content generated yet</h3>
-                <p className="text-muted-foreground">
-                  Fill in the settings on the left and click "Generate Content" to create AI-powered marketing content.
+                <p className="text-muted-foreground max-w-md mx-auto">
+                  Fill in the settings on the left and click "Generate Content" to create
+                  AI-powered marketing content. You can edit and save the result to your library.
                 </p>
               </CardContent>
             </Card>

@@ -25,6 +25,7 @@ export default defineHandler(async (event) => {
   }
 
   try {
+    const startTime = Date.now();
     const response = await fetch(url.toString(), {
       headers: {
         "User-Agent": "Ahbee Studio SEO Audit Bot/1.0",
@@ -39,8 +40,6 @@ export default defineHandler(async (event) => {
     }
 
     const html = await response.text();
-    const startTime = Date.now();
-    // Already fetched, so load time is the fetch time
     const loadTime = Date.now() - startTime;
 
     // Parse basic SEO elements
@@ -99,13 +98,13 @@ export default defineHandler(async (event) => {
     // Build recommendations
     const recommendations: string[] = [];
     if (!title) recommendations.push("Add a descriptive page title (title tag)");
-    if (!metaDescription) recommendations.Add("Add a meta description tag");
-    if (title && title.length > 60) recommendations.Add("Page title is too long (recommended: under 60 characters)");
-    if (metaDescription && metaDescription.length > 160) recommendations.Add("Meta description is too long (recommended: under 160 characters)");
-    if (headingStructure.length === 0) recommendations.Add("Add heading structure (H1-H6 tags)");
-    if (imagesWithoutAlt > 0) recommendations.Add(`${imagesWithoutAlt} image(s) are missing alt text`);
-    if (!hasViewport) recommendations.Add("Add viewport meta tag for mobile friendliness");
-    if (!hasCanonical) recommendations.Add("Add canonical link tag to prevent duplicate content issues");
+    if (!metaDescription) recommendations.push("Add a meta description tag");
+    if (title && title.length > 60) recommendations.push("Page title is too long (recommended: under 60 characters)");
+    if (metaDescription && metaDescription.length > 160) recommendations.push("Meta description is too long (recommended: under 160 characters)");
+    if (headingStructure.length === 0) recommendations.push("Add heading structure (H1-H6 tags)");
+    if (imagesWithoutAlt > 0) recommendations.push(`${imagesWithoutAlt} image(s) are missing alt text`);
+    if (!hasViewport) recommendations.push("Add viewport meta tag for mobile friendliness");
+    if (!hasCanonical) recommendations.push("Add canonical link tag to prevent duplicate content issues");
 
     return {
       url: url.toString(),

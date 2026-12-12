@@ -16,18 +16,31 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import {
   Mail,
   Plus,
-  FileText,
-  Send,
   Trash2,
   Edit2,
-  Clock,
+  Loader2,
   AlertTriangle,
+  Sparkles,
+  Check,
 } from "lucide-react";
 
 const campaignTypes = [
@@ -44,19 +57,28 @@ const tones = [
   { value: "casual", label: "Casual" },
 ];
 
+const emptyForm = {
+  name: "",
+  subjectLine: "",
+  content: "",
+  campaignType: "promotional",
+  tone: "professional",
+};
+
 export default function EmailMarketing() {
   const { user } = useAuth();
   const [campaigns, setCampaigns] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [draftMode, setDraftMode] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [generatingSubject, setGeneratingSubject] = useState(false);
+  const [generatingContent, setGeneratingContent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [savedFlash, setSavedFlash] = useState(false);
 
   // Campaign form state
-  const [name, setName] = useState("");
-  const [subjectLine, setSubjectLine] = useState("");
-  const [content, setContent] = useState("");
-  const [campaignType, setCampaignType] = useState("promotional");
-  const [tone, setTone] = useState("professional");
-  const [aiGenerated, setAiGenerated] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftMode, setDraftMode] = useState(true);
 
   useEffect(() => {
     if (!user) return;
@@ -65,17 +87,28 @@ export default function EmailMarketing() {
 
   const loadCampaigns = async () => {
     if (!user) return;
-    const { data } = await supabase
+    setLoading(true);
+    const { data, error: loadError } = await supabase
       .from("email_campaigns")
       .select("*")
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false });
+    if (loadError) {
+      setError(`Could not load campaigns: ${loadError.message}`);
+    }
     setCampaigns(data || []);
     setLoading(false);
   };
 
+  const aiErrorMessage = (err: any, action: string) =>
+    err?.message
+      ? `${action} failed: ${err.message}. Check that the server has OPENROUTER_API_KEY configured, then try again.`
+      : `${action} failed. Please try again.`;
+
   const generateSubjectLine = async () => {
-    if (!name.trim()) return;
+    if (!form.name.trim()) return;
+    setGeneratingSubject(true);
+    setError(null);
     try {
       const response = await callOpenRouter(
         [
@@ -83,19 +116,29 @@ export default function EmailMarketing() {
             role: "system",
             content: "You are an expert email copywriter. Write compelling subject lines.",
           },
-          { role: "user", content: `Write 5 email subject lines for a ${campaignType} campaign called "${name}". Tone: ${tone}. Make them engaging and click-worthy.` },
+          {
+            role: "user",
+            content: `Write 5 email subject lines for a ${form.campaignType} campaign called "${form.name}". Tone: ${form.tone}. Make them engaging and click-worthy.`,
+          },
         ],
         { model: "openrouter/auto", temperature: 0.8, max_tokens: 500 }
       );
-      setSubjectLine(response.split("\n")[0] || response);
+      const firstLine = response
+        .split("\n")
+        .map((l) => l.replace(/^[\d.\-•*)\s]+/, "").trim())
+        .find(Boolean);
+      setForm((prev) => ({ ...prev, subjectLine: firstLine || response }));
     } catch (err: any) {
-      alert(`Error generating subject line: ${err.message}`);
+      setError(aiErrorMessage(err, "Subject line generation"));
+    } finally {
+      setGeneratingSubject(false);
     }
   };
 
   const generateContent = async () => {
-    if (!name.trim()) return;
-    setLoading(true);
+    if (!form.name.trim()) return;
+    setGeneratingContent(true);
+    setError(null);
     try {
       const response = await callOpenRouter(
         [
@@ -103,48 +146,82 @@ export default function EmailMarketing() {
             role: "system",
             content: "You are an expert email marketer. Write engaging email content.",
           },
-          { role: "user", content: `Write a ${campaignType} email campaign called "${name}". Tone: ${tone}. Include a greeting, body content, call to action, and signature. Make it engaging and professional.` },
+          {
+            role: "user",
+            content: `Write a ${form.campaignType} email campaign called "${form.name}". Tone: ${form.tone}. Include a greeting, body content, call to action, and signature. Make it engaging and professional.`,
+          },
         ],
         { model: "openrouter/auto", temperature: 0.7, max_tokens: 1500 }
       );
-      setContent(response);
-      setAiGenerated(true);
+      setForm((prev) => ({ ...prev, content: response }));
     } catch (err: any) {
-      alert(`Error generating content: ${err.message}`);
+      setError(aiErrorMessage(err, "Email content generation"));
     } finally {
-      setLoading(false);
+      setGeneratingContent(false);
     }
   };
 
+  const resetForm = () => {
+    setForm(emptyForm);
+    setEditingId(null);
+    setDraftMode(true);
+  };
+
   const saveCampaign = async () => {
-    if (!user || !name.trim()) return;
-    setLoading(true);
+    if (!user || !form.name.trim()) return;
+    setSaving(true);
+    setError(null);
 
     const campaignData = {
       user_id: user.id,
-      name,
-      subject_line: subjectLine || null,
-      content: content || null,
+      name: form.name,
+      subject_line: form.subjectLine || null,
+      content: form.content || null,
       status: draftMode ? "draft" : "ready",
     };
 
-    await supabase.from("email_campaigns").insert(campaignData);
-    setLoading(false);
-    loadCampaigns();
+    let saveError: any = null;
+    if (editingId) {
+      const res = await supabase
+        .from("email_campaigns")
+        .update({ ...campaignData, updated_at: new Date().toISOString() })
+        .eq("id", editingId);
+      saveError = res.error;
+    } else {
+      const res = await supabase.from("email_campaigns").insert(campaignData);
+      saveError = res.error;
+    }
 
-    // Reset form
-    setName("");
-    setSubjectLine("");
-    setContent("");
-    setCampaignType("promotional");
-    setTone("professional");
-    setAiGenerated(false);
-    setDraftMode(false);
+    setSaving(false);
+    if (saveError) {
+      setError(`Could not save campaign: ${saveError.message}`);
+      return;
+    }
+
+    setSavedFlash(true);
+    setTimeout(() => setSavedFlash(false), 2000);
+    resetForm();
+    loadCampaigns();
+  };
+
+  const startEdit = (campaign: any) => {
+    setEditingId(campaign.id);
+    setForm({
+      name: campaign.name || "",
+      subjectLine: campaign.subject_line || "",
+      content: campaign.content || "",
+      campaignType: "promotional",
+      tone: "professional",
+    });
+    setDraftMode(campaign.status !== "ready");
+    setError(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const deleteCampaign = async (id: string) => {
     if (!window.confirm("Are you sure you want to delete this campaign?")) return;
     await supabase.from("email_campaigns").delete().eq("id", id);
+    if (editingId === id) resetForm();
     loadCampaigns();
   };
 
@@ -157,18 +234,30 @@ export default function EmailMarketing() {
             Create and manage email campaigns with AI assistance
           </p>
         </div>
-        <Button onClick={() => setDraftMode(false)}>
+        <Button
+          onClick={() => {
+            resetForm();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        >
           <Plus className="w-4 h-4 mr-2" />
           New Campaign
         </Button>
       </div>
+
+      {error && (
+        <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
+          <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
+          <p className="text-destructive">{error}</p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Campaign builder */}
         <div className="lg:col-span-5">
           <Card>
             <CardHeader>
-              <CardTitle>Campaign Builder</CardTitle>
+              <CardTitle>{editingId ? "Edit Campaign" : "Campaign Builder"}</CardTitle>
               <CardDescription>
                 Create email campaigns with AI-generated content
               </CardDescription>
@@ -177,8 +266,8 @@ export default function EmailMarketing() {
               <div className="space-y-2">
                 <Label>Campaign Name</Label>
                 <Input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder="e.g. Summer Sale 2024"
                 />
               </div>
@@ -186,7 +275,10 @@ export default function EmailMarketing() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Campaign Type</Label>
-                  <Select value={campaignType} onValueChange={setCampaignType}>
+                  <Select
+                    value={form.campaignType}
+                    onValueChange={(v) => setForm({ ...form, campaignType: v })}
+                  >
                     <SelectTrigger className="w-full">
                       <SelectValue placeholder="Select type" />
                     </SelectTrigger>
@@ -201,7 +293,10 @@ export default function EmailMarketing() {
                 </div>
                 <div className="space-y-2">
                   <Label>Tone</Label>
-                  <Select value={tone} onValueChange={setTone}>
+                  <Select
+                    value={form.tone}
+                    onValueChange={(v) => setForm({ ...form, tone: v })}
+                  >
                     <SelectTrigger className="w-full">
                       <SelectValue placeholder="Select tone" />
                     </SelectTrigger>
@@ -220,17 +315,22 @@ export default function EmailMarketing() {
                 <Label>Subject Line</Label>
                 <div className="flex gap-2">
                   <Input
-                    value={subjectLine}
-                    onChange={(e) => setSubjectLine(e.target.value)}
+                    value={form.subjectLine}
+                    onChange={(e) => setForm({ ...form, subjectLine: e.target.value })}
                     placeholder="Enter subject line..."
                     className="flex-1"
                   />
                   <Button
                     onClick={generateSubjectLine}
-                    disabled={loading || !name.trim()}
+                    disabled={generatingSubject || !form.name.trim()}
                     size="sm"
+                    variant="outline"
                   >
-                    <Mail className="w-3 h-3 mr-1" />
+                    {generatingSubject ? (
+                      <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3 h-3 mr-1" />
+                    )}
                     AI
                   </Button>
                 </div>
@@ -238,18 +338,25 @@ export default function EmailMarketing() {
 
               <div className="space-y-2">
                 <Label>Email Content</Label>
-                <div className="flex gap-2">
-                  <Button
-                    onClick={generateContent}
-                    disabled={loading || !name.trim()}
-                    className="flex-1"
-                  >
-                    {loading ? "Generating..." : "Generate AI Content"}
-                  </Button>
-                </div>
+                <Button
+                  onClick={generateContent}
+                  disabled={generatingContent || !form.name.trim()}
+                  className="w-full"
+                  variant="outline"
+                >
+                  {generatingContent ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Generating...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4 mr-2" /> Generate AI Content
+                    </>
+                  )}
+                </Button>
                 <Textarea
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
+                  value={form.content}
+                  onChange={(e) => setForm({ ...form, content: e.target.value })}
                   placeholder="Write your email content..."
                   className="min-h-[200px]"
                 />
@@ -258,24 +365,45 @@ export default function EmailMarketing() {
               <div className="flex items-center gap-2">
                 <input
                   type="checkbox"
+                  id="draft-mode"
                   checked={draftMode}
                   onChange={(e) => setDraftMode(e.target.checked)}
                   className="accent-orange-500"
                 />
-                <Label>Save as draft</Label>
+                <Label htmlFor="draft-mode">Save as draft</Label>
               </div>
 
               <p className="text-xs text-muted-foreground">
-                Emails are not sent automatically. You will need to configure an email provider and approve sending.
+                Emails are not sent automatically. You will need to configure an email provider
+                (see Integrations) and approve sending before anything is delivered.
               </p>
 
-              <Button
-                onClick={saveCampaign}
-                disabled={loading || !name.trim()}
-                className="w-full py-3"
-              >
-                {loading ? "Saving..." : "Save Campaign"}
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  onClick={saveCampaign}
+                  disabled={saving || !form.name.trim()}
+                  className="flex-1 py-3"
+                >
+                  {saving ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Saving...
+                    </>
+                  ) : savedFlash ? (
+                    <>
+                      <Check className="w-4 h-4 mr-2 text-green-400" /> Saved
+                    </>
+                  ) : editingId ? (
+                    "Update Campaign"
+                  ) : (
+                    "Save Campaign"
+                  )}
+                </Button>
+                {editingId && (
+                  <Button variant="outline" onClick={resetForm} disabled={saving}>
+                    Cancel
+                  </Button>
+                )}
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -288,81 +416,82 @@ export default function EmailMarketing() {
               <CardDescription>{campaigns.length} campaign(s)</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Campaign</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead className="text-center">Status</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {campaigns.length === 0 ? (
+              {loading ? (
+                <div className="flex items-center justify-center py-10">
+                  <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
                       <TableRow>
-                        <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">
-                          No campaigns yet
-                        </TableCell>
+                        <TableHead>Campaign</TableHead>
+                        <TableHead className="text-center">Status</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
                       </TableRow>
-                    ) : (
-                      campaigns.map((campaign) => (
-                        <TableRow key={campaign.id}>
-                          <TableCell>
-                            <div className="font-medium">{campaign.name}</div>
-                            {campaign.subject_line && (
-                              <div className="text-xs text-muted-foreground">
-                                "{campaign.subject_line}"
-                              </div>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <span className="text-xs capitalize">{campaignTypeLabel(campaign)}</span>
-                          </TableCell>
-                          <TableCell className="text-center">
-                            <Badge
-                              variant={
-                                campaign.status === "draft"
-                                  ? "secondary"
-                                  : campaign.status === "ready"
-                                  ? "default"
-                                  : "outline"
-                              }
-                            >
-                              {campaign.status}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => {
-                                setName(campaign.name);
-                                setSubjectLine(campaign.subject_line || "");
-                                setContent(campaign.content || "");
-                              }}
-                            >
-                              <Edit2 className="w-3 h-3 mr-1" />
-                              Edit
-                            </Button>
-                            <Button
-                              variant="destructive"
-                              size="sm"
-                              onClick={() => deleteCampaign(campaign.id)}
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </Button>
+                    </TableHeader>
+                    <TableBody>
+                      {campaigns.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={3} className="text-center py-8 text-muted-foreground">
+                            No campaigns yet. Create your first one with the builder.
                           </TableCell>
                         </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
+                      ) : (
+                        campaigns.map((campaign) => (
+                          <TableRow key={campaign.id}>
+                            <TableCell>
+                              <div className="font-medium">{campaign.name}</div>
+                              {campaign.subject_line && (
+                                <div className="text-xs text-muted-foreground">
+                                  "{campaign.subject_line}"
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-center">
+                              <Badge
+                                variant={
+                                  campaign.status === "draft"
+                                    ? "secondary"
+                                    : campaign.status === "ready"
+                                      ? "default"
+                                      : "outline"
+                                }
+                              >
+                                {campaign.status}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="flex justify-end gap-1">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => startEdit(campaign)}
+                                >
+                                  <Edit2 className="w-3 h-3 mr-1" />
+                                  Edit
+                                </Button>
+                                <Button
+                                  variant="destructive"
+                                  size="sm"
+                                  onClick={() => deleteCampaign(campaign.id)}
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
             </CardContent>
             <CardFooter>
               <p className="text-xs text-muted-foreground">
-                Campaigns are saved as drafts or ready. Actual email delivery requires a configured email provider and your explicit approval.
+                Campaigns are saved as drafts or ready. Actual email delivery requires a
+                configured email provider and your explicit approval.
               </p>
             </CardFooter>
           </Card>
@@ -370,14 +499,4 @@ export default function EmailMarketing() {
       </div>
     </div>
   );
-}
-
-function campaignTypeLabel(campaign: any): string {
-  const typeMap: Record<string, string> = {
-    promotional: "Promotional",
-    newsletter: "Newsletter",
-    welcome: "Welcome",
-    "abandoned-cart": "Abandoned Cart",
-  };
-  return typeMap[campaign?.campaign_type || campaign.type || "promotional"] || "Campaign";
 }
