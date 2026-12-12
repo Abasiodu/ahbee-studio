@@ -2,11 +2,40 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
+import { MainLayout } from "@/components/layout/main-layout";
+import Dashboard from "./pages/dashboard";
+import AIAssistant from "./pages/ai-assistant";
+import ContentGenerator from "./pages/content-generator";
+import SEOAudit from "./pages/seo-audit";
+import ClientsPage from "./pages/clients";
+import WebsiteBuilder from "./pages/website-builder";
+import EmailMarketing from "./pages/email-marketing";
+import ReportsPage from "./pages/reports";
+import IntegrationsPage from "./pages/integrations";
+import LoginPage from "./pages/auth/login";
+import RegisterPage from "./pages/auth/register";
+import ResetPasswordPage from "./pages/auth/reset-password";
+import ProfilePage from "./pages/auth/profile";
+import { useAuth } from "@/hooks/useAuth";
 
 const queryClient = new QueryClient();
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, loading } = useAuth();
+  if (loading) return null;
+  if (!isAuthenticated) return <Navigate to="/auth/login" replace />;
+  return <>{children}</>;
+}
+
+function AuthRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, loading } = useAuth();
+  if (loading) return null;
+  if (isAuthenticated) return <Navigate to="/dashboard" replace />;
+  return <>{children}</>;
+}
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -16,7 +45,27 @@ const App = () => (
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Index />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+          <Route path="/auth/login" element={<AuthRoute><LoginPage /></AuthRoute>} />
+          <Route path="/auth/register" element={<AuthRoute><RegisterPage /></AuthRoute>} />
+          <Route path="/auth/reset-password" element={<AuthRoute><ResetPasswordPage /></AuthRoute>} />
+          <Route
+            element={
+              <ProtectedRoute>
+                <MainLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/ai-assistant" element={<AIAssistant />} />
+            <Route path="/content-generator" element={<ContentGenerator />} />
+            <Route path="/seo-audit" element={<SEOAudit />} />
+            <Route path="/clients" element={<ClientsPage />} />
+            <Route path="/website-builder" element={<WebsiteBuilder />} />
+            <Route path="/email-marketing" element={<EmailMarketing />} />
+            <Route path="/reports" element={<ReportsPage />} />
+            <Route path="/integrations" element={<IntegrationsPage />} />
+            <Route path="/auth/profile" element={<ProfilePage />} />
+          </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>

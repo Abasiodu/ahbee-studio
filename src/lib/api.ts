@@ -1,0 +1,25 @@
+export async function callOpenRouter(
+  messages: Array<{ role: string; content: string }>,
+  options?: { model?: string; temperature?: number; max_tokens?: number }
+) {
+  const response = await fetch("/api/openrouter", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      messages,
+      model: options?.model || "openrouter/auto",
+      temperature: options?.temperature ?? 0.7,
+      max_tokens: options?.max_tokens ?? 1000,
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`OpenRouter API error: ${response.status} ${errorText}`);
+  }
+
+  const data = await response.json();
+  return data.choices?.[0]?.message?.content || "No response from AI.";
+}

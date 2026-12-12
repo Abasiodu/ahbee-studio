@@ -1,0 +1,62 @@
+import { defineHandler } from "nitro";
+import { readBody, createError } from "nitro/h3";
+
+export default defineHandler(async (event) => {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+
+  if (!apiKey) {
+    throw createError({
+      statusCode: 500,
+      statusMessage: "OpenRouter API key not configured on the server",
+    });
+  }
+
+  const body = await readBody<{
+    messages: Array<{ role: string; content: string }>;
+    model?: string;
+    temperature?: number;
+    max_tokens?: number;
+  }>(event);
+
+  if (!body?.messages || !Array.isArray(body.messages)) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "messages array is required",
+    });
+  }
+
+  try {
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+        "HTTP-Referer": "https://ahbeestudio.com",
+        "X-Title": "Ahbee Studio",
+      },
+      body: JSON.stringify({
+        model: body.model || "openrouter/auto",
+        messages: body.messages,
+        temperature: body.temperature ?? 0.7,
+        max_tokens: body.max_tokens ?? 1000,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw createError({
+        statusCode: response.status,
+        statusMessage: `OpenRouter API error: ${errorText}`,
+      });
+    }
+
+    const data = await response.json();
+    return data;
+  } catch (err: any) {
+    if (err.statusCode) throw err;
+    throw createError({
+      statusCode: 500,
+      statusMessage: err.message || "Failed to call OpenRouter API",
+    });
+  }
+});

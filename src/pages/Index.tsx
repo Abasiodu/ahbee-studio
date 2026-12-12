@@ -1,19 +1,163 @@
-// Update this page (the content is just a fallback if you fail to update the page)
+import { Link } from "react-router-dom";
+import { useAuth } from "@/hooks/useAuth";
+import {
+  ArrowRight,
+  Bot,
+  FileText,
+  Search,
+  Users,
+  Mail,
+  Globe,
+  BarChart3,
+  Send,
+  Settings,
+} from "lucide-react";
 
-import { MadeWithDyad } from "@/components/made-with-dyad";
+export default function Index() {
+  const { isAuthenticated, loading } = useAuth();
 
-const Index = () => {
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-100">
-      <div className="text-center">
-        <h1 className="text-4xl font-bold mb-4">Welcome to Your Blank App</h1>
-        <p className="text-xl text-gray-600">
-          Start building your amazing project here!
-        </p>
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-500"></div>
       </div>
-      <MadeWithDyad />
+    );
+  }
+
+  if (isAuthenticated) {
+    return <Link to="/dashboard" className="block p-4 text-center">
+      Go to Dashboard →
+    </Link>;
+  }
+
+  const features = [
+    {
+      icon: Bot,
+      title: "AI Marketing Assistant",
+      description: "Get AI-powered marketing advice, strategies, and recommendations.",
+    },
+    {
+      icon: FileText,
+      title: "Content Generator",
+      description: "Create social media posts, blog articles, and ad copy with AI.",
+    },
+    {
+      icon: Search,
+      title: "SEO Audit Tool",
+      description: "Analyze any website for SEO performance and get recommendations.",
+    },
+    {
+      icon: Users,
+      title: "Client Management",
+      description: "Manage clients, track status, and record important details.",
+    },
+    {
+      icon: Globe,
+      title: "Website Builder",
+      description: "Create websites with AI-generated copy and visual editor.",
+    },
+    {
+      icon: Mail,
+      title: "Email Marketing",
+      description: "Create email campaigns and newsletters with AI assistance.",
+    },
+    {
+      icon: BarChart3,
+      title: "Marketing Reports",
+      description: "Track performance and generate AI-powered insights.",
+    },
+    {
+      icon: Send,
+      title: "Integrations",
+      description: "Connect Google Analytics, Meta, and more.",
+    },
+  ];
+
+  return (
+    <div className="min-h-screen bg-background">
+      <nav className="border-b border-border bg-background/80 backdrop-blur sticky top-0 z-20">
+        <div className="max-w-7xl mx-auto px-6 py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-orange-500 flex items-center justify-center">
+                <span className="text-white font-bold text-sm">A</span>
+              </div>
+              <span className="text-xl font-bold tracking-tight">Ahbee Studio</span>
+            </div>
+            <div className="flex items-center gap-6">
+              <Link
+                to="/auth/login"
+                className="text-sm font-medium text-foreground hover:text-orange-600 transition-colors"
+              >
+                Sign in
+              </Link>
+              <Link
+                to="/auth/register"
+                className="text-sm font-medium text-orange-600 hover:text-orange-500 transition-colors"
+              >
+                Get started
+              </Link>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <div className="relative overflow-hidden py-20 px-6">
+        <div className="max-w-7xl mx-auto text-center">
+          <h1 className="text-5xl md:text-7xl font-bold tracking-tight mb-6">
+            Ahbee Studio
+          </h1>
+          <p className="text-xl md:text-2xl text-muted-foreground mb-8 max-w-2xl mx-auto">
+            AI-powered digital marketing and agency management platform built by
+            <a href="https://ahbeeagency.com" className="text-orange-600 hover:underline font-medium">Ahbee Agency</a>.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <Link
+              to="/auth/register"
+              className="px-8 py-4 bg-orange-500 text-white rounded-xl font-semibold hover:bg-orange-600 transition-colors"
+            >
+              Start Free Trial
+            </Link>
+            <Link
+              to="/auth/login"
+              className="px-8 py-4 border border-border rounded-xl font-semibold hover:bg-accent transition-colors"
+            >
+              Sign in
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <div className="py-20 px-6 border-t border-border">
+        <div className="max-w-7xl mx-auto">
+          <h2 className="text-3xl font-bold mb-12 text-center">Everything you need to manage your marketing</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {features.map((feature) => (
+              <div key={feature.title} className="p-6 rounded-xl border border-border bg-card hover:border-orange-500/50 transition-colors">
+                <div className="w-12 h-12 rounded-lg bg-orange-500/10 flex items-center justify-center mb-4 text-orange-500">
+                  <feature.icon className="w-6 h-6" />
+                </div>
+                <h3 className="font-semibold mb-2">{feature.title}</h3>
+                <p className="text-sm text-muted-foreground">{feature.description}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <footer className="border-t border-border py-12 px-6">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+          <div className="flex items-center gap-2">
+            <div className="w-6 h-6 rounded-lg bg-orange-500 flex items-center justify-center">
+              <span className="text-white font-bold text-xs">A</span>
+            </div>
+            <span className="font-bold">Ahbee Studio</span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Developed by <a href="https://ahbeeagency.com" className="text-orange-600 hover:underline">Ahbee Agency</a>
+          </p>
+        </div>
+      </footer>
     </div>
   );
-};
-
-export default Index;
+}
