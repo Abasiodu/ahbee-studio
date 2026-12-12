@@ -157,8 +157,36 @@ export function useAuth() {
     [toast]
   );
 
+  const refreshProfile = useCallback(async () => {
+    if (!user) return;
+    await loadProfile(user.id);
+  }, [user, loadProfile]);
+
+  const updateEmail = useCallback(
+    async (newEmail: string) => {
+      const { error } = await supabase.auth.updateUser(
+        { email: newEmail },
+        { emailRedirectTo: new URL("/auth/callback", window.location.origin).href }
+      );
+      if (error) {
+        toast({ title: "Email update failed", description: error.message, variant: "destructive" });
+        return { error };
+      }
+      toast({
+        title: "Confirmation email sent",
+        description: "Check your inbox (and the new address) to confirm the email change.",
+      });
+      return { error: null };
+    },
+    [toast]
+  );
+
   const updateProfile = useCallback(
-    async (updates: { full_name?: string | null; avatar_url?: string | null }) => {
+    async (updates: {
+      full_name?: string | null;
+      avatar_url?: string | null;
+      agency_name?: string | null;
+    }) => {
       if (!user) return { error: new Error("Not authenticated") };
       const payload: Record<string, string | null> = { ...updates };
       if (updates.full_name !== undefined) {
@@ -195,6 +223,8 @@ export function useAuth() {
     resetPassword,
     updatePassword,
     updateProfile,
+    updateEmail,
+    refreshProfile,
     isAuthenticated: !!user,
   };
 }

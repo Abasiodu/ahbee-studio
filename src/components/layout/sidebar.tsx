@@ -37,7 +37,8 @@ const navigation = [
   { title: "Email Marketing", url: "/email-marketing", icon: Mail },
   { title: "Reports", url: "/reports", icon: BarChart3 },
   { title: "Integrations", url: "/integrations", icon: Plug },
-  { title: "Settings", url: "/auth/profile", icon: Settings },
+  { title: "Profile", url: "/profile", icon: Users },
+  { title: "Settings", url: "/settings", icon: Settings },
 ];
 
 export function SidebarNav() {
@@ -90,12 +91,22 @@ export function SidebarNav() {
         <div
           className={cn(
             "flex items-center gap-3 px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-accent rounded-lg cursor-pointer transition-colors",
-            location.pathname === "/auth/profile" && "bg-accent text-accent-foreground"
+            location.pathname === "/profile" && "bg-accent text-accent-foreground"
           )}
-          onClick={() => navigate("/auth/profile")}
+          onClick={() => navigate("/profile")}
         >
           <Users className="w-4 h-4 shrink-0" />
           <span className="group-data-[collapsible=icon]:hidden">Profile</span>
+        </div>
+        <div
+          className={cn(
+            "flex items-center gap-3 px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-accent rounded-lg cursor-pointer transition-colors",
+            location.pathname === "/settings" && "bg-accent text-accent-foreground"
+          )}
+          onClick={() => navigate("/settings")}
+        >
+          <Settings className="w-4 h-4 shrink-0" />
+          <span className="group-data-[collapsible=icon]:hidden">Settings</span>
         </div>
         <div
           className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-accent rounded-lg cursor-pointer transition-colors"

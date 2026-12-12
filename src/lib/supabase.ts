@@ -345,6 +345,107 @@ export type Database = {
           updated_at?: string;
         };
       };
+      user_settings: {
+        Row: {
+          user_id: string;
+          notifications: Record<string, boolean>;
+          preferences: Record<string, string | boolean>;
+          privacy: Record<string, string | boolean>;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          notifications?: Record<string, boolean>;
+          preferences?: Record<string, string | boolean>;
+          privacy?: Record<string, string | boolean>;
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          notifications?: Record<string, boolean>;
+          preferences?: Record<string, string | boolean>;
+          privacy?: Record<string, string | boolean>;
+          updated_at?: string;
+        };
+      };
+      subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          plan: string;
+          status: string;
+          provider: string | null;
+          provider_customer_id: string | null;
+          provider_subscription_id: string | null;
+          current_period_end: string | null;
+          cancel_at_period_end: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          plan?: string;
+          status?: string;
+          provider?: string | null;
+          provider_customer_id?: string | null;
+          provider_subscription_id?: string | null;
+          current_period_end?: string | null;
+          cancel_at_period_end?: boolean;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          plan?: string;
+          status?: string;
+          provider?: string | null;
+          provider_customer_id?: string | null;
+          provider_subscription_id?: string | null;
+          current_period_end?: string | null;
+          cancel_at_period_end?: boolean;
+          updated_at?: string;
+        };
+      };
+      billing_history: {
+        Row: {
+          id: string;
+          user_id: string;
+          provider: string | null;
+          provider_invoice_id: string | null;
+          amount_cents: number | null;
+          currency: string | null;
+          status: string | null;
+          description: string | null;
+          invoice_url: string | null;
+          issued_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          provider?: string | null;
+          provider_invoice_id?: string | null;
+          amount_cents?: number | null;
+          currency?: string | null;
+          status?: string | null;
+          description?: string | null;
+          invoice_url?: string | null;
+          issued_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          provider?: string | null;
+          provider_invoice_id?: string | null;
+          amount_cents?: number | null;
+          currency?: string | null;
+          status?: string | null;
+          description?: string | null;
+          invoice_url?: string | null;
+          issued_at?: string | null;
+        };
+      };
     };
     Views: {
       [_ in never]: never;

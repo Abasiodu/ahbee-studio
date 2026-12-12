@@ -20,7 +20,8 @@ import RegisterPage from "./pages/auth/register";
 import ResetPasswordPage from "./pages/auth/reset-password";
 import UpdatePasswordPage from "./pages/auth/update-password";
 import AuthCallbackPage from "./pages/auth/callback";
-import ProfilePage from "./pages/auth/profile";
+import ProfilePage from "./pages/profile";
+import SettingsPage from "./pages/settings";
 import { useAuth } from "@/hooks/useAuth";
 import { ErrorBoundary } from "@/components/error-boundary";
 
@@ -82,7 +83,10 @@ const App = () => (
             <Route path="/email-marketing" element={<EmailMarketing />} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/integrations" element={<IntegrationsPage />} />
-            <Route path="/auth/profile" element={<ProfilePage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            {/* Legacy combined page — redirect so old links/bookmarks keep working */}
+            <Route path="/auth/profile" element={<Navigate to="/profile" replace />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>

@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Bell, User, LogOut } from "lucide-react";
+import { Bell, User, LogOut, Settings } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -16,8 +17,8 @@ const pageTitles: Record<string, string> = {
   "/email-marketing": "Email Marketing",
   "/reports": "Marketing Reports",
   "/integrations": "Integrations",
+  "/profile": "Profile",
   "/settings": "Settings",
-  "/auth/profile": "Profile & Settings",
 };
 
 export function Header() {
@@ -36,6 +37,13 @@ export function Header() {
     [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") ||
     user?.email ||
     "Account";
+
+  const initials =
+    displayName
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase())
+      .join("") || "A";
 
   const handleSignOut = async () => {
     setUserMenuOpen(false);
@@ -70,7 +78,14 @@ export function Header() {
               onClick={() => setUserMenuOpen(!userMenuOpen)}
               className="flex items-center gap-2 p-2 text-foreground/60 hover:text-foreground rounded-md transition-colors"
             >
-              <User className="w-5 h-5" />
+              <Avatar className="h-8 w-8">
+                {profile?.avatar_url ? (
+                  <AvatarImage src={profile.avatar_url} alt={displayName} />
+                ) : null}
+                <AvatarFallback className="bg-orange-500/10 text-xs font-semibold text-orange-600">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
               <span className="hidden sm:block text-sm font-medium max-w-[160px] truncate">
                 {displayName}
               </span>
@@ -92,10 +107,19 @@ export function Header() {
                     className="flex w-full items-center gap-2 px-3 py-2 text-sm rounded-md hover:bg-accent transition-colors"
                     onClick={() => {
                       setUserMenuOpen(false);
-                      navigate("/auth/profile");
+                      navigate("/profile");
                     }}
                   >
-                    <User className="w-4 h-4" /> Profile &amp; Settings
+                    <User className="w-4 h-4" /> Profile
+                  </button>
+                  <button
+                    className="flex w-full items-center gap-2 px-3 py-2 text-sm rounded-md hover:bg-accent transition-colors"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      navigate("/settings");
+                    }}
+                  >
+                    <Settings className="w-4 h-4" /> Settings
                   </button>
                   <button
                     className="flex w-full items-center gap-2 px-3 py-2 text-sm rounded-md hover:bg-accent transition-colors"
