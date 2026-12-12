@@ -19,7 +19,6 @@ const pageTitles: Record<string, string> = {
   "/integrations": "Integrations",
   "/profile": "Profile",
   "/settings": "Settings",
-  "/pricing": "Pricing",
 };
 
 export function Header() {

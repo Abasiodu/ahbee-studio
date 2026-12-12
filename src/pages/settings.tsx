@@ -5,7 +5,6 @@ import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/ui/use-toast";
-import { openBillingPortal, cancelSubscription } from "@/lib/billing";
 import {
   Card,
   CardContent,
@@ -152,7 +151,6 @@ export default function SettingsPage() {
   const [billingHistory, setBillingHistory] = useState<BillingRow[]>([]);
   const [integrations, setIntegrations] = useState<IntegrationRow[]>([]);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
-  const [billingBusy, setBillingBusy] = useState<"portal" | "cancel" | null>(null);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -257,49 +255,6 @@ export default function SettingsPage() {
     saveSettings({ notifications, preferences, privacy: next }, "Privacy settings saved");
   };
 
-  const handleOpenPortal = async () => {
-    setBillingBusy("portal");
-    try {
-      const url = await openBillingPortal();
-      window.location.href = url;
-    } catch (err: any) {
-      setBillingBusy(null);
-      toast({
-        title: "Could not open billing portal",
-        description: err?.message || "Please try again.",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleCancelSubscription = async () => {
-    if (
-      !window.confirm(
-        "Cancel your subscription? It will remain active until the end of the current billing period, then your account returns to the Free plan."
-      )
-    ) {
-      return;
-    }
-    setBillingBusy("cancel");
-    try {
-      await cancelSubscription();
-      toast({
-        title: "Cancellation scheduled",
-        description:
-          "Your subscription will end at the close of the current billing period. Paddle will confirm by webhook.",
-      });
-      void load();
-    } catch (err: any) {
-      toast({
-        title: "Could not cancel subscription",
-        description: err?.message || "Please try again.",
-        variant: "destructive",
-      });
-    } finally {
-      setBillingBusy(null);
-    }
-  };
-
   const handleDisconnect = async (row: IntegrationRow) => {
     if (
       !window.confirm(
@@ -329,15 +284,11 @@ export default function SettingsPage() {
 
   if (!user) return null;
 
-  const planLabel =
-    subscription?.plan === "business_pro"
-      ? "Business Pro"
-      : subscription?.plan
-        ? subscription.plan.charAt(0).toUpperCase() + subscription.plan.slice(1)
-        : "Free";
+  const planLabel = subscription?.plan
+    ? subscription.plan.charAt(0).toUpperCase() + subscription.plan.slice(1)
+    : "Free";
   const isPaidPlan = !!subscription && subscription.plan !== "free";
   const hasProvider = !!subscription?.provider;
-  const isPaddle = subscription?.provider === "paddle";
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -411,68 +362,54 @@ export default function SettingsPage() {
 
               {!hasProvider ? (
                 <div className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-                  <p className="font-medium text-foreground">You are on the Free plan</p>
+                  <p className="font-medium text-foreground">No payment provider connected yet</p>
                   <p className="mt-1">
-                    Upgrade to Growth ($10/month) or Business Pro ($15/month) for full
-                    access. Payments are processed securely by Paddle (Sandbox mode —
-                    no real charges), and your plan activates automatically once Paddle
-                    confirms payment.
+                    Ahbee AI does not have a payment provider configured, so upgrades,
+                    downgrades, payment-method changes and cancellation cannot be processed
+                    here yet. You are on the free plan — nothing will be charged. When a
+                    provider (such as Stripe) is connected, plan changes, the customer
+                    billing portal and cancellation will appear in this section.
                   </p>
                 </div>
               ) : (
                 <div className="rounded-lg border border-border p-4 text-sm text-muted-foreground">
                   <p>
-                    {isPaddle
-                      ? "Manage your payment method, invoices and subscription in Paddle's secure billing portal. Plan changes take effect after Paddle confirms them via webhook."
-                      : "Manage your payment method, invoices and subscription through your payment provider's billing portal. Plan changes take effect after the provider confirms them."}
+                    Manage your payment method, invoices and subscription through your
+                    payment provider&apos;s billing portal. Plan changes take effect after
+                    the provider confirms them.
                   </p>
                 </div>
               )}
 
               <div className="flex flex-wrap gap-2">
-                <Button asChild>
-                  <Link to="/pricing">
-                    {isPaidPlan ? "Change plan" : "Upgrade plan"}
-                  </Link>
+                <Button disabled={!hasProvider} title={hasProvider ? undefined : "Available once a payment provider is connected"}>
+                  Upgrade plan
                 </Button>
-                <Button
-                  variant="outline"
-                  onClick={handleOpenPortal}
-                  disabled={!isPaddle || billingBusy !== null}
-                  title={
-                    isPaddle
-                      ? undefined
-                      : "Available once you have an active Paddle subscription"
-                  }
-                >
-                  {billingBusy === "portal" && (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  )}
+                <Button variant="outline" disabled={!hasProvider} title={hasProvider ? undefined : "Available once a payment provider is connected"}>
+                  Downgrade plan
+                </Button>
+                <Button variant="outline" disabled={!hasProvider} title={hasProvider ? undefined : "Available once a payment provider is connected"}>
                   Manage payment method
                 </Button>
                 <Button
                   variant="destructive"
-                  onClick={handleCancelSubscription}
-                  disabled={!isPaddle || !isPaidPlan || billingBusy !== null}
+                  disabled={!hasProvider || !isPaidPlan}
                   title={
-                    !isPaddle
-                      ? "Available once you have an active Paddle subscription"
+                    !hasProvider
+                      ? "Available once a payment provider is connected"
                       : !isPaidPlan
                         ? "You are on the free plan"
                         : undefined
                   }
                 >
-                  {billingBusy === "cancel" && (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  )}
                   Cancel subscription
                 </Button>
               </div>
-              {!isPaddle && (
+              {!hasProvider && (
                 <p className="text-xs text-muted-foreground">
-                  Payment-method management and cancellation unlock after you subscribe
-                  via Paddle checkout — your plan is activated only when Paddle confirms
-                  payment.
+                  Upgrade, downgrade, payment-method management and cancellation are
+                  disabled until a payment provider is configured — no fake checkout is
+                  shown.
                 </p>
               )}
 

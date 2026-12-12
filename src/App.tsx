@@ -22,7 +22,6 @@ import UpdatePasswordPage from "./pages/auth/update-password";
 import AuthCallbackPage from "./pages/auth/callback";
 import ProfilePage from "./pages/profile";
 import SettingsPage from "./pages/settings";
-import PricingPage from "./pages/pricing";
 import { useAuth } from "@/hooks/useAuth";
 import { ErrorBoundary } from "@/components/error-boundary";
 
@@ -86,7 +85,6 @@ const App = () => (
             <Route path="/integrations" element={<IntegrationsPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/pricing" element={<PricingPage />} />
             {/* Legacy combined page — redirect so old links/bookmarks keep working */}
             <Route path="/auth/profile" element={<Navigate to="/profile" replace />} />
           </Route>
