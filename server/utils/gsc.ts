@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { createError } from "nitro/h3";
+import { createError, getRequestHeader } from "nitro/h3";
 
 export const GSC_PROVIDER = "google_search_console";
 export const GSC_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
