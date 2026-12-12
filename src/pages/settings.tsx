@@ -409,6 +409,7 @@ export default function SettingsPage() {
               <div className="rounded-lg border border-border bg-muted/40 p-4 text-sm">
                 <p className="font-medium">Your {planLabel} plan includes</p>
                 <ul className="mt-2 space-y-1 text-muted-foreground">
+                  {effectivePlan !== "free" && <li>✓ Everything in Free</li>}
                   {PLAN_FEATURES[effectivePlan].map((f) => (
                     <li key={f}>✓ {f}</li>
                   ))}

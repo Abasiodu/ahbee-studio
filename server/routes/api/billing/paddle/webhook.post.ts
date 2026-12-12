@@ -122,6 +122,11 @@ export default defineHandler(async (event) => {
         await syncSubscription(subscriptionId, userId);
       }
     } else if (eventType === "transaction.payment_failed") {
+      // Record the failed payment in billing history, then sync the
+      // subscription (Paddle marks it past_due while retrying).
+      if (userId) {
+        await recordBillingFromTransaction({ userId, transaction: data });
+      }
       const subscriptionId = data?.subscription_id;
       if (subscriptionId) {
         await syncSubscription(subscriptionId, userId);

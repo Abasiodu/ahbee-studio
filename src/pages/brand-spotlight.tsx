@@ -10,12 +10,12 @@ export default function BrandSpotlightPage() {
   return (
     <FeatureGate
       feature="brand_spotlight"
-      title="Ahbee Brand Spotlight"
-      description="Ahbee Brand Spotlight advertising opportunities are a Business Pro feature ($15/month). Upgrade to unlock brand spotlight placements."
+      title="Ahbee advertising opportunities"
+      description="Ahbee advertising opportunities are a Business Pro feature ($15/month). Upgrade to unlock advertising placements."
     >
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold">Ahbee Brand Spotlight</h1>
+          <h1 className="text-2xl font-bold">Ahbee advertising opportunities</h1>
           <p className="text-muted-foreground">
             Advertising opportunities for Business Pro members
           </p>
@@ -25,17 +25,17 @@ export default function BrandSpotlightPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Megaphone className="h-5 w-5 text-orange-500" />
-              Brand Spotlight advertising opportunities
+              Ahbee advertising opportunities
             </CardTitle>
             <CardDescription>
-              Business Pro includes access to Ahbee Brand Spotlight advertising opportunities.
+              Business Pro includes access to Ahbee advertising opportunities.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              As a Business Pro member you are eligible for Ahbee Brand Spotlight advertising
-              opportunities. Spotlight placements are arranged directly with the Ahbee Agency team —
-              reach out to discuss current availability for your brand.
+              As a Business Pro member you are eligible for Ahbee advertising opportunities.
+              Placements are arranged directly with the Ahbee Agency team — reach out to discuss
+              current availability for your brand.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button asChild>

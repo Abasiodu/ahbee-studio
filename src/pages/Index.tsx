@@ -133,9 +133,10 @@ export default function Index() {
         <div className="max-w-7xl mx-auto">
           <h2 className="text-3xl font-bold mb-4 text-center">Simple plans that grow with your agency</h2>
           <p className="text-center text-muted-foreground mb-12 max-w-2xl mx-auto">
-            Start free with the basic website builder and limited AI usage. Upgrade to Growth for
-            premium email marketing, integrations and the AI marketing assistant — or Business Pro
-            for SEO audits and website visibility analysis.
+            Start free with the basic website builder, limited AI usage, the AI assistant,
+            dashboard, clients and reports. Upgrade to Growth for premium email marketing and
+            marketing integrations — or Business Pro for SEO audits and website visibility
+            analysis.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
             {(
@@ -163,6 +164,7 @@ export default function Index() {
                   <span className="text-base font-normal text-muted-foreground">/month</span>
                 </p>
                 <ul className="mt-4 space-y-2 text-sm text-muted-foreground">
+                  {tier.key === "growth" && <li>✓ Everything in Free</li>}
                   {PLAN_FEATURES[tier.key].map((f) => (
                     <li key={f}>✓ {f}</li>
                   ))}

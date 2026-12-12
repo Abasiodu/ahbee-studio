@@ -45,16 +45,16 @@ type NavItem = {
 };
 
 const navigation: NavItem[] = [
-  { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard, feature: "unified_dashboard" },
-  { title: "AI Assistant", url: "/ai-assistant", icon: Bot, feature: "ai_assistant" },
+  { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
+  { title: "AI Assistant", url: "/ai-assistant", icon: Bot },
   { title: "Content Generator", url: "/content-generator", icon: FileText },
   { title: "SEO Audit", url: "/seo-audit", icon: Search, feature: "seo_audits" },
-  { title: "Clients", url: "/clients", icon: Users, feature: "connected_accounts" },
+  { title: "Clients", url: "/clients", icon: Users },
   { title: "Website Builder", url: "/website-builder", icon: Globe },
   { title: "Email Marketing", url: "/email-marketing", icon: Mail, feature: "email_marketing" },
-  { title: "Reports", url: "/reports", icon: BarChart3, feature: "unified_dashboard" },
+  { title: "Reports", url: "/reports", icon: BarChart3 },
   { title: "Integrations", url: "/integrations", icon: Plug, feature: "integrations" },
-  { title: "Brand Spotlight", url: "/brand-spotlight", icon: Megaphone, feature: "brand_spotlight" },
+  { title: "Ahbee Advertising", url: "/brand-spotlight", icon: Megaphone, feature: "brand_spotlight" },
   { title: "Profile", url: "/profile", icon: Users },
   { title: "Settings", url: "/settings", icon: Settings },
 ];

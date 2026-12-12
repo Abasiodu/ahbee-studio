@@ -1,7 +1,7 @@
 import { defineHandler } from "nitro";
 import { createError } from "nitro/h3";
-import { verifyUser } from "../../../../utils/gsc";
-import { getSubscriptionRow, paddleFetch } from "../../../../utils/paddle";
+import { verifyUser, getServiceClient } from "../../../../utils/gsc";
+import { getSubscriptionRow, paddleFetch, upsertSubscriptionFromPaddle } from "../../../../utils/paddle";
 
 export default defineHandler(async (event) => {
   const userId = await verifyUser(event);
@@ -24,6 +24,22 @@ export default defineHandler(async (event) => {
       }),
     }
   );
+
+  // Reflect the scheduled cancellation immediately (access continues until
+  // the paid period ends); the webhook confirms the final state later.
+  try {
+    await upsertSubscriptionFromPaddle({ userId, paddleSubscription: subscription });
+  } catch {
+    // Non-fatal: the webhook will sync the same state when Paddle confirms.
+    const supabase = getServiceClient();
+    await supabase
+      .from("subscriptions")
+      .update({
+        cancel_at_period_end: true,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", userId);
+  }
 
   return {
     ok: true,

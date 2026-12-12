@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { useSubscription } from "@/hooks/useSubscription";
@@ -71,8 +70,9 @@ const emptyForm = {
 
 export default function ClientsPage() {
   const { user } = useAuth();
-  const { loading: planLoading, hasFeature } = useSubscription();
-  const canManageClients = hasFeature("connected_accounts");
+  const { loading: planLoading } = useSubscription();
+  // Clients are a Free feature — every signed-in user can manage them.
+  const canManageClients = true;
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -199,7 +199,7 @@ export default function ClientsPage() {
             Manage your client relationships and track project status
           </p>
         </div>
-        <Button onClick={openCreate}>
+        <Button onClick={openCreate} disabled={!canManageClients}>
           <Plus className="w-4 h-4 mr-2" />
           Add Client
         </Button>
@@ -256,7 +256,7 @@ export default function ClientsPage() {
               <CardDescription>{filteredClients.length} client(s) found</CardDescription>
             </CardHeader>
             <CardContent>
-              {loading ? (
+              {loading || planLoading ? (
                 <div className="flex items-center justify-center py-10">
                   <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
                 </div>
@@ -319,12 +319,14 @@ export default function ClientsPage() {
                                   variant="outline"
                                   size="sm"
                                   onClick={() => openEdit(client)}
+                                  disabled={!canManageClients}
                                 >
                                   <Edit2 className="w-3 h-3 mr-1" />
                                   Edit
                                 </Button>
                                 <Button
                                   variant="destructive"
+                                  disabled={!canManageClients}
                                   size="sm"
                                   onClick={() => deleteClient(client.id)}
                                 >
@@ -432,7 +434,7 @@ export default function ClientsPage() {
               <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={saving}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving || !canManageClients}>
                 {saving ? (
                   <>
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Saving...

@@ -21,7 +21,7 @@ const pageTitles: Record<string, string> = {
   "/profile": "Profile",
   "/settings": "Settings",
   "/pricing": "Pricing",
-  "/brand-spotlight": "Brand Spotlight",
+  "/brand-spotlight": "Ahbee Advertising",
 };
 
 export function Header() {

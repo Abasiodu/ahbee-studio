@@ -37,11 +37,11 @@ export type FeatureKey =
 export const FEATURE_MIN_PLAN: Record<FeatureKey, PlanTier> = {
   website_builder: "free",
   ai_usage: "free",
+  ai_assistant: "free",
+  unified_dashboard: "free",
+  connected_accounts: "free",
   email_marketing: "growth",
   integrations: "growth",
-  connected_accounts: "growth",
-  unified_dashboard: "growth",
-  ai_assistant: "growth",
   seo_audits: "business_pro",
   website_visibility: "business_pro",
   seo_recommendations: "business_pro",
@@ -50,34 +50,35 @@ export const FEATURE_MIN_PLAN: Record<FeatureKey, PlanTier> = {
 
 export const FEATURE_LABELS: Record<FeatureKey, string> = {
   website_builder: "Basic website builder",
-  ai_usage: "AI usage",
+  ai_usage: "Limited AI usage",
+  ai_assistant: "AI assistant",
+  unified_dashboard: "Dashboard",
+  connected_accounts: "Clients",
   email_marketing: "Premium email marketing",
   integrations: "Marketing integrations",
-  connected_accounts: "Connected account management",
-  unified_dashboard: "Unified marketing dashboard",
-  ai_assistant: "AI marketing assistant",
   seo_audits: "SEO audits",
   website_visibility: "Website visibility analysis",
   seo_recommendations: "SEO improvement recommendations",
-  brand_spotlight: "Ahbee Brand Spotlight advertising",
+  brand_spotlight: "Ahbee advertising opportunities",
 };
 
 /** Exact plan feature lists shown on the pricing page. */
 export const PLAN_FEATURES: Record<PlanTier, string[]> = {
-  free: ["Basic website builder", "Limited AI usage"],
-  growth: [
-    "Premium email marketing",
-    "Marketing integrations",
-    "Connected account management",
-    "Unified marketing dashboard",
-    "AI marketing assistant",
+  free: [
+    "Basic website builder",
+    "Limited AI usage",
+    "AI assistant",
+    "Dashboard",
+    "Clients",
+    "Reports",
   ],
+  growth: ["Premium email marketing", "Marketing integrations"],
   business_pro: [
     "Everything in Growth",
     "SEO audits",
     "Website visibility analysis",
     "SEO improvement recommendations",
-    "Ahbee Brand Spotlight advertising opportunities",
+    "Ahbee advertising opportunities",
   ],
 };
 

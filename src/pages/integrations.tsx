@@ -304,8 +304,8 @@ export default function IntegrationsPage() {
 
   const renderGscCard = (option: IntegrationOption) => {
     // Website visibility analysis (Search Console) is Business Pro only.
-    // Growth keeps marketing integrations + connected accounts, but the
-    // visibility connection itself requires Business Pro.
+    // Growth keeps marketing integrations, but the visibility connection
+    // itself requires Business Pro.
     if (!canUseVisibility) {
       return (
         <Card key={option.id} className="flex flex-col border-orange-500/30">

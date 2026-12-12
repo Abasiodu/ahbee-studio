@@ -25,8 +25,11 @@ export function normalizePlan(plan: string | null | undefined): PlanTier {
 
 export function isPlanActive(row: any): boolean {
   if (!row) return false;
-  if (String(row.status || "").toLowerCase() !== "active") return false;
-  if (!row.current_period_end) return true;
+  const status = String(row.status || "").toLowerCase();
+  // past_due keeps access until the paid period ends (Paddle retries the
+  // renewal payment); after that the effective plan falls back to Free.
+  if (status !== "active" && status !== "past_due") return false;
+  if (!row.current_period_end) return status === "active";
   return new Date(row.current_period_end).getTime() > Date.now();
 }
 
@@ -93,7 +96,7 @@ export async function consumeFreeAiUsage(userId: string, plan: PlanTier): Promis
   if (currentCount >= FREE_AI_MONTHLY_LIMIT) {
     throw createError({
       statusCode: 403,
-      statusMessage: `You have used your Free plan's ${FREE_AI_MONTHLY_LIMIT} AI generations for this month. Upgrade to Growth ($10/month) for unlimited AI marketing assistance.`,
+      statusMessage: `You have used your Free plan's ${FREE_AI_MONTHLY_LIMIT} AI generations for this month. Upgrade to Growth ($10/month) for unlimited AI usage.`,
     });
   }
 

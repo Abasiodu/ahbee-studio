@@ -112,8 +112,11 @@ export function mapPaddleStatus(paddleStatus: string | null | undefined): string
 export function isPremiumActive(row: any): boolean {
   if (!row) return false;
   const status = String(row.status || "").toLowerCase();
-  if (status !== "active") return false;
-  if (!row.current_period_end) return true;
+  // "active" = paid and in period. "past_due" = renewal payment failed but
+  // Paddle is retrying within the paid period — access continues until the
+  // period ends, then the effective plan falls back to Free.
+  if (status !== "active" && status !== "past_due") return false;
+  if (!row.current_period_end) return status === "active";
   return new Date(row.current_period_end).getTime() > Date.now();
 }
 

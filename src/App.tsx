@@ -88,14 +88,14 @@ const App = () => (
               </ProtectedRoute>
             }
           >
-            <Route path="/dashboard" element={<PlanRoute feature="unified_dashboard"><Dashboard /></PlanRoute>} />
-            <Route path="/ai-assistant" element={<PlanRoute feature="ai_assistant"><AIAssistant /></PlanRoute>} />
+            <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/ai-assistant" element={<AIAssistant />} />
             <Route path="/content-generator" element={<ContentGenerator />} />
             <Route path="/seo-audit" element={<PlanRoute feature="seo_audits"><SEOAudit /></PlanRoute>} />
-            <Route path="/clients" element={<PlanRoute feature="connected_accounts"><ClientsPage /></PlanRoute>} />
+            <Route path="/clients" element={<ClientsPage />} />
             <Route path="/website-builder" element={<WebsiteBuilder />} />
             <Route path="/email-marketing" element={<PlanRoute feature="email_marketing"><EmailMarketing /></PlanRoute>} />
-            <Route path="/reports" element={<PlanRoute feature="unified_dashboard"><ReportsPage /></PlanRoute>} />
+            <Route path="/reports" element={<ReportsPage />} />
             <Route path="/integrations" element={<PlanRoute feature="integrations"><IntegrationsPage /></PlanRoute>} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/settings" element={<SettingsPage />} />

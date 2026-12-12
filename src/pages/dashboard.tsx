@@ -145,7 +145,6 @@ export default function Dashboard() {
   const { user, profile } = useAuth();
   const { plan, loading: planLoading, hasFeature } = useSubscription();
   const canSeeSeo = hasFeature("seo_audits");
-  const canSeeClients = hasFeature("connected_accounts");
   const canSeeCampaigns = hasFeature("email_marketing");
   const [stats, setStats] = useState({
     clients: 0,
@@ -190,17 +189,18 @@ export default function Dashboard() {
     }
 
     setStats({
-      // Connected-account and email counts are Growth+ only — never surface below.
-      clients: canSeeClients ? clientsRes.count || 0 : 0,
+      // Clients are a Free feature — always surface the count.
+      clients: clientsRes.count || 0,
       // SEO audit counts are Business Pro only — never surface them below.
       seoAudits: canSeeSeo ? seoRes.count || 0 : 0,
       content: contentRes.count || 0,
+      // Email campaign counts are Growth+ only — never surface below.
       campaigns: canSeeCampaigns ? campaignsRes.count || 0 : 0,
     });
 
     setChartData(
       buildLast14Days(
-        canSeeClients ? (chartClients.data || []).map((r: any) => r.created_at) : [],
+        (chartClients.data || []).map((r: any) => r.created_at),
         canSeeSeo ? (chartAudits.data || []).map((r: any) => r.created_at) : [],
         (chartContent.data || []).map((r: any) => r.created_at)
       )
@@ -213,11 +213,9 @@ export default function Dashboard() {
       supabase.from("generated_content").select("topic, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(3),
     ]);
 
-    if (canSeeClients) {
-      recentClients.data?.forEach((c) =>
-        activities.push({ type: "client", title: `New client: ${c.name}`, date: c.created_at })
-      );
-    }
+    recentClients.data?.forEach((c) =>
+      activities.push({ type: "client", title: `New client: ${c.name}`, date: c.created_at })
+    );
     if (canSeeSeo) {
       recentSeo.data?.forEach((s) =>
         activities.push({ type: "seo", title: `SEO audit: ${s.url}`, date: s.created_at })
@@ -269,7 +267,6 @@ export default function Dashboard() {
           .filter(
             (stat) =>
               (stat.key !== "seoAudits" || canSeeSeo) &&
-              (stat.key !== "clients" || canSeeClients) &&
               (stat.key !== "campaigns" || canSeeCampaigns)
           )
           .map((stat) => (
@@ -305,11 +302,9 @@ export default function Dashboard() {
           <CardHeader>
             <CardTitle>Activity Overview</CardTitle>
             <CardDescription>
-              {canSeeSeo && canSeeClients
+              {canSeeSeo
                 ? "Clients added, SEO audits run and content saved over the past 14 days"
-                : canSeeClients
-                  ? "Clients added and content saved over the past 14 days"
-                  : "Content saved over the past 14 days"}
+                : "Clients added and content saved over the past 14 days"}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -321,9 +316,7 @@ export default function Dashboard() {
                     <XAxis dataKey="label" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
                     <YAxis allowDecimals={false} />
                     <Tooltip />
-                    {canSeeClients && (
-                      <Bar dataKey="clients" name="Clients" fill="#1E3A8A" radius={[4, 4, 0, 0]} />
-                    )}
+                    <Bar dataKey="clients" name="Clients" fill="#1E3A8A" radius={[4, 4, 0, 0]} />
                     {canSeeSeo && (
                       <Bar dataKey="audits" name="SEO audits" fill="#F97316" radius={[4, 4, 0, 0]} />
                     )}
@@ -336,11 +329,9 @@ export default function Dashboard() {
                 <BarChart3 className="w-10 h-10 mb-3 opacity-40" />
                 <p className="font-medium">No activity in the last 14 days</p>
                 <p className="text-sm mt-1 max-w-sm">
-                  {canSeeSeo && canSeeClients
+                  {canSeeSeo
                     ? "Add a client, run an SEO audit or save generated content and it will appear here."
-                    : canSeeClients
-                      ? "Add a client or save generated content and it will appear here."
-                      : "Save generated content and it will appear here."}
+                    : "Add a client or save generated content and it will appear here."}
                 </p>
               </div>
             )}
@@ -375,11 +366,9 @@ export default function Dashboard() {
                   <Clock className="w-8 h-8 mx-auto mb-2 opacity-50" />
                   <p>No recent activities</p>
                   <p className="text-xs mt-2">
-                    {canSeeSeo && canSeeClients
+                    {canSeeSeo
                       ? "Start by adding clients, running SEO audits, or generating content."
-                      : canSeeClients
-                        ? "Start by adding clients or generating content."
-                        : "Start by generating content."}
+                      : "Start by adding clients or generating content."}
                   </p>
                 </div>
               )}
@@ -395,10 +384,7 @@ export default function Dashboard() {
             .filter(
               (action) =>
                 (action.href !== "/seo-audit" || canSeeSeo) &&
-                (action.href !== "/clients" || canSeeClients) &&
-                (action.href !== "/email-marketing" || canSeeCampaigns) &&
-                (action.href !== "/ai-assistant" || hasFeature("ai_assistant")) &&
-                (action.href !== "/reports" || hasFeature("unified_dashboard"))
+                (action.href !== "/email-marketing" || canSeeCampaigns)
             )
             .map((action) => (
               <QuickActionCard key={action.title} {...action} />
@@ -416,9 +402,8 @@ export default function Dashboard() {
         )}
         {plan === "free" && (
           <p className="mt-3 text-sm text-muted-foreground">
-            Premium email marketing, marketing integrations, connected account management, the
-            unified marketing dashboard and the AI marketing assistant are {PLAN_LABELS.growth}{" "}
-            features ({PLAN_PRICES.growth}/month).{" "}
+            Premium email marketing and marketing integrations are {PLAN_LABELS.growth} features (
+            {PLAN_PRICES.growth}/month).{" "}
             <Link to="/pricing" className="font-medium text-orange-600 hover:underline">
               Upgrade to {PLAN_LABELS.growth}
             </Link>
