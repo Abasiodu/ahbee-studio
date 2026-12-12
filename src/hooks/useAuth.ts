@@ -1,34 +1,14 @@
 import { useState, useEffect, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, type Database } from "@/lib/supabase";
 import { useToast } from "@/components/ui/use-toast";
 
-export type Profile = {
-  id: string;
-  email: string | null;
-  first_name: string | null;
-  last_name: string | null;
-  full_name: string | null;
-  avatar_url: string | null;
-  agency_name: string | null;
-  role: string | null;
-  created_at: string;
-  updated_at: string;
-};
+type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 
 export function useAuth() {
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
-
-  const loadProfile = useCallback(async (userId: string) => {
-    const { data } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", userId)
-      .single();
-    if (data) setProfile(data as Profile);
-  }, []);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -40,7 +20,7 @@ export function useAuth() {
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
-      async (_event, session) => {
+      async (event, session) => {
         if (session?.user) {
           setUser({ id: session.user.id, email: session.user.email! });
           await loadProfile(session.user.id);
@@ -55,22 +35,23 @@ export function useAuth() {
     return () => {
       authListener.subscription.unsubscribe();
     };
-  }, [loadProfile]);
+  }, []);
+
+  const loadProfile = async (userId: string) => {
+    const { data } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", userId)
+      .single();
+    if (data) setProfile(data);
+  };
 
   const signUp = useCallback(
     async (email: string, password: string, fullName: string) => {
-      const [firstName, ...rest] = fullName.trim().split(/\s+/);
       const { error } = await supabase.auth.signUp({
         email,
         password,
-        options: {
-          emailRedirectTo: new URL("/auth/login", window.location.origin).href,
-          data: {
-            full_name: fullName,
-            first_name: firstName || fullName,
-            last_name: rest.join(" "),
-          },
-        },
+        options: { data: { full_name: fullName } },
       });
       if (error) {
         toast({ title: "Sign up failed", description: error.message, variant: "destructive" });
@@ -109,7 +90,7 @@ export function useAuth() {
   const resetPassword = useCallback(
     async (email: string) => {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: new URL("/auth/reset-password", window.location.origin).href,
+        redirectTo: `${window.location.origin}/auth/reset-password`,
       });
       if (error) {
         toast({ title: "Password reset failed", description: error.message, variant: "destructive" });
@@ -122,20 +103,11 @@ export function useAuth() {
   );
 
   const updateProfile = useCallback(
-    async (updates: { full_name?: string | null; avatar_url?: string | null }) => {
+    async (updates: { full_name?: string; avatar_url?: string }) => {
       if (!user) return { error: new Error("Not authenticated") };
-      const payload: Record<string, string | null> = {
-        ...updates,
-        updated_at: new Date().toISOString(),
-      };
-      if (updates.full_name !== undefined) {
-        const parts = (updates.full_name || "").trim().split(/\s+/).filter(Boolean);
-        payload.first_name = parts[0] || null;
-        payload.last_name = parts.slice(1).join(" ") || null;
-      }
       const { data, error } = await supabase
         .from("profiles")
-        .update(payload)
+        .update({ ...updates, updated_at: new Date().toISOString() })
         .eq("id", user.id)
         .select()
         .single();
@@ -143,7 +115,7 @@ export function useAuth() {
         toast({ title: "Update failed", description: error.message, variant: "destructive" });
         return { error };
       }
-      setProfile(data as Profile);
+      setProfile(data);
       toast({ title: "Profile updated" });
       return { error: null, data };
     },
