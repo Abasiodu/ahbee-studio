@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { supabase, type Database } from "@/lib/supabase";
 import { useToast } from "@/components/ui/use-toast";
 
@@ -10,45 +10,68 @@ export function useAuth() {
   const [loading, setLoading] = useState(true);
   const [isRecovery, setIsRecovery] = useState(false);
   const { toast } = useToast();
+  const mountedRef = useRef(true);
+
+  const loadProfile = useCallback(async (userId: string) => {
+    try {
+      const { data } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", userId)
+        .single();
+      if (data && mountedRef.current) setProfile(data);
+    } catch {
+      // Profile fetch failure must never block the app from rendering.
+    }
+  }, []);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        setUser({ id: session.user.id, email: session.user.email! });
-        loadProfile(session.user.id);
-      }
-      setLoading(false);
-    });
+    mountedRef.current = true;
+
+    // Safety net: never leave the app stuck in a loading state.
+    const safetyTimeout = window.setTimeout(() => {
+      if (mountedRef.current) setLoading(false);
+    }, 5000);
+
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        if (!mountedRef.current) return;
+        if (session?.user) {
+          setUser({ id: session.user.id, email: session.user.email! });
+          void loadProfile(session.user.id);
+        }
+        setLoading(false);
+      })
+      .catch(() => {
+        if (mountedRef.current) setLoading(false);
+      });
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+      (event, session) => {
+        if (!mountedRef.current) return;
         if (event === "PASSWORD_RECOVERY") {
           setIsRecovery(true);
         }
         if (session?.user) {
           setUser({ id: session.user.id, email: session.user.email! });
-          await loadProfile(session.user.id);
+          void loadProfile(session.user.id);
         } else {
           setUser(null);
           setProfile(null);
-          setLoading(false);
         }
+        // Always resolve loading on any auth event — this is what
+        // prevents a permanently blank screen for signed-in users.
+        setLoading(false);
       }
     );
 
     return () => {
+      mountedRef.current = false;
+      window.clearTimeout(safetyTimeout);
       authListener.subscription.unsubscribe();
     };
-  }, []);
-
-  const loadProfile = async (userId: string) => {
-    const { data } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", userId)
-      .single();
-    if (data) setProfile(data);
-  };
+  }, [loadProfile]);
 
   const signUp = useCallback(
     async (email: string, password: string, fullName: string) => {

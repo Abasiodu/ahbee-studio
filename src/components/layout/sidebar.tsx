@@ -28,6 +28,7 @@ import {
   Globe,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/hooks/useAuth";
 
 const navigation = [
   { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
@@ -45,7 +46,13 @@ const navigation = [
 export function SidebarNav() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { signOut } = useAuth();
   const [open, setOpen] = useState(true);
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate("/auth/login");
+  };
 
   return (
     <SidebarProvider defaultOpen={true} open={open} onOpenChange={setOpen}>
@@ -98,7 +105,7 @@ export function SidebarNav() {
           </div>
           <div
             className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-accent rounded-lg cursor-pointer transition-colors"
-            onClick={() => navigate("/auth/logout")}
+            onClick={handleSignOut}
           >
             <LogOut className="w-4 h-4 shrink-0" />
             Sign out

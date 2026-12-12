@@ -26,38 +26,42 @@ import {
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 
-const statCards = [
+const statCardDefs = [
   {
     title: "Total Clients",
-    value: "0",
+    key: "clients" as const,
     icon: Users,
     color: "text-orange-500",
     bg: "bg-orange-500/10",
     description: "Clients managed",
+    href: "/clients",
   },
   {
     title: "Website Audits",
-    value: "0",
+    key: "seoAudits" as const,
     icon: Search,
     color: "text-blue-500",
     bg: "bg-blue-500/10",
     description: "SEO audits completed",
+    href: "/seo-audit",
   },
   {
     title: "Content Generated",
-    value: "0",
+    key: "content" as const,
     icon: FileText,
     color: "text-purple-500",
     bg: "bg-purple-500/10",
     description: "AI content pieces",
+    href: "/content-generator",
   },
   {
     title: "Email Campaigns",
-    value: "0",
+    key: "campaigns" as const,
     icon: Mail,
     color: "text-green-500",
     bg: "bg-green-500/10",
     description: "Active campaigns",
+    href: "/email-marketing",
   },
 ];
 
@@ -161,7 +165,7 @@ export default function Dashboard() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {statCards.map((stat) => (
+        {statCardDefs.map((stat) => (
           <Card key={stat.title}>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium">{stat.title}</CardTitle>
@@ -171,12 +175,12 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="flex items-baseline gap-1">
-                <span className="text-2xl font-bold">{stat.value}</span>
+                <span className="text-2xl font-bold">{stats[stat.key]}</span>
               </div>
               <CardDescription className="text-xs">{stat.description}</CardDescription>
             </CardContent>
             <CardFooter>
-              <ButtonLink href={`/${stat.title.toLowerCase().replace(" ", "-")}`}>
+              <ButtonLink href={stat.href}>
                 View all <ArrowRight className="w-3 h-3 ml-1" />
               </ButtonLink>
             </CardFooter>
