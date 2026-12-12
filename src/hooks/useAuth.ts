@@ -8,6 +8,7 @@ export function useAuth() {
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isRecovery, setIsRecovery] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -21,6 +22,9 @@ export function useAuth() {
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
       async (event, session) => {
+        if (event === "PASSWORD_RECOVERY") {
+          setIsRecovery(true);
+        }
         if (session?.user) {
           setUser({ id: session.user.id, email: session.user.email! });
           await loadProfile(session.user.id);
@@ -48,17 +52,31 @@ export function useAuth() {
 
   const signUp = useCallback(
     async (email: string, password: string, fullName: string) => {
-      const { error } = await supabase.auth.signUp({
+      const [firstName, ...rest] = fullName.trim().split(/\s+/);
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { data: { full_name: fullName } },
+        options: {
+          data: {
+            first_name: firstName || "",
+            last_name: rest.join(" "),
+            full_name: fullName,
+          },
+          emailRedirectTo: new URL("/auth/callback", window.location.origin).href,
+        },
       });
       if (error) {
         toast({ title: "Sign up failed", description: error.message, variant: "destructive" });
-        return { error };
+        return { error, needsConfirmation: false };
       }
-      toast({ title: "Account created", description: "Please check your email to confirm your account." });
-      return { error: null };
+      const needsConfirmation = !data.session;
+      toast({
+        title: "Account created",
+        description: needsConfirmation
+          ? "Please check your email to confirm your account."
+          : "Welcome to Ahbee Studio!",
+      });
+      return { error: null, needsConfirmation };
     },
     [toast]
   );
@@ -90,7 +108,7 @@ export function useAuth() {
   const resetPassword = useCallback(
     async (email: string) => {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/auth/reset-password`,
+        redirectTo: new URL("/auth/update-password", window.location.origin).href,
       });
       if (error) {
         toast({ title: "Password reset failed", description: error.message, variant: "destructive" });
@@ -102,12 +120,33 @@ export function useAuth() {
     [toast]
   );
 
+  const updatePassword = useCallback(
+    async (newPassword: string) => {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) {
+        toast({ title: "Password update failed", description: error.message, variant: "destructive" });
+        return { error };
+      }
+      setIsRecovery(false);
+      toast({ title: "Password updated", description: "Your password has been changed successfully." });
+      return { error: null };
+    },
+    [toast]
+  );
+
   const updateProfile = useCallback(
-    async (updates: { full_name?: string; avatar_url?: string }) => {
+    async (updates: { full_name?: string | null; avatar_url?: string | null }) => {
       if (!user) return { error: new Error("Not authenticated") };
+      const payload: Record<string, string | null> = { ...updates };
+      if (updates.full_name !== undefined) {
+        const name = (updates.full_name ?? "").trim();
+        const [firstName, ...rest] = name.split(/\s+/);
+        payload.first_name = firstName || null;
+        payload.last_name = rest.join(" ") || null;
+      }
       const { data, error } = await supabase
         .from("profiles")
-        .update({ ...updates, updated_at: new Date().toISOString() })
+        .update({ ...payload, updated_at: new Date().toISOString() })
         .eq("id", user.id)
         .select()
         .single();
@@ -126,10 +165,12 @@ export function useAuth() {
     user,
     profile,
     loading,
+    isRecovery,
     signUp,
     signIn,
     signOut,
     resetPassword,
+    updatePassword,
     updateProfile,
     isAuthenticated: !!user,
   };

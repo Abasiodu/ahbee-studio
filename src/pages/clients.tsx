@@ -57,15 +57,45 @@ export default function ClientsPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
 
-  const formData = {
-    name: editing?.name || "",
-    email: editing?.email || "",
-    phone: editing?.phone || "",
-    website: editing?.website || "",
-    business_name: editing?.business_name || "",
-    services: editing?.services ? editing.services.join(", ") : "",
-    status: editing?.status || "Active",
-    notes: editing?.notes || "",
+  const [formData, setFormData] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    website: "",
+    business_name: "",
+    services: "",
+    status: "Active",
+    notes: "",
+  });
+
+  const openCreate = () => {
+    setEditing(null);
+    setFormData({
+      name: "",
+      email: "",
+      phone: "",
+      website: "",
+      business_name: "",
+      services: "",
+      status: "Active",
+      notes: "",
+    });
+    setOpen(true);
+  };
+
+  const openEdit = (client: Client) => {
+    setEditing(client);
+    setFormData({
+      name: client.name || "",
+      email: client.email || "",
+      phone: client.phone || "",
+      website: client.website || "",
+      business_name: client.business_name || "",
+      services: client.services ? client.services.join(", ") : "",
+      status: client.status || "Active",
+      notes: client.notes || "",
+    });
+    setOpen(true);
   };
 
   useEffect(() => {
@@ -139,7 +169,7 @@ export default function ClientsPage() {
             Manage your client relationships and track project status
           </p>
         </div>
-        <Button onClick={() => setOpen(true)}>
+        <Button onClick={openCreate}>
           <Plus className="w-4 h-4 mr-2" />
           Add Client
         </Button>
@@ -240,10 +270,7 @@ export default function ClientsPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => {
-                                setEditing(client);
-                                setOpen(true);
-                              }}
+                              onClick={() => openEdit(client)}
                             >
                               <Edit2 className="w-3 h-3 mr-1" />
                               Edit
@@ -287,7 +314,7 @@ export default function ClientsPage() {
                   <Label>Full Name</Label>
                   <Input
                     value={formData.name}
-                    onChange={(e) => (formData.name = e.target.value)}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     required
                   />
                 </div>
@@ -296,7 +323,7 @@ export default function ClientsPage() {
                   <Input
                     type="email"
                     value={formData.email}
-                    onChange={(e) => (formData.email = e.target.value)}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   />
                 </div>
               </div>
@@ -306,7 +333,7 @@ export default function ClientsPage() {
                   <Input
                     type="tel"
                     value={formData.phone}
-                    onChange={(e) => (formData.phone = e.target.value)}
+                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                   />
                 </div>
                 <div className="space-y-2">
@@ -314,7 +341,7 @@ export default function ClientsPage() {
                   <Input
                     type="url"
                     value={formData.website}
-                    onChange={(e) => (formData.website = e.target.value)}
+                    onChange={(e) => setFormData({ ...formData, website: e.target.value })}
                   />
                 </div>
               </div>
@@ -322,14 +349,14 @@ export default function ClientsPage() {
                 <Label>Business Name</Label>
                 <Input
                   value={formData.business_name}
-                  onChange={(e) => (formData.business_name = e.target.value)}
+                  onChange={(e) => setFormData({ ...formData, business_name: e.target.value })}
                 />
               </div>
               <div className="space-y-2">
                 <Label>Services (comma-separated)</Label>
                 <Input
                   value={formData.services}
-                  onChange={(e) => (formData.services = e.target.value)}
+                  onChange={(e) => setFormData({ ...formData, services: e.target.value })}
                   placeholder="e.g. SEO, Social Media, PPC"
                 />
               </div>
@@ -337,7 +364,7 @@ export default function ClientsPage() {
                 <Label>Status</Label>
                 <select
                   value={formData.status}
-                  onChange={(e) => (formData.status = e.target.value)}
+                  onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                   className="w-full p-2 border rounded-lg bg-input"
                 >
                   {statuses.map((s) => (
@@ -351,7 +378,7 @@ export default function ClientsPage() {
                 <Label>Notes</Label>
                 <Textarea
                   value={formData.notes}
-                  onChange={(e) => (formData.notes = e.target.value)}
+                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                   placeholder="Add notes about this client..."
                   className="min-h-[80px]"
                 />

@@ -28,9 +28,9 @@ export default function RegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const { error } = await signUp(email, password, fullName);
+    const { error, needsConfirmation } = await signUp(email, password, fullName);
     setLoading(false);
-    if (!error) {
+    if (!error && !needsConfirmation) {
       navigate("/dashboard");
     }
   };

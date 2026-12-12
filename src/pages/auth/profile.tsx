@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -19,11 +19,25 @@ import { User, Mail, Shield, LogOut, ArrowLeft } from "lucide-react";
 export default function ProfilePage() {
   const { user, profile, updateProfile, signOut, isAuthenticated } = useAuth();
   const navigate = useNavigate();
-  const [fullName, setFullName] = useState(profile?.full_name || "");
+  const [fullName, setFullName] = useState("");
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    if (!isAuthenticated) {
+      navigate("/auth/login");
+    }
+  }, [isAuthenticated, navigate]);
+
+  useEffect(() => {
+    if (profile) {
+      setFullName(
+        profile.full_name ||
+          [profile.first_name, profile.last_name].filter(Boolean).join(" ")
+      );
+    }
+  }, [profile]);
+
   if (!isAuthenticated || !user) {
-    navigate("/auth/login");
     return null;
   }
 

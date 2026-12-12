@@ -18,6 +18,8 @@ import IntegrationsPage from "./pages/integrations";
 import LoginPage from "./pages/auth/login";
 import RegisterPage from "./pages/auth/register";
 import ResetPasswordPage from "./pages/auth/reset-password";
+import UpdatePasswordPage from "./pages/auth/update-password";
+import AuthCallbackPage from "./pages/auth/callback";
 import ProfilePage from "./pages/auth/profile";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -31,8 +33,9 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 }
 
 function AuthRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, isRecovery } = useAuth();
   if (loading) return null;
+  if (isRecovery) return <Navigate to="/auth/update-password" replace />;
   if (isAuthenticated) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }
@@ -48,6 +51,8 @@ const App = () => (
           <Route path="/auth/login" element={<AuthRoute><LoginPage /></AuthRoute>} />
           <Route path="/auth/register" element={<AuthRoute><RegisterPage /></AuthRoute>} />
           <Route path="/auth/reset-password" element={<AuthRoute><ResetPasswordPage /></AuthRoute>} />
+          <Route path="/auth/update-password" element={<UpdatePasswordPage />} />
+          <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route
             element={
               <ProtectedRoute>

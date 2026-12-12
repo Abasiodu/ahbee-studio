@@ -1,13 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error(
-    "Missing Supabase environment variables. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY."
-  );
-}
+// Public (publishable/anon) credentials for the connected Ahbee Studio project.
+// These are safe to expose in the browser — access is controlled by Row Level
+// Security. Never put a service_role / secret key here.
+const supabaseUrl =
+  import.meta.env.VITE_SUPABASE_URL ??
+  "https://urkazogwcbpdolklwezk.supabase.co";
+const supabaseAnonKey =
+  import.meta.env.VITE_SUPABASE_ANON_KEY ??
+  "sb_publishable_dzY9tahuip82T-VObt1FCA_RLLozKcq";
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
@@ -17,26 +18,35 @@ export type Database = {
       profiles: {
         Row: {
           id: string;
-          email: string;
+          email: string | null;
+          first_name: string | null;
+          last_name: string | null;
           full_name: string | null;
           avatar_url: string | null;
-          role: string;
+          agency_name: string | null;
+          role: string | null;
           created_at: string;
           updated_at: string;
         };
         Insert: {
           id: string;
-          email: string;
+          email?: string | null;
+          first_name?: string | null;
+          last_name?: string | null;
           full_name?: string | null;
           avatar_url?: string | null;
-          role?: string;
+          agency_name?: string | null;
+          role?: string | null;
         };
         Update: {
           id?: string;
-          email?: string;
+          email?: string | null;
+          first_name?: string | null;
+          last_name?: string | null;
           full_name?: string | null;
           avatar_url?: string | null;
-          role?: string;
+          agency_name?: string | null;
+          role?: string | null;
           updated_at?: string;
         };
       };
