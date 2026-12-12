@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import {
@@ -138,7 +138,7 @@ const GSC_ID = "google_search_console";
 
 export default function IntegrationsPage() {
   const { user } = useAuth();
-  const { plan, hasFeature } = useSubscription();
+  const { plan, loading: planLoading, hasFeature } = useSubscription();
   const canUseVisibility = hasFeature("website_visibility");
   const [searchParams, setSearchParams] = useSearchParams();
   const [integrations, setIntegrations] = useState<any[]>([]);
@@ -181,10 +181,10 @@ export default function IntegrationsPage() {
   }, [canUseVisibility]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || planLoading) return;
     loadIntegrations();
     loadGscStatus();
-  }, [user, loadIntegrations, loadGscStatus]);
+  }, [user, planLoading, loadIntegrations, loadGscStatus]);
 
   // Handle OAuth redirect results
   useEffect(() => {
@@ -206,6 +206,7 @@ export default function IntegrationsPage() {
   }, [searchParams, loadIntegrations, loadGscStatus, setSearchParams]);
 
   const loadProperties = async () => {
+    if (!canUseVisibility) return;
     setGscLoadingProps(true);
     setError(null);
     try {
@@ -224,6 +225,7 @@ export default function IntegrationsPage() {
   };
 
   const handleSelectProperty = async (propertyId: string) => {
+    if (!canUseVisibility) return;
     setBusyId(GSC_ID);
     setError(null);
     try {
@@ -257,6 +259,8 @@ export default function IntegrationsPage() {
 
   const requestConnection = async (id: string) => {
     if (!user) return;
+    // Search Console visibility connections are Business Pro only.
+    if (id === GSC_ID && !canUseVisibility) return;
     setBusyId(id);
     setError(null);
     const { error: insertError } = await supabase.from("integrations").insert({
@@ -326,7 +330,7 @@ export default function IntegrationsPage() {
           </CardContent>
           <CardFooter>
             <Button asChild className="w-full">
-              <a href="/pricing">Upgrade to Business Pro</a>
+              <Link to="/pricing">Upgrade to Business Pro</Link>
             </Button>
           </CardFooter>
         </Card>
@@ -540,7 +544,7 @@ export default function IntegrationsPage() {
         </div>
       )}
 
-      {loading ? (
+      {loading || planLoading ? (
         <div className="flex items-center justify-center py-16">
           <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
         </div>

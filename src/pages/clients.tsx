@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
+import { useSubscription } from "@/hooks/useSubscription";
 import { formatDate } from "@/lib/utils";
 import {
   Card,
@@ -69,6 +71,8 @@ const emptyForm = {
 
 export default function ClientsPage() {
   const { user } = useAuth();
+  const { loading: planLoading, hasFeature } = useSubscription();
+  const canManageClients = hasFeature("connected_accounts");
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -80,9 +84,10 @@ export default function ClientsPage() {
   const [formData, setFormData] = useState(emptyForm);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || planLoading) return;
     loadClients();
-  }, [user]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, planLoading]);
 
   const loadClients = async () => {
     if (!user) return;
@@ -100,6 +105,7 @@ export default function ClientsPage() {
   };
 
   const openCreate = () => {
+    if (!canManageClients) return;
     setEditing(null);
     setFormData(emptyForm);
     setError(null);
@@ -107,6 +113,7 @@ export default function ClientsPage() {
   };
 
   const openEdit = (client: Client) => {
+    if (!canManageClients) return;
     setEditing(client);
     setFormData({
       name: client.name || "",
@@ -133,7 +140,7 @@ export default function ClientsPage() {
 
   const saveClient = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || !canManageClients) return;
     setSaving(true);
     setError(null);
 
@@ -177,6 +184,7 @@ export default function ClientsPage() {
   };
 
   const deleteClient = async (id: string) => {
+    if (!canManageClients) return;
     if (!window.confirm("Are you sure you want to delete this client?")) return;
     await supabase.from("clients").delete().eq("id", id);
     loadClients();

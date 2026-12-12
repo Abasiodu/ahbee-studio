@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { useSubscription } from "@/hooks/useSubscription";
@@ -39,7 +40,7 @@ function parseTechnicalSeo(raw: any): Record<string, any> {
 
 export default function SEOAudit() {
   const { user } = useAuth();
-  const { hasFeature } = useSubscription();
+  const { loading: planLoading, hasFeature } = useSubscription();
   const canAudit = hasFeature("seo_audits");
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
@@ -50,9 +51,10 @@ export default function SEOAudit() {
   const [loadingHistory, setLoadingHistory] = useState(true);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || planLoading) return;
     loadHistory();
-  }, [user]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, planLoading]);
 
   const loadHistory = async () => {
     if (!user) return;
@@ -74,9 +76,14 @@ export default function SEOAudit() {
     setAudit(null);
 
     try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
       const response = await fetch("/api/seo-audit", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({ url: url.trim() }),
       });
 
@@ -121,12 +128,14 @@ export default function SEOAudit() {
   }, [url, user, canAudit]);
 
   const openHistoryItem = (item: any) => {
+    if (!canAudit) return;
     setAudit(item);
     setUrl(item.url || "");
     setError(null);
   };
 
   const deleteHistoryItem = async (item: any) => {
+    if (!canAudit) return;
     if (!window.confirm("Delete this audit from your history?")) return;
     await supabase.from("seo_audits").delete().eq("id", item.id);
     setHistory((prev) => prev.filter((h) => h.id !== item.id));
@@ -245,10 +254,22 @@ export default function SEOAudit() {
               <CardTitle className="flex items-center gap-2">
                 <History className="w-4 h-4" /> Audit History
               </CardTitle>
-              <CardDescription>{history.length} saved audit(s)</CardDescription>
+              <CardDescription>
+                {canAudit ? `${history.length} saved audit(s)` : "Business Pro feature"}
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              {loadingHistory ? (
+              {!canAudit ? (
+                <div className="text-sm text-muted-foreground text-center py-4 space-y-3">
+                  <p>
+                    SEO audits and improvement recommendations are Business Pro features. Upgrade to
+                    Business Pro ($15/month) to run audits and view saved results.
+                  </p>
+                  <Button asChild size="sm">
+                    <Link to="/pricing">Upgrade to Business Pro</Link>
+                  </Button>
+                </div>
+              ) : loadingHistory ? (
                 <div className="flex items-center justify-center py-6">
                   <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
                 </div>
@@ -313,6 +334,20 @@ export default function SEOAudit() {
                 <p className="text-muted-foreground">
                   Fetching the page and checking SEO signals. This can take a few seconds.
                 </p>
+              </CardContent>
+            </Card>
+          ) : !canAudit ? (
+            <Card>
+              <CardContent className="text-center py-20">
+                <Search className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
+                <h3 className="font-semibold mb-2">SEO audits are a Business Pro feature</h3>
+                <p className="text-muted-foreground max-w-md mx-auto">
+                  Upgrade to Business Pro ($15/month) to run SEO audits, website visibility
+                  analysis and get SEO improvement recommendations.
+                </p>
+                <Button asChild className="mt-4">
+                  <Link to="/pricing">Upgrade to Business Pro</Link>
+                </Button>
               </CardContent>
             </Card>
           ) : !audit ? (

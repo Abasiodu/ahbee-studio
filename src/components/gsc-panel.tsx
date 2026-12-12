@@ -78,18 +78,22 @@ export function GscPanel() {
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
 
-  const loadData = useCallback(async (start?: string, end?: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await getGscData(start, end);
-      setData(result);
-    } catch (err: any) {
-      setError(err?.message || "Could not load Search Console data.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loadData = useCallback(
+    async (start?: string, end?: string) => {
+      if (!canUseVisibility) return;
+      setLoading(true);
+      setError(null);
+      try {
+        const result = await getGscData(start, end);
+        setData(result);
+      } catch (err: any) {
+        setError(err?.message || "Could not load Search Console data.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [canUseVisibility]
+  );
 
   useEffect(() => {
     // Website visibility analysis is Business Pro only — don't even

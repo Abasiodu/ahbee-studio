@@ -35,7 +35,7 @@ type ChatMessage = { role: string; content: string };
 
 export default function AIAssistant() {
   const { user } = useAuth();
-  const { hasFeature } = useSubscription();
+  const { loading: planLoading, hasFeature } = useSubscription();
   const canUseVisibility = hasFeature("website_visibility");
   const [conversations, setConversations] = useState<any[]>([]);
   const [activeConversation, setActiveConversation] = useState<any | null>(null);
@@ -62,7 +62,7 @@ export default function AIAssistant() {
   }, [messages, loading]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || planLoading) return;
     loadConversations();
     (async () => {
       // Search Console visibility context is Business Pro only.
@@ -77,7 +77,8 @@ export default function AIAssistant() {
         // GSC status is optional context — ignore failures here.
       }
     })();
-  }, [user]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, planLoading]);
 
   const loadConversations = async () => {
     if (!user) return;
@@ -112,6 +113,7 @@ export default function AIAssistant() {
   };
 
   const selectConversation = (conv: any) => {
+    if (!hasFeature("ai_assistant")) return;
     setActiveConversation(conv);
     setError(null);
     setShowListMobile(false);
@@ -119,6 +121,7 @@ export default function AIAssistant() {
   };
 
   const deleteConversation = async (conv: any) => {
+    if (!hasFeature("ai_assistant")) return;
     if (!window.confirm("Delete this conversation? This cannot be undone.")) return;
     await supabase.from("ai_messages").delete().eq("conversation_id", conv.id);
     await supabase.from("ai_conversations").delete().eq("id", conv.id);
@@ -129,7 +132,7 @@ export default function AIAssistant() {
   };
 
   const ensureConversation = async (firstMessage: string): Promise<string | null> => {
-    if (!user) return null;
+    if (!user || !hasFeature("ai_assistant")) return null;
     const existing = activeConversationRef.current;
     if (existing) return existing.id;
 
@@ -149,7 +152,7 @@ export default function AIAssistant() {
     async (e?: React.FormEvent, presetText?: string) => {
       e?.preventDefault();
       const text = (presetText ?? input).trim();
-      if (!text || !user || loading) return;
+      if (!text || !user || loading || !hasFeature("ai_assistant")) return;
 
       setError(null);
       const userMessage: ChatMessage = { role: "user", content: text };
@@ -231,7 +234,7 @@ export default function AIAssistant() {
   );
 
   const analyseSearchConsole = async () => {
-    if (analysingGsc || loading) return;
+    if (analysingGsc || loading || !canUseVisibility) return;
     setAnalysingGsc(true);
     try {
       await sendMessage(
@@ -264,7 +267,7 @@ export default function AIAssistant() {
           className="flex-1"
           aria-label="Message Ahbee AI"
         />
-        <Button type="submit" disabled={loading || !input.trim()}>
+        <Button type="submit" disabled={loading || !input.trim() || !hasFeature("ai_assistant")}>
           {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           <span className="hidden sm:inline ml-2">Send</span>
         </Button>
@@ -300,10 +303,15 @@ export default function AIAssistant() {
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 px-2">
               Recent conversations
             </p>
-            {loadingConversations ? (
+            {loadingConversations || planLoading ? (
               <div className="flex items-center justify-center py-6">
                 <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
               </div>
+            ) : !hasFeature("ai_assistant") ? (
+              <p className="text-xs text-muted-foreground text-center py-4 px-2">
+                The AI marketing assistant is a Growth feature ($10/month). Upgrade to start
+                chatting.
+              </p>
             ) : (
               <div className="space-y-1">
                 {conversations.map((conv) => (
@@ -411,7 +419,7 @@ export default function AIAssistant() {
                     <button
                       key={prompt}
                       onClick={() => sendMessage(undefined, prompt)}
-                      disabled={loading}
+                      disabled={loading || !hasFeature("ai_assistant")}
                       className="text-left p-3 rounded-lg border border-border bg-card hover:bg-accent text-sm text-foreground hover:text-accent-foreground transition-colors disabled:opacity-50"
                     >
                       {prompt}
@@ -427,7 +435,11 @@ export default function AIAssistant() {
                 {messages.length === 0 && !loading && (
                   <div className="text-center py-12 text-muted-foreground">
                     <MessageCircle className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                    <p>Start the conversation below</p>
+                    <p>
+                      {hasFeature("ai_assistant")
+                        ? "Start the conversation below"
+                        : "The AI marketing assistant is a Growth feature ($10/month). Upgrade to start chatting."}
+                    </p>
                   </div>
                 )}
                 {messages.map((msg, idx) => (

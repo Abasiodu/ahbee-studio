@@ -333,8 +333,7 @@ export default function SettingsPage() {
 
   const effectivePlan = normalizePlan(subscription?.plan);
   const planLabel = PLAN_LABELS[effectivePlan];
-  const isPaidPlan = !!subscription && subscription.plan !== "free";
-  const hasProvider = !!subscription?.provider;
+  const isPaidPlan = effectivePlan !== "free";
   const isPaddle = subscription?.provider === "paddle";
 
   return (
@@ -416,7 +415,7 @@ export default function SettingsPage() {
                 </ul>
               </div>
 
-              {!hasProvider ? (
+              {!isPaidPlan ? (
                 <div className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
                   <p className="font-medium text-foreground">You are on the Free plan</p>
                   <p className="mt-1">
@@ -445,7 +444,7 @@ export default function SettingsPage() {
               )}
 
               <div className="flex flex-wrap gap-2">
-                {subscription?.plan !== "growth" && (
+                {effectivePlan !== "growth" && (
                   <Button
                     onClick={() => handleCheckout("growth")}
                     disabled={checkoutPlan !== null}
@@ -453,12 +452,12 @@ export default function SettingsPage() {
                     {checkoutPlan === "growth" && (
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     )}
-                    {subscription?.plan === "business_pro"
+                    {effectivePlan === "business_pro"
                       ? "Downgrade to Growth — $10/mo"
                       : "Upgrade to Growth — $10/mo"}
                   </Button>
                 )}
-                {subscription?.plan !== "business_pro" && (
+                {effectivePlan !== "business_pro" && (
                   <Button
                     variant="outline"
                     onClick={() => handleCheckout("business_pro")}
@@ -467,7 +466,7 @@ export default function SettingsPage() {
                     {checkoutPlan === "business_pro" && (
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     )}
-                    {subscription?.plan === "growth"
+                    {effectivePlan === "growth"
                       ? "Upgrade to Business Pro — $15/mo"
                       : "Upgrade to Business Pro — $15/mo"}
                   </Button>
@@ -480,10 +479,10 @@ export default function SettingsPage() {
                   disabled={!isPaddle || !isPaidPlan || cancelling || subscription?.cancel_at_period_end}
                   onClick={handleCancelSubscription}
                   title={
-                    !isPaddle
-                      ? "No active Paddle subscription to cancel"
-                      : !isPaidPlan
-                        ? "You are on the free plan"
+                    !isPaidPlan
+                      ? "You are on the free plan"
+                      : !isPaddle
+                        ? "No active Paddle subscription to cancel"
                         : subscription?.cancel_at_period_end
                           ? "Already scheduled to cancel at period end"
                           : undefined

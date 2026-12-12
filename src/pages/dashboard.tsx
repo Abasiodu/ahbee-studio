@@ -143,8 +143,10 @@ function buildLast14Days(
 
 export default function Dashboard() {
   const { user, profile } = useAuth();
-  const { plan, hasFeature } = useSubscription();
+  const { plan, loading: planLoading, hasFeature } = useSubscription();
   const canSeeSeo = hasFeature("seo_audits");
+  const canSeeClients = hasFeature("connected_accounts");
+  const canSeeCampaigns = hasFeature("email_marketing");
   const [stats, setStats] = useState({
     clients: 0,
     seoAudits: 0,
@@ -157,9 +159,10 @@ export default function Dashboard() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || planLoading) return;
     loadDashboard();
-  }, [user]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, planLoading]);
 
   const loadDashboard = async () => {
     if (!user) return;
@@ -187,16 +190,17 @@ export default function Dashboard() {
     }
 
     setStats({
-      clients: clientsRes.count || 0,
+      // Connected-account and email counts are Growth+ only — never surface below.
+      clients: canSeeClients ? clientsRes.count || 0 : 0,
       // SEO audit counts are Business Pro only — never surface them below.
       seoAudits: canSeeSeo ? seoRes.count || 0 : 0,
       content: contentRes.count || 0,
-      campaigns: campaignsRes.count || 0,
+      campaigns: canSeeCampaigns ? campaignsRes.count || 0 : 0,
     });
 
     setChartData(
       buildLast14Days(
-        (chartClients.data || []).map((r: any) => r.created_at),
+        canSeeClients ? (chartClients.data || []).map((r: any) => r.created_at) : [],
         canSeeSeo ? (chartAudits.data || []).map((r: any) => r.created_at) : [],
         (chartContent.data || []).map((r: any) => r.created_at)
       )
@@ -209,9 +213,11 @@ export default function Dashboard() {
       supabase.from("generated_content").select("topic, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(3),
     ]);
 
-    recentClients.data?.forEach((c) =>
-      activities.push({ type: "client", title: `New client: ${c.name}`, date: c.created_at })
-    );
+    if (canSeeClients) {
+      recentClients.data?.forEach((c) =>
+        activities.push({ type: "client", title: `New client: ${c.name}`, date: c.created_at })
+      );
+    }
     if (canSeeSeo) {
       recentSeo.data?.forEach((s) =>
         activities.push({ type: "seo", title: `SEO audit: ${s.url}`, date: s.created_at })
@@ -226,7 +232,7 @@ export default function Dashboard() {
     setLoading(false);
   };
 
-  if (loading) {
+  if (loading || planLoading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-500"></div>
@@ -260,7 +266,12 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {statCardDefs
-          .filter((stat) => stat.key !== "seoAudits" || canSeeSeo)
+          .filter(
+            (stat) =>
+              (stat.key !== "seoAudits" || canSeeSeo) &&
+              (stat.key !== "clients" || canSeeClients) &&
+              (stat.key !== "campaigns" || canSeeCampaigns)
+          )
           .map((stat) => (
           <Card key={stat.title}>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -294,9 +305,11 @@ export default function Dashboard() {
           <CardHeader>
             <CardTitle>Activity Overview</CardTitle>
             <CardDescription>
-              {canSeeSeo
+              {canSeeSeo && canSeeClients
                 ? "Clients added, SEO audits run and content saved over the past 14 days"
-                : "Clients added and content saved over the past 14 days"}
+                : canSeeClients
+                  ? "Clients added and content saved over the past 14 days"
+                  : "Content saved over the past 14 days"}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -308,7 +321,9 @@ export default function Dashboard() {
                     <XAxis dataKey="label" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
                     <YAxis allowDecimals={false} />
                     <Tooltip />
-                    <Bar dataKey="clients" name="Clients" fill="#1E3A8A" radius={[4, 4, 0, 0]} />
+                    {canSeeClients && (
+                      <Bar dataKey="clients" name="Clients" fill="#1E3A8A" radius={[4, 4, 0, 0]} />
+                    )}
                     {canSeeSeo && (
                       <Bar dataKey="audits" name="SEO audits" fill="#F97316" radius={[4, 4, 0, 0]} />
                     )}
@@ -321,9 +336,11 @@ export default function Dashboard() {
                 <BarChart3 className="w-10 h-10 mb-3 opacity-40" />
                 <p className="font-medium">No activity in the last 14 days</p>
                 <p className="text-sm mt-1 max-w-sm">
-                  {canSeeSeo
+                  {canSeeSeo && canSeeClients
                     ? "Add a client, run an SEO audit or save generated content and it will appear here."
-                    : "Add a client or save generated content and it will appear here."}
+                    : canSeeClients
+                      ? "Add a client or save generated content and it will appear here."
+                      : "Save generated content and it will appear here."}
                 </p>
               </div>
             )}
@@ -358,9 +375,11 @@ export default function Dashboard() {
                   <Clock className="w-8 h-8 mx-auto mb-2 opacity-50" />
                   <p>No recent activities</p>
                   <p className="text-xs mt-2">
-                    {canSeeSeo
+                    {canSeeSeo && canSeeClients
                       ? "Start by adding clients, running SEO audits, or generating content."
-                      : "Start by adding clients or generating content."}
+                      : canSeeClients
+                        ? "Start by adding clients or generating content."
+                        : "Start by generating content."}
                   </p>
                 </div>
               )}
@@ -373,7 +392,14 @@ export default function Dashboard() {
         <h2 className="text-lg font-semibold mb-3">Quick Actions</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {quickActions
-            .filter((action) => action.href !== "/seo-audit" || canSeeSeo)
+            .filter(
+              (action) =>
+                (action.href !== "/seo-audit" || canSeeSeo) &&
+                (action.href !== "/clients" || canSeeClients) &&
+                (action.href !== "/email-marketing" || canSeeCampaigns) &&
+                (action.href !== "/ai-assistant" || hasFeature("ai_assistant")) &&
+                (action.href !== "/reports" || hasFeature("unified_dashboard"))
+            )
             .map((action) => (
               <QuickActionCard key={action.title} {...action} />
             ))}
@@ -386,6 +412,17 @@ export default function Dashboard() {
               Upgrade to {PLAN_LABELS.business_pro}
             </Link>{" "}
             — you are on the {PLAN_LABELS[plan]} plan.
+          </p>
+        )}
+        {plan === "free" && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            Premium email marketing, marketing integrations, connected account management, the
+            unified marketing dashboard and the AI marketing assistant are {PLAN_LABELS.growth}{" "}
+            features ({PLAN_PRICES.growth}/month).{" "}
+            <Link to="/pricing" className="font-medium text-orange-600 hover:underline">
+              Upgrade to {PLAN_LABELS.growth}
+            </Link>
+            .
           </p>
         )}
       </div>

@@ -49,12 +49,15 @@ export function useSubscription(): SubscriptionState {
     setLoading(true);
     try {
       const s = await getBillingStatus();
+      // Server already resolves expired/inactive rows to Free; the client
+      // re-checks the period end so a stale response can never unlock premium.
       const active =
+        Boolean(s.isPremium) &&
         String(s.status || "").toLowerCase() === "active" &&
         (!s.currentPeriodEnd || new Date(s.currentPeriodEnd).getTime() > Date.now());
       setPlan(active ? normalizePlan(s.plan) : "free");
       setStatus(s.status);
-      setIsPremium(Boolean(s.isPremium) && active);
+      setIsPremium(active);
       setCurrentPeriodEnd(s.currentPeriodEnd);
       setCancelAtPeriodEnd(Boolean(s.cancelAtPeriodEnd));
       setError(null);
