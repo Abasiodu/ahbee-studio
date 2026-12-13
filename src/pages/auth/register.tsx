@@ -106,6 +106,17 @@ export default function RegisterPage() {
           </form>
         </CardContent>
         <CardFooter className="flex flex-col gap-4">
+          <p className="text-xs text-muted-foreground text-center">
+            By creating an account, you agree to our{" "}
+            <Link to="/terms" className="text-orange-600 hover:text-orange-500 underline underline-offset-2">
+              Terms of Service
+            </Link>{" "}
+            and{" "}
+            <Link to="/privacy-policy" className="text-orange-600 hover:text-orange-500 underline underline-offset-2">
+              Privacy Policy
+            </Link>
+            .
+          </p>
           <p className="text-sm text-muted-foreground text-center">
             Already have an account?{" "}
             <Link to="/auth/login" className="text-orange-600 hover:text-orange-500 font-medium">

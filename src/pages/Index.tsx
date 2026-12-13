@@ -196,6 +196,17 @@ export default function Index() {
             </div>
             <span className="font-bold">Ahbee AI</span>
           </div>
+          <nav className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
+            <Link to="/terms" className="text-muted-foreground hover:text-orange-600 transition-colors">
+              Terms of Service
+            </Link>
+            <Link to="/privacy-policy" className="text-muted-foreground hover:text-orange-600 transition-colors">
+              Privacy Policy
+            </Link>
+            <Link to="/refund-policy" className="text-muted-foreground hover:text-orange-600 transition-colors">
+              Refund Policy
+            </Link>
+          </nav>
           <p className="text-xs text-muted-foreground">
             Developed by <a href="https://ahbeeagency.com" className="text-orange-600 hover:underline">Ahbee Agency</a>
           </p>

@@ -24,6 +24,9 @@ import ProfilePage from "./pages/profile";
 import SettingsPage from "./pages/settings";
 import PricingPage from "./pages/pricing";
 import BrandSpotlightPage from "./pages/brand-spotlight";
+import TermsPage from "./pages/legal/terms";
+import PrivacyPolicyPage from "./pages/legal/privacy-policy";
+import RefundPolicyPage from "./pages/legal/refund-policy";
 import { useAuth } from "@/hooks/useAuth";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { FeatureGate } from "@/components/subscription/feature-gate";
@@ -76,6 +79,10 @@ const App = () => (
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Index />} />
+          {/* Public legal pages — no authentication required */}
+          <Route path="/terms" element={<TermsPage />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+          <Route path="/refund-policy" element={<RefundPolicyPage />} />
           <Route path="/auth/login" element={<AuthRoute><LoginPage /></AuthRoute>} />
           <Route path="/auth/register" element={<AuthRoute><RegisterPage /></AuthRoute>} />
           <Route path="/auth/reset-password" element={<AuthRoute><ResetPasswordPage /></AuthRoute>} />

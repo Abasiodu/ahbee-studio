@@ -249,7 +249,20 @@ export default function PricingPage() {
 
       <p className="text-center text-xs text-muted-foreground">
         Secure checkout by Paddle. Subscriptions renew monthly and can be cancelled any
-        time from Settings — access continues until the end of the paid period.
+        time from Settings — access continues until the end of the paid period. By
+        subscribing you agree to our{" "}
+        <Link to="/terms" className="text-orange-600 hover:text-orange-500 underline underline-offset-2">
+          Terms of Service
+        </Link>
+        ,{" "}
+        <Link to="/privacy-policy" className="text-orange-600 hover:text-orange-500 underline underline-offset-2">
+          Privacy Policy
+        </Link>{" "}
+        and{" "}
+        <Link to="/refund-policy" className="text-orange-600 hover:text-orange-500 underline underline-offset-2">
+          Refund Policy
+        </Link>
+        .
       </p>
     </div>
   );
