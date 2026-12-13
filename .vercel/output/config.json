@@ -1,0 +1,84 @@
+{
+  "version": 3,
+  "framework": {
+    "name": "nitro",
+    "version": "3.0.261103-rc"
+  },
+  "overrides": {},
+  "routes": [
+    {
+      "src": "^\\/assets(?:\\/(?<_0>(?:[\\s\\S]*[^/])?\\/*?))??\\/?$",
+      "headers": {
+        "cache-control": "public, max-age=31536000, immutable"
+      },
+      "continue": true
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/assets/(.*)",
+      "status": 404,
+      "headers": {
+        "cache-control": "no-store"
+      },
+      "continue": false
+    },
+    {
+      "src": "^\\/api\\/seo-audit\\/?$",
+      "dest": "/api/seo-audit"
+    },
+    {
+      "src": "^\\/api\\/openrouter\\/?$",
+      "dest": "/api/openrouter"
+    },
+    {
+      "src": "^\\/api\\/integrations\\/gsc\\/status\\/?$",
+      "dest": "/api/integrations/gsc/status"
+    },
+    {
+      "src": "^\\/api\\/integrations\\/gsc\\/start\\/?$",
+      "dest": "/api/integrations/gsc/start"
+    },
+    {
+      "src": "^\\/api\\/integrations\\/gsc\\/select-property\\/?$",
+      "dest": "/api/integrations/gsc/select-property"
+    },
+    {
+      "src": "^\\/api\\/integrations\\/gsc\\/properties\\/?$",
+      "dest": "/api/integrations/gsc/properties"
+    },
+    {
+      "src": "^\\/api\\/integrations\\/gsc\\/disconnect\\/?$",
+      "dest": "/api/integrations/gsc/disconnect"
+    },
+    {
+      "src": "^\\/api\\/integrations\\/gsc\\/data\\/?$",
+      "dest": "/api/integrations/gsc/data"
+    },
+    {
+      "src": "^\\/api\\/integrations\\/gsc\\/callback\\/?$",
+      "dest": "/api/integrations/gsc/callback"
+    },
+    {
+      "src": "^\\/api\\/billing\\/paddle\\/webhook\\/?$",
+      "dest": "/api/billing/paddle/webhook"
+    },
+    {
+      "src": "^\\/api\\/billing\\/paddle\\/status\\/?$",
+      "dest": "/api/billing/paddle/status"
+    },
+    {
+      "src": "^\\/api\\/billing\\/paddle\\/checkout\\/?$",
+      "dest": "/api/billing/paddle/checkout"
+    },
+    {
+      "src": "^\\/api\\/billing\\/paddle\\/cancel\\/?$",
+      "dest": "/api/billing/paddle/cancel"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/__server"
+    }
+  ]
+}
