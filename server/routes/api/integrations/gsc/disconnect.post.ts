@@ -1,4 +1,5 @@
 import { defineHandler } from "nitro";
+import { createError } from "nitro/h3";
 import { getServiceClient, GSC_PROVIDER, verifyUser } from "../../../../utils/gsc";
 
 export default defineHandler(async (event) => {

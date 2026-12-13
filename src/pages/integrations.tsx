@@ -491,8 +491,8 @@ export default function IntegrationsPage() {
           <div className="flex gap-2">
             {!row || isError ? (
               <Button
-                onClick={() => {
-                  window.location.href = gscConnectUrl();
+                onClick={async () => {
+                  window.location.href = await gscConnectUrl();
                 }}
                 className="flex-1"
               >
@@ -500,8 +500,8 @@ export default function IntegrationsPage() {
               </Button>
             ) : isPending ? (
               <Button
-                onClick={() => {
-                  window.location.href = gscConnectUrl();
+                onClick={async () => {
+                  window.location.href = await gscConnectUrl();
                 }}
                 className="flex-1"
               >

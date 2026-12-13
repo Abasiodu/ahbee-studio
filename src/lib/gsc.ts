@@ -101,6 +101,12 @@ export async function disconnectGsc(): Promise<void> {
   if (!res.ok) await parseError(res);
 }
 
-export function gscConnectUrl(): string {
-  return `/api/integrations/gsc/start?origin=${encodeURIComponent(window.location.origin)}`;
+export async function gscConnectUrl(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token || "";
+  const params = new URLSearchParams({
+    origin: window.location.origin,
+    token,
+  });
+  return `/api/integrations/gsc/start?${params.toString()}`;
 }

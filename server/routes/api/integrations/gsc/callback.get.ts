@@ -1,5 +1,5 @@
 import { defineHandler } from "nitro";
-import { createError, getQuery, sendRedirect } from "nitro/h3";
+import { createError, getQuery, getRequestURL, sendRedirect } from "nitro/h3";
 import { getGoogleConfig, getServiceClient, GSC_PROVIDER } from "../../../../utils/gsc";
 import { getUserPlan, hasPlanAtLeast } from "../../../../utils/plans";
 
