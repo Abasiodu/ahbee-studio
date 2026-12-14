@@ -12,6 +12,10 @@ export default defineHandler(async (event) => {
   await consumeFreeAiUsage(userId, plan);
 
   const apiKey = process.env.OPENROUTER_API_KEY;
+  // Single source of truth for the AI model. Set OPENROUTER_MODEL in the
+  // server environment (e.g. a ":free" model for testing, or a paid model
+  // later) — no code change needed to switch. Falls back to openrouter/auto.
+  const defaultModel = process.env.OPENROUTER_MODEL || "openrouter/auto";
 
   if (!apiKey) {
     throw createError({
@@ -44,7 +48,7 @@ export default defineHandler(async (event) => {
         "X-Title": "Ahbee AI",
       },
       body: JSON.stringify({
-        model: body.model || "openrouter/auto",
+        model: body.model || defaultModel,
         messages: body.messages,
         temperature: body.temperature ?? 0.7,
         max_tokens: body.max_tokens ?? 1000,

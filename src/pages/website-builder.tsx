@@ -218,7 +218,7 @@ export default function WebsiteBuilder() {
             content: `Generate website copy for a business called "${siteName}". Description: ${siteDescription}. Provide: 1) Hero headline and subheadline, 2) About section, 3) Services list, 4) A call to action. Keep each part short and clear.`,
           },
         ],
-        { model: "openrouter/auto", temperature: 0.7, max_tokens: 1200 }
+        { temperature: 0.7, max_tokens: 1200 }
       );
       const lines = response.split("\n").map((l) => l.trim()).filter(Boolean);
       const next = cloneDesign(design);

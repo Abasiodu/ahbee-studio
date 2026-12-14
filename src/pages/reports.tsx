@@ -108,7 +108,7 @@ export default function ReportsPage() {
             content: `Explain this marketing report data: Title: ${form.title}. Campaign Performance: ${form.campaignPerformance || "Not provided"}. Website Traffic: ${form.websiteTraffic || "Not provided"}. Leads: ${form.leads || "Not provided"}. Data Source: ${form.dataSource}. Provide insights and recommendations.`,
           },
         ],
-        { model: "openrouter/auto", temperature: 0.7, max_tokens: 1000 }
+        { temperature: 0.7, max_tokens: 1000 }
       );
       setAiExplanation(response);
     } catch (err: any) {

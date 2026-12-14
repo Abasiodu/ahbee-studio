@@ -16,7 +16,9 @@ export async function callOpenRouter(
     },
     body: JSON.stringify({
       messages,
-      model: options?.model || "openrouter/auto",
+      // Model is chosen server-side via OPENROUTER_MODEL; only send one
+      // if the caller explicitly provides it.
+      ...(options?.model ? { model: options.model } : {}),
       temperature: options?.temperature ?? 0.7,
       max_tokens: options?.max_tokens ?? 1000,
     }),

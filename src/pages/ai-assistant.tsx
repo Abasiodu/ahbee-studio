@@ -198,7 +198,6 @@ export default function AIAssistant() {
         }
 
         const aiResponse = await callOpenRouter(apiMessages, {
-          model: "openrouter/auto",
           temperature: 0.7,
           max_tokens: 1500,
         });

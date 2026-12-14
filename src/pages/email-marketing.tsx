@@ -121,7 +121,7 @@ export default function EmailMarketing() {
             content: `Write 5 email subject lines for a ${form.campaignType} campaign called "${form.name}". Tone: ${form.tone}. Make them engaging and click-worthy.`,
           },
         ],
-        { model: "openrouter/auto", temperature: 0.8, max_tokens: 500 }
+        { temperature: 0.8, max_tokens: 500 }
       );
       const firstLine = response
         .split("\n")
@@ -151,7 +151,7 @@ export default function EmailMarketing() {
             content: `Write a ${form.campaignType} email campaign called "${form.name}". Tone: ${form.tone}. Include a greeting, body content, call to action, and signature. Make it engaging and professional.`,
           },
         ],
-        { model: "openrouter/auto", temperature: 0.7, max_tokens: 1500 }
+        { temperature: 0.7, max_tokens: 1500 }
       );
       setForm((prev) => ({ ...prev, content: response }));
     } catch (err: any) {

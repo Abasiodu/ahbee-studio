@@ -134,7 +134,7 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
           },
           { role: "user", content: prompt },
         ],
-        { model: "openrouter/auto", temperature: 0.8, max_tokens: 1500 }
+        { temperature: 0.8, max_tokens: 1500 }
       );
       setGeneratedContent(response);
     } catch (err: any) {
