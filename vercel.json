@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "vite build",
+  "buildCommand": "vite build && rm -rf .vercel/output/functions/api",
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/__server" },
     { "source": "/((?!api/).*)", "destination": "/__server" }
