@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { startPaddleCheckout, getBillingStatus, type PlanKey } from "@/lib/paddle";
+import { startPaystackCheckout, type PlanKey as PaystackPlanKey } from "@/lib/paystack";
 import { useToast } from "@/components/ui/use-toast";
 import {
   Card,
@@ -99,6 +100,25 @@ export default function PricingPage() {
     setCheckoutPlan(plan);
     try {
       const url = await startPaddleCheckout(plan);
+      window.location.href = url;
+    } catch (err: any) {
+      toast({
+        title: "Checkout could not start",
+        description: err?.message || "Please try again in a moment.",
+        variant: "destructive",
+      });
+      setCheckoutPlan(null);
+    }
+  };
+
+  const handlePaystackCheckout = async (plan: PaystackPlanKey) => {
+    if (!isAuthenticated) {
+      navigate("/auth/login");
+      return;
+    }
+    setCheckoutPlan(plan);
+    try {
+      const url = await startPaystackCheckout(plan);
       window.location.href = url;
     } catch (err: any) {
       toast({
@@ -240,6 +260,14 @@ export default function PricingPage() {
                         ? `Upgrade to ${plan.name}`
                         : "Sign in to upgrade"}
                   </Button>
+                    <Button
+                      className="w-full mt-2"
+                      disabled={busy || authLoading || statusLoading}
+                      onClick={() => handlePaystackCheckout(plan.key)}
+                    >
+                      {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      {isAuthenticated ? `Pay with Paystack (₦${plan.amountKobo / 100}/mo)` : "Sign in to upgrade"}
+                    </Button>
                 )}
               </CardFooter>
             </Card>
@@ -248,7 +276,7 @@ export default function PricingPage() {
       </div>
 
       <p className="text-center text-xs text-muted-foreground">
-        Secure checkout by Paddle. Subscriptions renew monthly and can be cancelled any
+        Secure checkout by Paddle or Paystack. Subscriptions renew monthly and can be cancelled any
         time from Settings — access continues until the end of the paid period. By
         subscribing you agree to our{" "}
         <Link to="/terms" className="text-orange-600 hover:text-orange-500 underline underline-offset-2">
