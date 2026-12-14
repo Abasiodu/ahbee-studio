@@ -382,6 +382,10 @@ export type Database = {
           paddle_subscription_id: string | null;
           paddle_status: string | null;
           paddle_price_id: string | null;
+          paystack_customer_code: string | null;
+          paystack_subscription_code: string | null;
+          paystack_plan_code: string | null;
+          paystack_status: string | null;
           current_period_start: string | null;
           current_period_end: string | null;
           cancel_at_period_end: boolean;
@@ -400,6 +404,10 @@ export type Database = {
           paddle_subscription_id?: string | null;
           paddle_status?: string | null;
           paddle_price_id?: string | null;
+          paystack_customer_code?: string | null;
+          paystack_subscription_code?: string | null;
+          paystack_plan_code?: string | null;
+          paystack_status?: string | null;
           current_period_start?: string | null;
           current_period_end?: string | null;
           cancel_at_period_end?: boolean;
@@ -416,6 +424,10 @@ export type Database = {
           paddle_subscription_id?: string | null;
           paddle_status?: string | null;
           paddle_price_id?: string | null;
+          paystack_customer_code?: string | null;
+          paystack_subscription_code?: string | null;
+          paystack_plan_code?: string | null;
+          paystack_status?: string | null;
           current_period_start?: string | null;
           current_period_end?: string | null;
           cancel_at_period_end?: boolean;
@@ -468,6 +480,54 @@ export type Database = {
           description?: string | null;
           invoice_url?: string | null;
           issued_at?: string | null;
+        };
+      };
+      paystack_plan_codes: {
+        Row: {
+          plan_key: string;
+          plan_code: string;
+          amount_kobo: number;
+          currency: string;
+          created_at: string;
+        };
+        Insert: {
+          plan_key: string;
+          plan_code: string;
+          amount_kobo: number;
+          currency?: string;
+        };
+        Update: {
+          plan_key?: string;
+          plan_code?: string;
+          amount_kobo?: number;
+          currency?: string;
+        };
+      };
+      paystack_webhook_events: {
+        Row: {
+          event_id: string;
+          event_type: string;
+          subscription_id: string | null;
+          transaction_id: string | null;
+          customer_code: string | null;
+          user_id: string | null;
+          processed_at: string;
+        };
+        Insert: {
+          event_id: string;
+          event_type: string;
+          subscription_id?: string | null;
+          transaction_id?: string | null;
+          customer_code?: string | null;
+          user_id?: string | null;
+        };
+        Update: {
+          event_id?: string;
+          event_type?: string;
+          subscription_id?: string | null;
+          transaction_id?: string | null;
+          customer_code?: string | null;
+          user_id?: string | null;
         };
       };
     };

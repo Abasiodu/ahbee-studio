@@ -18,6 +18,13 @@ export const PLAN_PRICES: Record<PlanTier, string> = {
   business_pro: "$15",
 };
 
+/** NGN display prices — the ONLY place naira amounts are written for the UI. */
+export const PLAN_PRICES_NGN: Record<PlanTier, string> = {
+  free: "₦0",
+  growth: "₦15,000",
+  business_pro: "₦22,500",
+};
+
 /** Free-plan AI generations allowed per calendar month (enforced server-side). */
 export const FREE_AI_MONTHLY_LIMIT = 20;
 

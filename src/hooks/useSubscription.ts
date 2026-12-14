@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { getBillingStatus } from "@/lib/paddle";
+import { getBillingStatus } from "@/lib/billing";
 import {
   normalizePlan,
   hasFeature,

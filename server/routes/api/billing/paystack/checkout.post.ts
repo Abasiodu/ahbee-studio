@@ -1,7 +1,15 @@
 import { defineHandler } from "nitro";
 import { readBody, createError, getRequestURL } from "nitro/h3";
 import { verifyUser, getServiceClient } from "../../../../utils/gsc";
-import { PLANS, paystackFetch, type PlanKey } from "../../../../utils/paystack";
+import {
+  PLANS,
+  paystackFetch,
+  ensurePaystackPlanCode,
+  getSubscriptionRow,
+  isPremiumActive,
+  type PlanKey,
+} from "../../../../utils/paystack";
+import { normalizePlan } from "../../../../utils/plans";
 
 export default defineHandler(async (event) => {
   const userId = await verifyUser(event);
@@ -14,37 +22,49 @@ export default defineHandler(async (event) => {
       statusMessage: "plan must be 'growth' or 'business_pro'",
     });
   }
-  const plan = PLANS[planKey];
+
+  // Never sell the plan the customer already has (enforced server-side too).
+  const existing = await getSubscriptionRow(userId);
+  if (
+    existing &&
+    isPremiumActive(existing) &&
+    normalizePlan(existing.plan) === planKey
+  ) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: `You are already on the ${PLANS[planKey].name} plan.`,
+    });
+  }
 
   const supabase = getServiceClient();
   const { data: userData, error: userError } = await supabase.auth.admin.getUserById(userId);
-  if (userError || !userData?.user) {
+  if (userError || !userData?.user?.email) {
     throw createError({ statusCode: 401, statusMessage: "Invalid or expired session" });
   }
-  const email = userData.user.email || undefined;
 
+  const plan = PLANS[planKey];
+  const planCode = await ensurePaystackPlanCode(planKey);
   const origin = getRequestURL(event).origin;
-  const callbackUrl = `${origin}/api/billing/paystack/verify`;
-
-  const transactionPayload = {
-    email,
-    amount: plan.amountKobo, // in kobo
-    currency: "NGN",
-    reference: `ahbee_${planKey}_${userId}_${Date.now()}`,
-    callback_url: callbackUrl,
-    metadata: {
-      user_id: userId,
-      plan: planKey,
-    },
-  };
+  const reference = `ahbee_${planKey}_${userId}_${Date.now()}`;
 
   const transaction = await paystackFetch("/transaction/initialize", {
     method: "POST",
-    body: JSON.stringify(transactionPayload),
+    body: JSON.stringify({
+      email: userData.user.email,
+      amount: plan.amountKobo,
+      currency: plan.currency,
+      plan: planCode, // <-- recurring monthly subscription
+      reference,
+      callback_url: `${origin}/api/billing/paystack/verify`,
+      metadata: {
+        user_id: userId,
+        plan: planKey,
+        plan_code: planCode,
+      },
+    }),
   });
 
   const authorizationUrl: string | null = transaction?.data?.authorization_url || null;
-  const reference: string | null = transaction?.data?.reference || null;
   if (!authorizationUrl) {
     throw createError({
       statusCode: 502,
@@ -52,9 +72,5 @@ export default defineHandler(async (event) => {
     });
   }
 
-  return {
-    authorizationUrl,
-    reference,
-    plan: planKey,
-  };
+  return { authorizationUrl, reference, plan: planKey };
 });

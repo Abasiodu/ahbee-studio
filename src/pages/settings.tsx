@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { startPaddleCheckout, cancelPaddleSubscription, type PlanKey } from "@/lib/paddle";
 import { startPaystackCheckout, cancelPaystackSubscription } from "@/lib/paystack";
-import { PLAN_FEATURES, PLAN_LABELS, normalizePlan } from "@/lib/plans";
+import { PLAN_FEATURES, PLAN_LABELS, PLAN_PRICES_NGN, normalizePlan } from "@/lib/plans";
 import { useToast } from "@/components/ui/use-toast";
 import {
   Card,
@@ -528,8 +528,8 @@ export default function SettingsPage() {
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     )}
                     {effectivePlan === "business_pro"
-                      ? "Paystack: Downgrade to Growth — ₦15,000/mo"
-                      : "Paystack: Upgrade to Growth — ₦15,000/mo"}
+                      ? `Paystack: Downgrade to Growth — ${PLAN_PRICES_NGN.growth}/mo`
+                      : `Paystack: Upgrade to Growth — ${PLAN_PRICES_NGN.growth}/mo`}
                   </Button>
                 )}
                 {effectivePlan !== "business_pro" && (
@@ -543,8 +543,8 @@ export default function SettingsPage() {
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     )}
                     {effectivePlan === "growth"
-                      ? "Paystack: Upgrade to Business Pro — ₦22,500/mo"
-                      : "Paystack: Upgrade to Business Pro — ₦22,500/mo"}
+                      ? `Paystack: Upgrade to Business Pro — ${PLAN_PRICES_NGN.business_pro}/mo`
+                      : `Paystack: Upgrade to Business Pro — ${PLAN_PRICES_NGN.business_pro}/mo`}
                   </Button>
                 )}
                 <Button

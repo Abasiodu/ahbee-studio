@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
-import { getBillingStatus, type PlanKey } from "@/lib/paddle";
+import { getBillingStatus } from "@/lib/billing";
 import { startPaystackCheckout, type PlanKey as PaystackPlanKey } from "@/lib/paystack";
 import { useToast } from "@/components/ui/use-toast";
 import {
@@ -25,10 +25,10 @@ import {
   AlertTriangle,
   CheckCircle2,
 } from "lucide-react";
-import { PLAN_FEATURES, FREE_AI_MONTHLY_LIMIT } from "@/lib/plans";
+import { PLAN_FEATURES, PLAN_PRICES_NGN, FREE_AI_MONTHLY_LIMIT } from "@/lib/plans";
 
 type PlanDef = {
-  key: PlanKey;
+  key: PaystackPlanKey;
   name: string;
   price: string;
   period: string;
@@ -67,7 +67,7 @@ export default function PricingPage() {
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
 
-  const [checkoutPlan, setCheckoutPlan] = useState<PlanKey | null>(null);
+  const [checkoutPlan, setCheckoutPlan] = useState<PaystackPlanKey | null>(null);
   const [currentPlan, setCurrentPlan] = useState<string | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
 
@@ -134,6 +134,16 @@ export default function PricingPage() {
               within a few seconds. If it has not updated yet, refresh that page shortly.
             </p>
           </div>
+        </div>
+      )}
+      {checkoutResult === "failed" && (
+        <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+          <p>
+            We could not confirm that payment, so your plan has not changed and no
+            subscription was activated. If you were charged, please contact support
+            with your Paystack receipt — we will reconcile it right away.
+          </p>
         </div>
       )}
       {checkoutResult === "cancelled" && (
@@ -213,6 +223,9 @@ export default function PricingPage() {
                   <span className="text-base font-normal text-muted-foreground">
                     {plan.period}
                   </span>
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {PLAN_PRICES_NGN[plan.key]}/month billed via Paystack
                 </p>
                 <ul className="mt-4 space-y-2 text-sm">
                   {plan.features.map((f) => (

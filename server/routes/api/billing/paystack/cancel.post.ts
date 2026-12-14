@@ -6,24 +6,32 @@ import { getSubscriptionRow, paystackFetch } from "../../../../utils/paystack";
 export default defineHandler(async (event) => {
   const userId = await verifyUser(event);
   const row = await getSubscriptionRow(userId);
-
-  if (!row?.provider_subscription_id) {
+  const code =
+    row?.paystack_subscription_code || row?.provider_subscription_id || null;
+  if (!code) {
     throw createError({
       statusCode: 400,
       statusMessage: "No active Paystack subscription found for this account.",
     });
   }
 
-  // Disable the Paystack subscription (stop future charges)
+  // Paystack needs code + token (email_token) to disable a subscription.
+  let disabled = false;
   try {
-    await paystackFetch(`/subscription/${row.provider_subscription_id}/disable`, {
-      method: "POST",
-    });
+    const sub = await paystackFetch(`/subscription/${encodeURIComponent(code)}`);
+    const email = sub?.data?.customer?.email;
+    const token = sub?.data?.email_token;
+    if (email && token) {
+      await paystackFetch("/subscription/disable", {
+        method: "POST",
+        body: JSON.stringify({ code, token }),
+      });
+      disabled = true;
+    }
   } catch {
-    // Non-fatal: we still mark it locally below
+    disabled = false; // local cancellation below still applies; webhook confirms
   }
 
-  // Mark locally so access ends at period end
   const supabase = getServiceClient();
   await supabase
     .from("subscriptions")
@@ -33,8 +41,5 @@ export default defineHandler(async (event) => {
     })
     .eq("user_id", userId);
 
-  return {
-    ok: true,
-    cancelAtPeriodEnd: true,
-  };
+  return { ok: true, cancelAtPeriodEnd: true, paystackDisabled: disabled };
 });
