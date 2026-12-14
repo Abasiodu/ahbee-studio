@@ -40,6 +40,15 @@ export async function verifyUser(event: any): Promise<string> {
   const supabase = getServiceClient();
   const { data, error } = await supabase.auth.getUser(token);
   if (error || !data?.user) {
+    // Log only the Supabase error message (never the token or keys) so a
+    // server misconfiguration is distinguishable from a bad user session.
+    console.error("[verifyUser] Supabase getUser failed:", error?.message || "no user returned");
+    if (/api key|apikey/i.test(error?.message || "")) {
+      throw createError({
+        statusCode: 503,
+        statusMessage: "Server authentication is misconfigured. Please contact support.",
+      });
+    }
     throw createError({ statusCode: 401, statusMessage: "Invalid or expired session" });
   }
   return data.user.id;
