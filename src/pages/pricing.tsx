@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
-import { startPaddleCheckout, getBillingStatus, type PlanKey } from "@/lib/paddle";
+import { getBillingStatus, type PlanKey } from "@/lib/paddle";
 import { startPaystackCheckout, type PlanKey as PaystackPlanKey } from "@/lib/paystack";
 import { useToast } from "@/components/ui/use-toast";
 import {
@@ -92,25 +92,6 @@ export default function PricingPage() {
     };
   }, [isAuthenticated]);
 
-  const handleCheckout = async (plan: PlanKey) => {
-    if (!isAuthenticated) {
-      navigate("/auth/login");
-      return;
-    }
-    setCheckoutPlan(plan);
-    try {
-      const url = await startPaddleCheckout(plan);
-      window.location.href = url;
-    } catch (err: any) {
-      toast({
-        title: "Checkout could not start",
-        description: err?.message || "Please try again in a moment.",
-        variant: "destructive",
-      });
-      setCheckoutPlan(null);
-    }
-  };
-
   const handlePaystackCheckout = async (plan: PaystackPlanKey) => {
     if (!isAuthenticated) {
       navigate("/auth/login");
@@ -136,7 +117,7 @@ export default function PricingPage() {
         <h1 className="text-3xl font-bold tracking-tight">Simple, agency-friendly pricing</h1>
         <p className="mx-auto mt-2 max-w-2xl text-muted-foreground">
           Start free. Upgrade when you need more power. Payments are processed securely
-          by Paddle — your plan activates only after Paddle confirms payment.
+          by Paystack — your plan activates only after Paystack confirms payment.
         </p>
       </div>
 
@@ -146,7 +127,7 @@ export default function PricingPage() {
           <div>
             <p className="font-semibold">Payment received — thank you!</p>
             <p className="mt-0.5">
-              Paddle is confirming your subscription now. Your plan will appear in{" "}
+              Paystack is confirming your subscription now. Your plan will appear in{" "}
               <Link to="/settings" className="underline">
                 Settings → Subscription &amp; billing
               </Link>{" "}
@@ -248,29 +229,18 @@ export default function PricingPage() {
                     Current plan
                   </Badge>
                 ) : (
-                  <>
-                    <Button
+                  <Button
                     className="w-full"
                     disabled={busy || authLoading || statusLoading}
-                    onClick={() => handleCheckout(plan.key)}
+                    onClick={() => handlePaystackCheckout(plan.key)}
                   >
                     {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     {busy
                       ? "Opening secure checkout…"
                       : isAuthenticated
-                        ? `Upgrade to ${plan.name}`
+                        ? `Checkout with Paystack — ${plan.price}/mo`
                         : "Sign in to upgrade"}
                   </Button>
-                    <Button
-                      variant="outline"
-                      className="w-full mt-2"
-                      disabled={busy || authLoading || statusLoading}
-                      onClick={() => handlePaystackCheckout(plan.key)}
-                    >
-                      {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                      {isAuthenticated ? `Pay with Paystack — ${plan.price}/mo` : "Sign in to upgrade"}
-                    </Button>
-                  </>
                 )}
               </CardFooter>
             </Card>
@@ -279,7 +249,7 @@ export default function PricingPage() {
       </div>
 
       <p className="text-center text-xs text-muted-foreground">
-        Secure checkout by Paddle or Paystack. Subscriptions renew monthly and can be cancelled any
+        Secure checkout by Paystack. Subscriptions renew monthly and can be cancelled any
         time from Settings — access continues until the end of the paid period. By
         subscribing you agree to our{" "}
         <Link to="/terms" className="text-orange-600 hover:text-orange-500 underline underline-offset-2">
