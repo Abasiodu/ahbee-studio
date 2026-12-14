@@ -248,7 +248,8 @@ export default function PricingPage() {
                     Current plan
                   </Badge>
                 ) : (
-                  <Button
+                  <>
+                    <Button
                     className="w-full"
                     disabled={busy || authLoading || statusLoading}
                     onClick={() => handleCheckout(plan.key)}
@@ -268,6 +269,7 @@ export default function PricingPage() {
                       {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {isAuthenticated ? `Pay with Paystack (₦${plan.amountKobo / 100}/mo)` : "Sign in to upgrade"}
                     </Button>
+                  </>
                 )}
               </CardFooter>
             </Card>
