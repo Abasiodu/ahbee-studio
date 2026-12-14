@@ -262,12 +262,13 @@ export default function PricingPage() {
                         : "Sign in to upgrade"}
                   </Button>
                     <Button
+                      variant="outline"
                       className="w-full mt-2"
                       disabled={busy || authLoading || statusLoading}
                       onClick={() => handlePaystackCheckout(plan.key)}
                     >
                       {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                      {isAuthenticated ? `Pay with Paystack (₦${plan.amountKobo / 100}/mo)` : "Sign in to upgrade"}
+                      {isAuthenticated ? `Pay with Paystack — ${plan.price}/mo` : "Sign in to upgrade"}
                     </Button>
                   </>
                 )}
