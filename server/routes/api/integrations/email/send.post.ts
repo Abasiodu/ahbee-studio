@@ -5,8 +5,24 @@ import {
   EMAIL_PROVIDER,
   getIntegrationRow,
   getResendConfig,
+  sendEmailViaProvider,
   verifyUser,
+  type EmailProviderKey,
 } from "../../../../utils/integrations";
+
+function storedEmailProvider(row: any): EmailProviderKey {
+  if (row?.config) {
+    try {
+      const parsed = JSON.parse(row.config);
+      if (parsed?.emailProvider === "brevo" || parsed?.emailProvider === "mailerlite" || parsed?.emailProvider === "sender") {
+        return parsed.emailProvider;
+      }
+    } catch {
+      // Fall through to legacy Resend handling.
+    }
+  }
+  return "resend";
+}
 
 export default defineHandler(async (event) => {
   const userId = await verifyUser(event);
@@ -21,40 +37,38 @@ export default defineHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: "Email provider is not connected" });
   }
 
-  // Prefer the user's own verified Resend key; fall back to the platform key.
+  const provider = storedEmailProvider(row);
+
   let apiKey: string;
   try {
     apiKey = decryptApiKey(row.api_key_encrypted);
   } catch {
+    if (provider !== "resend") {
+      throw createError({
+        statusCode: 500,
+        statusMessage: "Your saved email key could not be read. Please reconnect your email provider.",
+      });
+    }
     apiKey = getResendConfig().apiKey;
   }
 
   const fromEmail = row.account_id || "onboarding@resend.dev";
   const fromName = row.account_name || "Ahbee AI";
-  const from = fromName && fromName !== "Resend" ? `${fromName} <${fromEmail}>` : fromEmail;
 
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from,
-      to: body.to,
-      subject: body.subject,
-      html: body.html,
-      text: body.text,
-    }),
+  const result = await sendEmailViaProvider({
+    provider,
+    apiKey,
+    fromEmail,
+    fromName,
+    to: body.to,
+    subject: body.subject,
+    html: body.html,
+    text: body.text,
   });
 
-  const data: any = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw createError({
-      statusCode: 502,
-      statusMessage: data?.message || `Email send failed (HTTP ${res.status})`,
-    });
+  if (!result.ok) {
+    throw createError({ statusCode: 502, statusMessage: result.message || "Email send failed" });
   }
 
-  return { ok: true, id: data.id || null };
+  return { ok: true, id: result.id || null, provider };
 });

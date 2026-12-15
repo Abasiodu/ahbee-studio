@@ -374,8 +374,8 @@ export default function EmailMarketing() {
               </div>
 
               <p className="text-xs text-muted-foreground">
-                Emails are not sent automatically. You will need to configure an email provider
-                (see Integrations) and approve sending before anything is delivered.
+                Emails are not sent automatically. Connect your Sender, Brevo or MailerLite
+                account in Integrations and approve sending before anything is delivered.
               </p>
 
               <div className="flex gap-2">
@@ -491,7 +491,7 @@ export default function EmailMarketing() {
             <CardFooter>
               <p className="text-xs text-muted-foreground">
                 Campaigns are saved as drafts or ready. Actual email delivery requires a
-                configured email provider and your explicit approval.
+                connected Sender, Brevo or MailerLite account and your explicit approval.
               </p>
             </CardFooter>
           </Card>

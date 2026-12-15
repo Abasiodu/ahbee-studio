@@ -108,9 +108,12 @@ const DEFAULT_PRIVACY: Privacy = {
 const PROVIDER_LABELS: Record<string, string> = {
   google_search_console: "Google Search Console",
   google_analytics: "Google Analytics",
-  meta_facebook: "Meta & Facebook",
+  facebook: "Facebook",
+  meta_facebook: "Facebook",
   instagram: "Instagram",
-  email_provider: "Email Marketing Provider",
+  tiktok: "TikTok",
+  linkedin: "LinkedIn",
+  email_provider: "Email Marketing",
 };
 
 function providerLabel(provider: string) {

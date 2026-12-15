@@ -2,17 +2,21 @@ import { supabase } from "@/lib/supabase";
 
 /**
  * Client helpers for account linking (Google Analytics, Google Search
- * Console, Meta/Facebook, Instagram, Resend email). All calls go to the
- * server with the user's Bearer token; OAuth tokens and API keys never
+ * Console, Facebook, Instagram, TikTok, LinkedIn, email). All calls go to
+ * the server with the user Bearer token. OAuth tokens and API keys never
  * touch the browser.
  */
 
 export type IntegrationProvider =
   | "google_analytics"
   | "google_search_console"
-  | "meta_facebook"
+  | "facebook"
   | "instagram"
+  | "tiktok"
+  | "linkedin"
   | "email_provider";
+
+export type EmailProviderKey = "sender" | "brevo" | "mailerlite" | "resend";
 
 export interface IntegrationStatus {
   id: string;
@@ -24,6 +28,7 @@ export interface IntegrationStatus {
   account_id: string | null;
   account_name: string | null;
   google_email: string | null;
+  email_provider: string | null;
   last_error: string | null;
   updated_at: string;
 }
@@ -50,18 +55,46 @@ export interface GaData {
   }>;
 }
 
-export interface MetaData {
+export interface FacebookData {
   facebook: {
     account_name: string | null;
     account_id: string | null;
     insights: Array<{ name?: string; values?: Array<{ value?: number }> }>;
   } | null;
+}
+
+export interface InstagramData {
   instagram: {
     account_name: string | null;
     account_id: string | null;
     username?: string | null;
     followers_count?: number | null;
     media_count?: number | null;
+    biography?: string | null;
+  } | null;
+}
+
+export interface TikTokData {
+  tiktok: {
+    account_name: string | null;
+    account_id: string | null;
+    display_name?: string | null;
+    bio?: string | null;
+    follower_count?: number | null;
+    following_count?: number | null;
+    likes_count?: number | null;
+    video_count?: number | null;
+  } | null;
+}
+
+export interface LinkedInData {
+  linkedin: {
+    account_name: string | null;
+    account_id: string | null;
+    name?: string | null;
+    email?: string | null;
+    headline?: string | null;
+    picture?: string | null;
   } | null;
 }
 
@@ -93,7 +126,7 @@ async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   return res.json();
 }
 
-/** All integration statuses for the signed-in user (public-safe fields only). */
+/** All integration statuses for the signed in user (public safe fields only). */
 export async function getAllIntegrationStatuses(): Promise<IntegrationStatus[]> {
   const data = await apiGet<{ integrations: IntegrationStatus[] }>("/api/integrations/status");
   return data.integrations || [];
@@ -123,20 +156,54 @@ export async function getGaData(startDate?: string, endDate?: string): Promise<G
   return apiPost<GaData>("/api/integrations/ga/data", { startDate, endDate });
 }
 
-// --- Meta / Facebook / Instagram -------------------------------------------
+// --- Facebook ---------------------------------------------------------------
 
-export async function startMetaConnect(): Promise<string> {
-  const data = await apiPost<{ authUrl: string }>("/api/integrations/meta/start");
+export async function startFacebookConnect(): Promise<string> {
+  const data = await apiPost<{ authUrl: string }>("/api/integrations/facebook/start");
   return data.authUrl;
 }
 
-export async function getMetaData(): Promise<MetaData> {
-  return apiPost<MetaData>("/api/integrations/meta/data");
+export async function getFacebookData(): Promise<FacebookData> {
+  return apiPost<FacebookData>("/api/integrations/facebook/data");
 }
 
-// --- Email (Resend) ---------------------------------------------------------
+// --- Instagram --------------------------------------------------------------
+
+export async function startInstagramConnect(): Promise<string> {
+  const data = await apiPost<{ authUrl: string }>("/api/integrations/instagram/start");
+  return data.authUrl;
+}
+
+export async function getInstagramData(): Promise<InstagramData> {
+  return apiPost<InstagramData>("/api/integrations/instagram/data");
+}
+
+// --- TikTok -----------------------------------------------------------------
+
+export async function startTikTokConnect(): Promise<string> {
+  const data = await apiPost<{ authUrl: string }>("/api/integrations/tiktok/start");
+  return data.authUrl;
+}
+
+export async function getTikTokData(): Promise<TikTokData> {
+  return apiPost<TikTokData>("/api/integrations/tiktok/data");
+}
+
+// --- LinkedIn ---------------------------------------------------------------
+
+export async function startLinkedInConnect(): Promise<string> {
+  const data = await apiPost<{ authUrl: string }>("/api/integrations/linkedin/start");
+  return data.authUrl;
+}
+
+export async function getLinkedInData(): Promise<LinkedInData> {
+  return apiPost<LinkedInData>("/api/integrations/linkedin/data");
+}
+
+// --- Email (Sender, Brevo, MailerLite) --------------------------------------
 
 export async function connectEmailProvider(input: {
+  provider: EmailProviderKey;
   apiKey: string;
   fromEmail?: string;
   fromName?: string;

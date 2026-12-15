@@ -3,39 +3,55 @@ import { createClient } from "@supabase/supabase-js";
 import { createError, getRequestHeader, getRequestURL } from "nitro/h3";
 
 /**
- * Shared server-side helpers for all account-linking integrations
- * (Google Analytics, Google Search Console, Meta/Facebook, Instagram,
- * Resend email). Everything here is server-only: OAuth tokens and API
+ * Shared server side helpers for all account linking integrations
+ * (Google Analytics, Google Search Console, Facebook, Instagram, TikTok,
+ * LinkedIn, email). Everything here is server only. OAuth tokens and API
  * keys never leave the server and are never sent to the browser.
+ *
+ * Security measures:
+ * - OAuth state is a random single use nonce, hashed at rest, bound to one
+ *   provider and one user, and expires after 10 minutes.
+ * - Access tokens, refresh tokens and email API keys are encrypted at rest
+ *   with AES 256 GCM (key from INTEGRATION_ENCRYPTION_KEY).
+ * - User sessions are verified from the Authorization Bearer header only.
+ * - Provider scopes are read only where the provider allows it.
  */
 
 export const GA_PROVIDER = "google_analytics";
 export const GSC_PROVIDER = "google_search_console";
-export const META_PROVIDER = "meta_facebook";
+export const FACEBOOK_PROVIDER = "facebook";
+export const LEGACY_FACEBOOK_PROVIDER = "meta_facebook";
 export const INSTAGRAM_PROVIDER = "instagram";
+export const TIKTOK_PROVIDER = "tiktok";
+export const LINKEDIN_PROVIDER = "linkedin";
 export const EMAIL_PROVIDER = "email_provider";
 
 export const GA_SCOPE = "https://www.googleapis.com/auth/analytics.readonly";
 export const GSC_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
-export const META_SCOPES = [
+export const FACEBOOK_SCOPES = [
   "public_profile",
   "pages_show_list",
   "pages_read_engagement",
-  "instagram_basic",
-  "instagram_manage_insights",
   "business_management",
   "ads_read",
 ].join(",");
+export const INSTAGRAM_SCOPES = "instagram_business_basic,instagram_business_manage_insights";
+export const TIKTOK_SCOPES = "user.info.basic,user.info.profile,user.info.stats";
+export const LINKEDIN_SCOPES = "openid profile email";
 
-export const META_GRAPH_VERSION = "v21.0";
-export const META_GRAPH_BASE = `https://graph.facebook.com/${META_GRAPH_VERSION}`;
+export const FACEBOOK_GRAPH_VERSION = "v21.0";
+export const FACEBOOK_GRAPH_BASE = `https://graph.facebook.com/${FACEBOOK_GRAPH_VERSION}`;
 
 // ---------------------------------------------------------------------------
 // Supabase service client + user verification (Bearer header only)
 // ---------------------------------------------------------------------------
 
+function supabaseUrl(): string | undefined {
+  return process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || undefined;
+}
+
 export function getServiceClient() {
-  const url = process.env.SUPABASE_URL;
+  const url = supabaseUrl();
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey) {
     throw createError({
@@ -56,34 +72,74 @@ export async function verifyUser(event: any): Promise<string> {
   }
   const supabase = getServiceClient();
   const { data, error } = await supabase.auth.getUser(token);
-  if (error || !data?.user) {
-    // Log only the Supabase error message (never the token or keys) so a
-    // server misconfiguration is distinguishable from a bad user session.
-    console.error("[verifyUser] Supabase getUser failed:", error?.message || "no user returned");
-    if (/api key|apikey/i.test(error?.message || "")) {
-      throw createError({
-        statusCode: 503,
-        statusMessage: "Server authentication is misconfigured. Please contact support.",
-      });
-    }
-    throw createError({ statusCode: 401, statusMessage: "Invalid or expired session" });
+  if (!error && data?.user) {
+    return data.user.id;
   }
-  return data.user.id;
+  const message = error?.message || "no user returned";
+  // Log only the Supabase error message (never the token or keys).
+  console.error("[verifyUser] Supabase getUser failed:", message);
+
+  if (/api key|apikey/i.test(message)) {
+    // The service role key was rejected by this project. As a fallback, try
+    // verifying the user token with the publishable key for the same project.
+    // Database writes still need a matching service role key (see final note
+    // shown to the site owner), but a valid user session should not be
+    // reported as a server problem when only the service key is wrong.
+    const anonKey =
+      process.env.SUPABASE_ANON_KEY ||
+      process.env.VITE_SUPABASE_ANON_KEY ||
+      process.env.SUPABASE_PUBLISHABLE_KEY;
+    const url = supabaseUrl();
+    if (anonKey && url) {
+      try {
+        const anonClient = createClient(url, anonKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        const fallback = await anonClient.auth.getUser(token);
+        if (!fallback.error && fallback.data?.user) {
+          return fallback.data.user.id;
+        }
+      } catch {
+        // Fall through to the misconfiguration error below.
+      }
+    }
+    throw createError({
+      statusCode: 503,
+      statusMessage: "Server authentication is misconfigured. Please contact support.",
+    });
+  }
+  throw createError({ statusCode: 401, statusMessage: "Invalid or expired session" });
 }
 
 /**
- * App origin used to build OAuth redirect URIs and post-OAuth redirects.
- * APP_ORIGIN (server env) wins when set; otherwise the request origin is
- * used. Never trust a client-supplied origin value.
+ * App origin used to build OAuth redirect URIs and post OAuth redirects.
+ * APP_ORIGIN (server env) wins when set and must use https unless it points
+ * at localhost. Otherwise the request origin is used. A client supplied
+ * origin value is never trusted.
  */
 export function getAppOrigin(event: any): string {
   const allowed = (process.env.APP_ORIGIN || "").replace(/\/$/, "");
-  if (allowed) return allowed;
+  if (allowed) {
+    let parsed: URL;
+    try {
+      parsed = new URL(allowed);
+    } catch {
+      throw createError({ statusCode: 503, statusMessage: "APP_ORIGIN is not a valid URL." });
+    }
+    const isLocal = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+    if (parsed.protocol !== "https:" && !isLocal) {
+      throw createError({
+        statusCode: 503,
+        statusMessage: "APP_ORIGIN must use https outside local development.",
+      });
+    }
+    return allowed;
+  }
   return getRequestURL(event).origin;
 }
 
 // ---------------------------------------------------------------------------
-// Provider configuration (server env only — never exposed to the browser)
+// Provider configuration (server env only, never exposed to the browser)
 // ---------------------------------------------------------------------------
 
 export function getGoogleConfig() {
@@ -93,23 +149,66 @@ export function getGoogleConfig() {
     throw createError({
       statusCode: 503,
       statusMessage:
-        "Google sign-in is not configured on the server. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET environment variables.",
+        "Google sign in is not configured on the server. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET environment variables.",
     });
   }
   return { clientId, clientSecret };
 }
 
-export function getMetaConfig() {
-  const appId = process.env.META_APP_ID;
-  const appSecret = process.env.META_APP_SECRET;
+export function getFacebookConfig() {
+  const appId = process.env.FACEBOOK_APP_ID || process.env.META_APP_ID;
+  const appSecret = process.env.FACEBOOK_APP_SECRET || process.env.META_APP_SECRET;
   if (!appId || !appSecret) {
     throw createError({
       statusCode: 503,
       statusMessage:
-        "Meta sign-in is not configured on the server. Set META_APP_ID and META_APP_SECRET environment variables.",
+        "Facebook sign in is not configured on the server. Set FACEBOOK_APP_ID and FACEBOOK_APP_SECRET environment variables.",
     });
   }
   return { appId, appSecret };
+}
+
+export function getInstagramConfig() {
+  const { appId, appSecret } = (() => {
+    const clientId = process.env.INSTAGRAM_CLIENT_ID || process.env.FACEBOOK_APP_ID || process.env.META_APP_ID;
+    const clientSecret =
+      process.env.INSTAGRAM_CLIENT_SECRET || process.env.FACEBOOK_APP_SECRET || process.env.META_APP_SECRET;
+    if (!clientId || !clientSecret) {
+      throw createError({
+        statusCode: 503,
+        statusMessage:
+          "Instagram sign in is not configured on the server. Set INSTAGRAM_CLIENT_ID and INSTAGRAM_CLIENT_SECRET environment variables.",
+      });
+    }
+    return { appId: clientId, appSecret: clientSecret };
+  })();
+  return { clientId: appId, clientSecret: appSecret };
+}
+
+export function getTikTokConfig() {
+  const clientKey = process.env.TIKTOK_CLIENT_KEY;
+  const clientSecret = process.env.TIKTOK_CLIENT_SECRET;
+  if (!clientKey || !clientSecret) {
+    throw createError({
+      statusCode: 503,
+      statusMessage:
+        "TikTok sign in is not configured on the server. Set TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET environment variables.",
+    });
+  }
+  return { clientKey, clientSecret };
+}
+
+export function getLinkedInConfig() {
+  const clientId = process.env.LINKEDIN_CLIENT_ID;
+  const clientSecret = process.env.LINKEDIN_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    throw createError({
+      statusCode: 503,
+      statusMessage:
+        "LinkedIn sign in is not configured on the server. Set LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET environment variables.",
+    });
+  }
+  return { clientId, clientSecret };
 }
 
 export function getResendConfig() {
@@ -125,7 +224,76 @@ export function getResendConfig() {
 }
 
 // ---------------------------------------------------------------------------
-// OAuth state nonces (single-use, hashed at rest, provider-bound)
+// Secret encryption at rest (AES 256 GCM, key from INTEGRATION_ENCRYPTION_KEY)
+// ---------------------------------------------------------------------------
+
+function getEncryptionKey(): Buffer {
+  const raw = process.env.INTEGRATION_ENCRYPTION_KEY || "";
+  if (!raw) {
+    throw createError({
+      statusCode: 503,
+      statusMessage:
+        "Secure storage is not configured on the server. Set INTEGRATION_ENCRYPTION_KEY (32 byte hex) environment variable.",
+    });
+  }
+  const key = Buffer.from(raw, "hex");
+  if (key.length !== 32) {
+    throw createError({
+      statusCode: 503,
+      statusMessage: "INTEGRATION_ENCRYPTION_KEY must be 32 bytes encoded as hex (64 characters).",
+    });
+  }
+  return key;
+}
+
+export function encryptSecret(plaintext: string): string {
+  const key = getEncryptionKey();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString("hex")}:${tag.toString("hex")}:${encrypted.toString("hex")}`;
+}
+
+export function decryptSecret(stored: string): string {
+  const key = getEncryptionKey();
+  const [ivHex, tagHex, dataHex] = stored.split(":");
+  const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(ivHex, "hex"));
+  decipher.setAuthTag(Buffer.from(tagHex, "hex"));
+  return Buffer.concat([
+    decipher.update(Buffer.from(dataHex, "hex")),
+    decipher.final(),
+  ]).toString("utf8");
+}
+
+/** Backwards compatible names used by the email routes. */
+export const encryptApiKey = encryptSecret;
+export const decryptApiKey = decryptSecret;
+
+/**
+ * Read a stored token. New values are encrypted. Older rows written before
+ * encryption was enabled hold plaintext and are returned as is so existing
+ * connections keep working until they are refreshed or reconnected.
+ */
+export function decryptStoredSecret(stored: string | null | undefined): string | null {
+  if (!stored) return null;
+  const parts = stored.split(":");
+  const looksEncrypted =
+    parts.length === 3 &&
+    /^[0-9a-f]+$/i.test(parts[0]) &&
+    parts[0].length === 24 &&
+    /^[0-9a-f]+$/i.test(parts[1]) &&
+    /^[0-9a-f]*$/i.test(parts[2]);
+  if (!looksEncrypted) return stored;
+  try {
+    return decryptSecret(stored);
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// OAuth state nonces (single use, hashed at rest, provider bound)
 // ---------------------------------------------------------------------------
 
 function hashState(state: string): string {
@@ -145,7 +313,7 @@ export async function createOAuthState(userId: string, provider: string): Promis
     console.error("[createOAuthState] insert failed:", error.message);
     throw createError({
       statusCode: 500,
-      statusMessage: "Could not start sign-in. Please try again.",
+      statusMessage: "Could not start sign in. Please try again.",
     });
   }
   return state;
@@ -168,7 +336,7 @@ export async function consumeOAuthState(
     return null;
   }
   if (!data) return null;
-  // Single-use: delete regardless of outcome.
+  // Single use: delete regardless of outcome.
   await supabase.from("oauth_states").delete().eq("state_hash", stateHash);
   if (data.provider !== provider) return null;
   if (new Date(data.expires_at as string).getTime() < Date.now()) return null;
@@ -190,6 +358,17 @@ export async function getIntegrationRow(userId: string, provider: string) {
   if (error) {
     throw createError({ statusCode: 500, statusMessage: `Database error: ${error.message}` });
   }
+  if (data) return data;
+  // Older Facebook connections were stored under the legacy provider name.
+  if (provider === FACEBOOK_PROVIDER) {
+    const legacy = await supabase
+      .from("integrations")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("provider", LEGACY_FACEBOOK_PROVIDER)
+      .maybeSingle();
+    if (!legacy.error && legacy.data) return legacy.data;
+  }
   return data;
 }
 
@@ -209,7 +388,7 @@ export async function upsertIntegrationPending(userId: string, provider: string)
     console.error("[upsertIntegrationPending] failed:", error.message);
     throw createError({
       statusCode: 500,
-      statusMessage: "Could not start sign-in. Please try again.",
+      statusMessage: "Could not start sign in. Please try again.",
     });
   }
 }
@@ -223,12 +402,21 @@ export async function setIntegrationError(userId: string, provider: string, mess
     .eq("provider", provider);
 }
 
-/** Public-safe view of an integration row — never includes tokens or keys. */
+/** Public safe view of an integration row. Never includes tokens or keys. */
 export function toPublicStatus(row: any) {
   if (!row) return null;
+  let emailProvider: string | null = null;
+  if (row.config) {
+    try {
+      const parsed = JSON.parse(row.config);
+      emailProvider = parsed?.emailProvider || null;
+    } catch {
+      emailProvider = null;
+    }
+  }
   return {
     id: row.id,
-    provider: row.provider,
+    provider: row.provider === LEGACY_FACEBOOK_PROVIDER ? FACEBOOK_PROVIDER : row.provider,
     status: row.status,
     connected_at: row.connected_at,
     property_id: row.property_id ?? null,
@@ -236,13 +424,14 @@ export function toPublicStatus(row: any) {
     account_id: row.account_id ?? null,
     account_name: row.account_name ?? null,
     google_email: row.google_email ?? null,
+    email_provider: emailProvider,
     last_error: row.last_error ?? null,
     updated_at: row.updated_at,
   };
 }
 
 // ---------------------------------------------------------------------------
-// Google OAuth (shared by Analytics + Search Console)
+// Google OAuth (shared by Analytics and Search Console)
 // ---------------------------------------------------------------------------
 
 export async function exchangeGoogleCode(code: string, redirectUri: string) {
@@ -297,10 +486,12 @@ export async function getValidGoogleToken(userId: string, provider: string): Pro
     throw createError({ statusCode: 404, statusMessage: "Google account is not connected" });
   }
   const expiresAt = row.token_expires_at ? new Date(row.token_expires_at).getTime() : 0;
-  if (row.access_token && expiresAt - Date.now() > 60_000) {
-    return row.access_token;
+  const storedAccess = decryptStoredSecret(row.access_token);
+  if (storedAccess && expiresAt - Date.now() > 60_000) {
+    return storedAccess;
   }
-  if (!row.refresh_token) {
+  const refreshToken = decryptStoredSecret(row.refresh_token);
+  if (!refreshToken) {
     await setIntegrationError(userId, provider, "Access token expired and no refresh token is available. Please reconnect.");
     throw createError({
       statusCode: 401,
@@ -308,12 +499,16 @@ export async function getValidGoogleToken(userId: string, provider: string): Pro
     });
   }
   try {
-    const data = await refreshGoogleAccessToken(row.refresh_token);
+    const data = await refreshGoogleAccessToken(refreshToken);
     const newExpiry = new Date(Date.now() + (data.expires_in || 3600) * 1000).toISOString();
     const supabase = getServiceClient();
     await supabase
       .from("integrations")
-      .update({ access_token: data.access_token, token_expires_at: newExpiry, updated_at: new Date().toISOString() })
+      .update({
+        access_token: encryptSecret(data.access_token),
+        token_expires_at: newExpiry,
+        updated_at: new Date().toISOString(),
+      })
       .eq("user_id", userId)
       .eq("provider", provider);
     return data.access_token;
@@ -361,145 +556,463 @@ export async function fetchGoogleEmail(accessToken: string): Promise<string | nu
 }
 
 // ---------------------------------------------------------------------------
-// Meta Graph API (Facebook Pages + Instagram business accounts)
+// Facebook Graph API (Facebook Pages)
 // ---------------------------------------------------------------------------
 
-export async function exchangeMetaCode(code: string, redirectUri: string) {
-  const { appId, appSecret } = getMetaConfig();
+export async function exchangeFacebookCode(code: string, redirectUri: string) {
+  const { appId, appSecret } = getFacebookConfig();
   const params = new URLSearchParams({
     client_id: appId,
     client_secret: appSecret,
     redirect_uri: redirectUri,
     code,
   });
-  const res = await fetch(`${META_GRAPH_BASE}/oauth/access_token?${params.toString()}`);
+  const res = await fetch(`${FACEBOOK_GRAPH_BASE}/oauth/access_token?${params.toString()}`);
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok || !data.access_token) {
     throw createError({
       statusCode: 502,
-      statusMessage: data?.error?.message || `Meta token exchange failed (${res.status})`,
+      statusMessage: data?.error?.message || `Facebook token exchange failed (${res.status})`,
     });
   }
   return data.access_token as string;
 }
 
-/** Exchange a short-lived Meta token for a long-lived (~60 day) one. */
-export async function getLongLivedMetaToken(shortLivedToken: string): Promise<string> {
-  const { appId, appSecret } = getMetaConfig();
+/** Exchange a short lived Facebook token for a long lived (about 60 days) one. */
+export async function getLongLivedFacebookToken(shortLivedToken: string): Promise<string> {
+  const { appId, appSecret } = getFacebookConfig();
   const params = new URLSearchParams({
     grant_type: "fb_exchange_token",
     client_id: appId,
     client_secret: appSecret,
     fb_exchange_token: shortLivedToken,
   });
-  const res = await fetch(`${META_GRAPH_BASE}/oauth/access_token?${params.toString()}`);
+  const res = await fetch(`${FACEBOOK_GRAPH_BASE}/oauth/access_token?${params.toString()}`);
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok || !data.access_token) {
     throw createError({
       statusCode: 502,
-      statusMessage: data?.error?.message || `Meta long-lived token exchange failed (${res.status})`,
+      statusMessage: data?.error?.message || `Facebook long lived token exchange failed (${res.status})`,
     });
   }
   return data.access_token as string;
 }
 
-export async function metaGraphFetch(path: string, accessToken: string) {
+export async function facebookGraphFetch(path: string, accessToken: string) {
   const sep = path.includes("?") ? "&" : "?";
-  const res = await fetch(`${META_GRAPH_BASE}${path}${sep}access_token=${encodeURIComponent(accessToken)}`);
+  const res = await fetch(`${FACEBOOK_GRAPH_BASE}${path}${sep}access_token=${encodeURIComponent(accessToken)}`);
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok || data?.error) {
     throw createError({
       statusCode: 502,
-      statusMessage: data?.error?.message || `Meta API error (${res.status})`,
+      statusMessage: data?.error?.message || `Facebook API error (${res.status})`,
     });
   }
   return data;
 }
 
-/**
- * Resolve the user's Facebook Pages and linked Instagram business accounts.
- * Returns pages with their page access tokens and (when linked) the
- * Instagram business account id/username for each page.
- */
-export async function fetchMetaPages(userAccessToken: string) {
-  const me = await metaGraphFetch("/me?fields=id,name,email", userAccessToken);
-  const pagesRes = await metaGraphFetch(
-    "/me/accounts?fields=id,name,access_token,instagram_business_account{id,username,name}",
+/** Resolve the user and the Facebook Pages they manage, with page tokens. */
+export async function fetchFacebookPages(userAccessToken: string) {
+  const me = await facebookGraphFetch("/me?fields=id,name,email", userAccessToken);
+  const pagesRes = await facebookGraphFetch(
+    "/me/accounts?fields=id,name,access_token",
     userAccessToken
   );
   const pages = (pagesRes.data || []).map((p: any) => ({
     id: p.id,
     name: p.name || "",
     accessToken: p.access_token || "",
-    instagram: p.instagram_business_account
-      ? {
-          id: p.instagram_business_account.id,
-          username: p.instagram_business_account.username || "",
-          name: p.instagram_business_account.name || "",
-        }
-      : null,
   }));
   return { userId: me.id, userName: me.name || "", email: me.email || null, pages };
 }
 
 // ---------------------------------------------------------------------------
-// Resend (free email provider — verify a user-supplied API key server-side)
+// Instagram Login API (direct Instagram sign in)
 // ---------------------------------------------------------------------------
 
-export async function verifyResendKey(apiKey: string): Promise<{ ok: boolean; message: string }> {
+export async function exchangeInstagramCode(code: string, redirectUri: string) {
+  const { clientId, clientSecret } = getInstagramConfig();
+  const res = await fetch("https://api.instagram.com/oauth/access_token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      grant_type: "authorization_code",
+      redirect_uri: redirectUri,
+      code,
+    }),
+  });
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) {
+    throw createError({
+      statusCode: 502,
+      statusMessage: data?.error_message || data?.error?.message || `Instagram token exchange failed (${res.status})`,
+    });
+  }
+  return data as { access_token: string; user_id?: number | string };
+}
+
+export async function getLongLivedInstagramToken(shortLivedToken: string): Promise<{ accessToken: string; expiresIn: number }> {
+  const { clientSecret } = getInstagramConfig();
+  const params = new URLSearchParams({
+    grant_type: "ig_exchange_token",
+    client_secret: clientSecret,
+    access_token: shortLivedToken,
+  });
+  const res = await fetch(`https://graph.instagram.com/access_token?${params.toString()}`);
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) {
+    throw createError({
+      statusCode: 502,
+      statusMessage: data?.error?.message || `Instagram long lived token exchange failed (${res.status})`,
+    });
+  }
+  return { accessToken: data.access_token as string, expiresIn: Number(data.expires_in || 5184000) };
+}
+
+export async function instagramGraphFetch(path: string, accessToken: string) {
+  const sep = path.includes("?") ? "&" : "?";
+  const res = await fetch(`https://graph.instagram.com${path}${sep}access_token=${encodeURIComponent(accessToken)}`);
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok || data?.error) {
+    throw createError({
+      statusCode: 502,
+      statusMessage: data?.error?.message || `Instagram API error (${res.status})`,
+    });
+  }
+  return data;
+}
+
+export async function fetchInstagramProfile(accessToken: string) {
+  return instagramGraphFetch("/me?fields=id,username,name,account_type,media_count", accessToken);
+}
+
+// ---------------------------------------------------------------------------
+// TikTok Login Kit
+// ---------------------------------------------------------------------------
+
+export async function exchangeTikTokCode(code: string, redirectUri: string) {
+  const { clientKey, clientSecret } = getTikTokConfig();
+  const res = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_key: clientKey,
+      client_secret: clientSecret,
+      code,
+      grant_type: "authorization_code",
+      redirect_uri: redirectUri,
+    }),
+  });
+  const payload: any = await res.json().catch(() => ({}));
+  const data = payload?.data || payload;
+  if (!res.ok || !data?.access_token) {
+    throw createError({
+      statusCode: 502,
+      statusMessage: data?.error_description || payload?.error?.message || `TikTok token exchange failed (${res.status})`,
+    });
+  }
+  return data;
+}
+
+async function refreshTikTokAccessToken(refreshToken: string) {
+  const { clientKey, clientSecret } = getTikTokConfig();
+  const res = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_key: clientKey,
+      client_secret: clientSecret,
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+    }),
+  });
+  const payload: any = await res.json().catch(() => ({}));
+  const data = payload?.data || payload;
+  if (!res.ok || !data?.access_token) {
+    throw createError({
+      statusCode: 502,
+      statusMessage: data?.error_description || `TikTok token refresh failed (${res.status})`,
+    });
+  }
+  return data;
+}
+
+export async function getValidTikTokToken(userId: string): Promise<string> {
+  const row = await getIntegrationRow(userId, TIKTOK_PROVIDER);
+  if (!row) {
+    throw createError({ statusCode: 404, statusMessage: "TikTok account is not connected" });
+  }
+  const expiresAt = row.token_expires_at ? new Date(row.token_expires_at).getTime() : 0;
+  const storedAccess = decryptStoredSecret(row.access_token);
+  if (storedAccess && expiresAt - Date.now() > 60_000) {
+    return storedAccess;
+  }
+  const refreshToken = decryptStoredSecret(row.refresh_token);
+  if (!refreshToken) {
+    await setIntegrationError(userId, TIKTOK_PROVIDER, "Access token expired and no refresh token is available. Please reconnect.");
+    throw createError({ statusCode: 401, statusMessage: "TikTok connection expired. Please reconnect." });
+  }
   try {
-    const res = await fetch("https://api.resend.com/domains", {
-      headers: { Authorization: `Bearer ${apiKey}` },
+    const data = await refreshTikTokAccessToken(refreshToken);
+    const newExpiry = new Date(Date.now() + (data.expires_in || 86400) * 1000).toISOString();
+    const supabase = getServiceClient();
+    await supabase
+      .from("integrations")
+      .update({
+        access_token: encryptSecret(data.access_token),
+        refresh_token: data.refresh_token ? encryptSecret(data.refresh_token) : row.refresh_token,
+        token_expires_at: newExpiry,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", userId)
+      .eq("provider", TIKTOK_PROVIDER);
+    return data.access_token;
+  } catch (err: any) {
+    await setIntegrationError(userId, TIKTOK_PROVIDER, err?.statusMessage || err?.message || "Token refresh failed");
+    throw err;
+  }
+}
+
+export async function fetchTikTokProfile(accessToken: string) {
+  const fields = "open_id,display_name,avatar_url,bio,follower_count,following_count,likes_count,video_count";
+  const res = await fetch(`https://open.tiktokapis.com/v2/user/info/?fields=${fields}`, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+  });
+  const payload: any = await res.json().catch(() => ({}));
+  if (!res.ok || payload?.error?.code && payload.error.code !== "ok") {
+    throw createError({
+      statusCode: 502,
+      statusMessage: payload?.error?.message || `TikTok API error (${res.status})`,
     });
-    if (res.ok) return { ok: true, message: "Resend API key verified." };
-    if (res.status === 401 || res.status === 403) {
-      return { ok: false, message: "Resend rejected this API key. Check that it is a valid sending key." };
+  }
+  return payload?.data?.user || {};
+}
+
+// ---------------------------------------------------------------------------
+// LinkedIn OAuth
+// ---------------------------------------------------------------------------
+
+export async function exchangeLinkedInCode(code: string, redirectUri: string) {
+  const { clientId, clientSecret } = getLinkedInConfig();
+  const res = await fetch("https://www.linkedin.com/oauth/v2/accessToken", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      client_id: clientId,
+      client_secret: clientSecret,
+      redirect_uri: redirectUri,
+    }),
+  });
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) {
+    throw createError({
+      statusCode: 502,
+      statusMessage: data?.error_description || data?.error || `LinkedIn token exchange failed (${res.status})`,
+    });
+  }
+  return data;
+}
+
+async function refreshLinkedInAccessToken(refreshToken: string) {
+  const { clientId, clientSecret } = getLinkedInConfig();
+  const res = await fetch("https://www.linkedin.com/oauth/v2/accessToken", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: clientId,
+      client_secret: clientSecret,
+    }),
+  });
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) {
+    throw createError({
+      statusCode: 502,
+      statusMessage: data?.error_description || data?.error || `LinkedIn token refresh failed (${res.status})`,
+    });
+  }
+  return data;
+}
+
+export async function getValidLinkedInToken(userId: string): Promise<string> {
+  const row = await getIntegrationRow(userId, LINKEDIN_PROVIDER);
+  if (!row) {
+    throw createError({ statusCode: 404, statusMessage: "LinkedIn account is not connected" });
+  }
+  const expiresAt = row.token_expires_at ? new Date(row.token_expires_at).getTime() : 0;
+  const storedAccess = decryptStoredSecret(row.access_token);
+  if (storedAccess && expiresAt - Date.now() > 60_000) {
+    return storedAccess;
+  }
+  const refreshToken = decryptStoredSecret(row.refresh_token);
+  if (!refreshToken) {
+    await setIntegrationError(userId, LINKEDIN_PROVIDER, "Access token expired and no refresh token is available. Please reconnect.");
+    throw createError({ statusCode: 401, statusMessage: "LinkedIn connection expired. Please reconnect." });
+  }
+  try {
+    const data = await refreshLinkedInAccessToken(refreshToken);
+    const newExpiry = new Date(Date.now() + (data.expires_in || 3600) * 1000).toISOString();
+    const supabase = getServiceClient();
+    await supabase
+      .from("integrations")
+      .update({
+        access_token: encryptSecret(data.access_token),
+        refresh_token: data.refresh_token ? encryptSecret(data.refresh_token) : row.refresh_token,
+        token_expires_at: newExpiry,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", userId)
+      .eq("provider", LINKEDIN_PROVIDER);
+    return data.access_token;
+  } catch (err: any) {
+    await setIntegrationError(userId, LINKEDIN_PROVIDER, err?.statusMessage || err?.message || "Token refresh failed");
+    throw err;
+  }
+}
+
+export async function fetchLinkedInProfile(accessToken: string) {
+  const res = await fetch("https://api.linkedin.com/v2/userinfo", {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+  });
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw createError({
+      statusCode: 502,
+      statusMessage: data?.message || `LinkedIn API error (${res.status})`,
+    });
+  }
+  return data;
+}
+
+// ---------------------------------------------------------------------------
+// Email providers (Sender, Brevo, MailerLite, plus legacy Resend rows)
+// ---------------------------------------------------------------------------
+
+export type EmailProviderKey = "sender" | "brevo" | "mailerlite" | "resend";
+
+export const EMAIL_PROVIDER_LABELS: Record<EmailProviderKey, string> = {
+  sender: "Sender",
+  brevo: "Brevo",
+  mailerlite: "MailerLite",
+  resend: "Resend",
+};
+
+export async function verifyEmailKey(
+  provider: EmailProviderKey,
+  apiKey: string
+): Promise<{ ok: boolean; message: string }> {
+  const label = EMAIL_PROVIDER_LABELS[provider];
+  try {
+    let res: Response;
+    if (provider === "brevo") {
+      res = await fetch("https://api.brevo.com/v3/account", {
+        headers: { "api-key": apiKey },
+      });
+    } else if (provider === "mailerlite") {
+      res = await fetch("https://connect.mailerlite.com/api/accounts", {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+    } else if (provider === "sender") {
+      res = await fetch("https://api.sender.net/v2/account", {
+        headers: { "X-Sender-Api-Key": apiKey },
+      });
+    } else {
+      res = await fetch("https://api.resend.com/domains", {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
     }
-    return { ok: false, message: `Resend verification failed (HTTP ${res.status}).` };
+    if (res.ok) return { ok: true, message: `${label} API key verified.` };
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, message: `${label} rejected this API key. Check that it is valid and has sending access.` };
+    }
+    return { ok: false, message: `${label} verification failed (HTTP ${res.status}).` };
   } catch {
-    return { ok: false, message: "Could not reach Resend to verify the key. Please try again." };
+    return { ok: false, message: `Could not reach ${label} to verify the key. Please try again.` };
   }
 }
 
-// ---------------------------------------------------------------------------
-// API-key encryption at rest (AES-256-GCM, key from INTEGRATION_ENCRYPTION_KEY)
-// ---------------------------------------------------------------------------
+export async function sendEmailViaProvider(input: {
+  provider: EmailProviderKey;
+  apiKey: string;
+  fromEmail: string;
+  fromName: string;
+  to: string[];
+  subject: string;
+  html?: string;
+  text?: string;
+}): Promise<{ ok: boolean; id?: string | null; message?: string }> {
+  const { provider, apiKey, fromEmail, fromName, to, subject, html, text } = input;
+  const label = EMAIL_PROVIDER_LABELS[provider];
+  let res: Response;
 
-function getEncryptionKey(): Buffer {
-  const raw = process.env.INTEGRATION_ENCRYPTION_KEY || "";
-  if (!raw) {
-    throw createError({
-      statusCode: 503,
-      statusMessage:
-        "Email linking is not configured on the server. Set INTEGRATION_ENCRYPTION_KEY (32-byte hex) environment variable.",
+  if (provider === "brevo") {
+    res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sender: { name: fromName, email: fromEmail },
+        to: to.map((email) => ({ email })),
+        subject,
+        htmlContent: html,
+        textContent: text,
+      }),
+    });
+  } else if (provider === "mailerlite") {
+    res = await fetch("https://connect.mailerlite.com/api/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: { email: fromEmail, name: fromName },
+        to: to.map((email) => ({ email })),
+        subject,
+        html: html || (text ? `<p>${text.replace(/\n/g, "</p><p>")}</p>` : undefined),
+        text,
+      }),
+    });
+  } else if (provider === "sender") {
+    res = await fetch("https://api.sender.net/v2/emails", {
+      method: "POST",
+      headers: { "X-Sender-Api-Key": apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: { email: fromEmail, name: fromName },
+        to: to.map((email) => ({ email })),
+        subject,
+        html,
+        text,
+      }),
+    });
+  } else {
+    res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: `${fromName} <${fromEmail}>`,
+        to,
+        subject,
+        html,
+        text,
+      }),
     });
   }
-  const key = Buffer.from(raw, "hex");
-  if (key.length !== 32) {
-    throw createError({
-      statusCode: 503,
-      statusMessage: "INTEGRATION_ENCRYPTION_KEY must be 32 bytes encoded as hex (64 characters).",
-    });
+
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return {
+      ok: false,
+      message:
+        data?.message || data?.error?.message || data?.errors?.[0]?.message || `${label} send failed (HTTP ${res.status})`,
+    };
   }
-  return key;
-}
-
-export function encryptApiKey(plaintext: string): string {
-  const key = getEncryptionKey();
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key, iv);
-  const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return `${iv.toString("hex")}:${tag.toString("hex")}:${encrypted.toString("hex")}`;
-}
-
-export function decryptApiKey(stored: string): string {
-  const key = getEncryptionKey();
-  const [ivHex, tagHex, dataHex] = stored.split(":");
-  const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(ivHex, "hex"));
-  decipher.setAuthTag(Buffer.from(tagHex, "hex"));
-  return Buffer.concat([
-    decipher.update(Buffer.from(dataHex, "hex")),
-    decipher.final(),
-  ]).toString("utf8");
+  return { ok: true, id: data?.id || data?.data?.id || null };
 }

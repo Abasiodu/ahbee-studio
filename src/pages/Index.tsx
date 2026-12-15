@@ -70,7 +70,7 @@ export default function Index() {
     {
       icon: Send,
       title: "Integrations",
-      description: "Connect Google Analytics, Meta, and more.",
+      description: "Connect Google Analytics, Facebook, Instagram, TikTok, LinkedIn and more.",
     },
   ];
 

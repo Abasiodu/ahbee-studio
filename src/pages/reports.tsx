@@ -260,7 +260,7 @@ export default function ReportsPage() {
                 >
                   <option value="manual">Manual Entry</option>
                   <option value="google_analytics">Google Analytics (connected)</option>
-                  <option value="meta_ads">Meta Ads (connected)</option>
+                  <option value="facebook_ads">Facebook Ads (connected)</option>
                 </select>
                 <p className="text-xs text-muted-foreground">
                   {form.dataSource === "manual"

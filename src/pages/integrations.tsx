@@ -7,7 +7,6 @@ import {
   getGscStatus,
   getGscProperties,
   selectGscProperty,
-  disconnectGsc,
   startGscConnect,
   type GscProperty,
   type GscStatus,
@@ -19,13 +18,23 @@ import {
   getGaProperties,
   selectGaProperty,
   getGaData,
-  startMetaConnect,
-  getMetaData,
+  startFacebookConnect,
+  getFacebookData,
+  startInstagramConnect,
+  getInstagramData,
+  startTikTokConnect,
+  getTikTokData,
+  startLinkedInConnect,
+  getLinkedInData,
   connectEmailProvider,
   type IntegrationStatus,
   type GaProperty,
   type GaData,
-  type MetaData,
+  type FacebookData,
+  type InstagramData,
+  type TikTokData,
+  type LinkedInData,
+  type EmailProviderKey,
 } from "@/lib/integrations";
 import { useSubscription } from "@/hooks/useSubscription";
 import { PLAN_LABELS, PLAN_PRICES } from "@/lib/plans";
@@ -42,11 +51,20 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Mail,
   Globe,
   Search,
   Share2,
   Camera,
+  Music2,
+  Briefcase,
   CheckCircle,
   Clock,
   Loader2,
@@ -54,21 +72,39 @@ import {
   XCircle,
   RefreshCw,
   KeyRound,
+  ShieldCheck,
 } from "lucide-react";
 
 const GA_ID = "google_analytics";
 const GSC_ID = "google_search_console";
-const META_ID = "meta_facebook";
+const FACEBOOK_ID = "facebook";
 const INSTAGRAM_ID = "instagram";
+const TIKTOK_ID = "tiktok";
+const LINKEDIN_ID = "linkedin";
 const EMAIL_ID = "email_provider";
 
 const PROVIDER_LABELS: Record<string, string> = {
   [GA_ID]: "Google Analytics",
   [GSC_ID]: "Google Search Console",
-  [META_ID]: "Meta & Facebook",
+  [FACEBOOK_ID]: "Facebook",
   [INSTAGRAM_ID]: "Instagram",
-  [EMAIL_ID]: "Email (Resend)",
+  [TIKTOK_ID]: "TikTok",
+  [LINKEDIN_ID]: "LinkedIn",
+  [EMAIL_ID]: "Email Marketing",
 };
+
+const EMAIL_PROVIDER_OPTIONS: Array<{ value: EmailProviderKey; label: string; hint: string }> = [
+  { value: "sender", label: "Sender", hint: "sender.net" },
+  { value: "brevo", label: "Brevo", hint: "brevo.com" },
+  { value: "mailerlite", label: "MailerLite", hint: "mailerlite.com" },
+];
+
+function emailProviderLabel(key: string | null | undefined): string {
+  if (key === "brevo") return "Brevo";
+  if (key === "mailerlite") return "MailerLite";
+  if (key === "resend") return "Resend";
+  return "Sender";
+}
 
 function StatusBadge({ row }: { row: IntegrationStatus | null | undefined }) {
   if (!row) return <Badge variant="secondary">Not connected</Badge>;
@@ -105,6 +141,18 @@ function ErrorNote({ row }: { row: IntegrationStatus | null | undefined }) {
   );
 }
 
+function AccountLine({ row, label }: { row: IntegrationStatus | null | undefined; label: string }) {
+  if (!row?.account_name) return null;
+  return (
+    <p className="text-xs text-muted-foreground flex items-start gap-1.5">
+      <CheckCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-green-500" />
+      <span>
+        {label}: <span className="font-medium text-foreground">{row.account_name}</span>
+      </span>
+    </p>
+  );
+}
+
 export default function IntegrationsPage() {
   const { user } = useAuth();
   const { plan, loading: planLoading, hasFeature } = useSubscription();
@@ -128,12 +176,19 @@ export default function IntegrationsPage() {
   const [gaData, setGaData] = useState<GaData | null>(null);
   const [gaLoadingData, setGaLoadingData] = useState(false);
 
-  // Meta state
-  const [metaData, setMetaData] = useState<MetaData | null>(null);
-  const [metaLoadingData, setMetaLoadingData] = useState(false);
+  // Social data state
+  const [facebookData, setFacebookData] = useState<FacebookData | null>(null);
+  const [facebookLoadingData, setFacebookLoadingData] = useState(false);
+  const [instagramData, setInstagramData] = useState<InstagramData | null>(null);
+  const [instagramLoadingData, setInstagramLoadingData] = useState(false);
+  const [tiktokData, setTikTokData] = useState<TikTokData | null>(null);
+  const [tiktokLoadingData, setTikTokLoadingData] = useState(false);
+  const [linkedinData, setLinkedInData] = useState<LinkedInData | null>(null);
+  const [linkedinLoadingData, setLinkedInLoadingData] = useState(false);
 
-  // Email (Resend) state
-  const [resendKey, setResendKey] = useState("");
+  // Email state
+  const [emailProvider, setEmailProvider] = useState<EmailProviderKey>("sender");
+  const [emailKey, setEmailKey] = useState("");
   const [fromEmail, setFromEmail] = useState("");
   const [fromName, setFromName] = useState("");
 
@@ -186,13 +241,26 @@ export default function IntegrationsPage() {
     if (take("ga_connected") !== null) {
       setNotice("Google Analytics connected. Now select a GA4 property below.");
     }
-    if (take("meta_connected") !== null) {
-      setNotice("Meta connected — your Facebook Page and linked Instagram account are now linked.");
+    if (take("facebook_connected") !== null) {
+      setNotice("Facebook connected. Your Facebook Page is now linked.");
     }
-    const gscError = take("gsc_error");
-    const gaError = take("ga_error");
-    const metaError = take("meta_error");
-    const firstError = gscError || gaError || metaError;
+    if (take("instagram_connected") !== null) {
+      setNotice("Instagram connected. Your Instagram account is now linked.");
+    }
+    if (take("tiktok_connected") !== null) {
+      setNotice("TikTok connected. Your TikTok account is now linked.");
+    }
+    if (take("linkedin_connected") !== null) {
+      setNotice("LinkedIn connected. Your LinkedIn profile is now linked.");
+    }
+
+    const firstError =
+      take("gsc_error") ||
+      take("ga_error") ||
+      take("facebook_error") ||
+      take("instagram_error") ||
+      take("tiktok_error") ||
+      take("linkedin_error");
     if (firstError) setError(firstError);
 
     if (changed) {
@@ -219,9 +287,10 @@ export default function IntegrationsPage() {
         setGaProperties([]);
         setGaData(null);
       }
-      if (provider === META_ID || provider === INSTAGRAM_ID) {
-        setMetaData(null);
-      }
+      if (provider === FACEBOOK_ID) setFacebookData(null);
+      if (provider === INSTAGRAM_ID) setInstagramData(null);
+      if (provider === TIKTOK_ID) setTikTokData(null);
+      if (provider === LINKEDIN_ID) setLinkedInData(null);
       await loadIntegrations();
       if (provider === GSC_ID) await loadGscStatus();
     } catch (err: any) {
@@ -238,7 +307,7 @@ export default function IntegrationsPage() {
       const url = await starter();
       window.location.href = url;
     } catch (err: any) {
-      setError(err?.message || "Could not start sign-in. Please try again.");
+      setError(err?.message || "Could not start sign in. Please try again.");
       setBusyId(null);
     }
   };
@@ -325,17 +394,52 @@ export default function IntegrationsPage() {
     }
   };
 
-  // --- Meta handlers --------------------------------------------------------
-  const loadMetaReport = async () => {
-    setMetaLoadingData(true);
+  // --- Social data handlers -------------------------------------------------
+  const loadFacebookReport = async () => {
+    setFacebookLoadingData(true);
     setError(null);
     try {
-      const data = await getMetaData();
-      setMetaData(data);
+      setFacebookData(await getFacebookData());
     } catch (err: any) {
-      setError(err?.message || "Could not load Meta data.");
+      setError(err?.message || "Could not load Facebook data.");
     } finally {
-      setMetaLoadingData(false);
+      setFacebookLoadingData(false);
+    }
+  };
+
+  const loadInstagramReport = async () => {
+    setInstagramLoadingData(true);
+    setError(null);
+    try {
+      setInstagramData(await getInstagramData());
+    } catch (err: any) {
+      setError(err?.message || "Could not load Instagram data.");
+    } finally {
+      setInstagramLoadingData(false);
+    }
+  };
+
+  const loadTikTokReport = async () => {
+    setTikTokLoadingData(true);
+    setError(null);
+    try {
+      setTikTokData(await getTikTokData());
+    } catch (err: any) {
+      setError(err?.message || "Could not load TikTok data.");
+    } finally {
+      setTikTokLoadingData(false);
+    }
+  };
+
+  const loadLinkedInReport = async () => {
+    setLinkedInLoadingData(true);
+    setError(null);
+    try {
+      setLinkedInData(await getLinkedInData());
+    } catch (err: any) {
+      setError(err?.message || "Could not load LinkedIn data.");
+    } finally {
+      setLinkedInLoadingData(false);
     }
   };
 
@@ -345,12 +449,15 @@ export default function IntegrationsPage() {
     setError(null);
     try {
       await connectEmailProvider({
-        apiKey: resendKey.trim(),
+        provider: emailProvider,
+        apiKey: emailKey.trim(),
         fromEmail: fromEmail.trim() || undefined,
         fromName: fromName.trim() || undefined,
       });
-      setResendKey("");
-      setNotice("Email provider connected. Campaigns you approve will be sent via your Resend account.");
+      setEmailKey("");
+      setNotice(
+        `Email provider connected. Campaigns you approve will be sent via your ${emailProviderLabel(emailProvider)} account.`
+      );
       await loadIntegrations();
     } catch (err: any) {
       setError(err?.message || "Could not connect the email provider.");
@@ -361,8 +468,10 @@ export default function IntegrationsPage() {
 
   const gaRow = rowFor(GA_ID);
   const gscRow = rowFor(GSC_ID) || (gscStatus as any);
-  const metaRow = rowFor(META_ID);
+  const facebookRow = rowFor(FACEBOOK_ID);
   const instagramRow = rowFor(INSTAGRAM_ID);
+  const tiktokRow = rowFor(TIKTOK_ID);
+  const linkedinRow = rowFor(LINKEDIN_ID);
   const emailRow = rowFor(EMAIL_ID);
 
   const fmtNum = (n: number) => new Intl.NumberFormat("en-US").format(Math.round(n));
@@ -372,8 +481,8 @@ export default function IntegrationsPage() {
       <div>
         <h1 className="text-2xl font-bold">Integrations</h1>
         <p className="text-muted-foreground">
-          Link your accounts here — one click signs you in with the provider and connects it. No
-          setup steps or connection requests.
+          Link your accounts here. One click signs you in with the provider and connects it. No
+          setup steps and no connection requests.
         </p>
       </div>
 
@@ -434,7 +543,7 @@ export default function IntegrationsPage() {
               {gaRow?.status === "connected" && !gaRow.property_id && (
                 <p className="text-xs text-muted-foreground flex items-start gap-1.5">
                   <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-500" />
-                  Connected — now choose which GA4 property to sync.
+                  Connected. Now choose which GA4 property to sync.
                 </p>
               )}
               <ErrorNote row={gaRow} />
@@ -590,13 +699,13 @@ export default function IntegrationsPage() {
                 {gscRow?.status === "connected" && !gscRow.property_id && (
                   <p className="text-xs text-muted-foreground flex items-start gap-1.5">
                     <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-500" />
-                    Connected — now choose which verified property to sync.
+                    Connected. Now choose which verified property to sync.
                   </p>
                 )}
                 {gscRow?.status === "pending" && (
                   <p className="text-xs text-muted-foreground flex items-start gap-1.5">
                     <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-500" />
-                    Waiting for Google sign-in to complete. If you closed the Google window, click
+                    Waiting for Google sign in to complete. If you closed the Google window, click
                     Connect again.
                   </p>
                 )}
@@ -669,7 +778,7 @@ export default function IntegrationsPage() {
             </Card>
           )}
 
-          {/* ---------------- Meta & Facebook ---------------- */}
+          {/* ---------------- Facebook ---------------- */}
           <Card className="flex flex-col">
             <CardHeader>
               <div className="flex items-center gap-3">
@@ -677,56 +786,48 @@ export default function IntegrationsPage() {
                   <Share2 className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <CardTitle className="text-base">Meta &amp; Facebook</CardTitle>
-                  <CardDescription className="text-xs">Advertising</CardDescription>
+                  <CardTitle className="text-base">Facebook</CardTitle>
+                  <CardDescription className="text-xs">Social Media</CardDescription>
                 </div>
               </div>
             </CardHeader>
             <CardContent className="flex-1 space-y-3">
               <p className="text-sm text-muted-foreground">
-                Sign in with Facebook to link your Facebook Page. If your Instagram business
-                account is linked to that Page, it connects automatically too.
+                Sign in with Facebook to link your Facebook Page and read Page insights.
               </p>
               <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge row={metaRow} />
-                <ConnectedSince row={metaRow} />
+                <StatusBadge row={facebookRow} />
+                <ConnectedSince row={facebookRow} />
               </div>
-              {metaRow?.account_name && (
-                <p className="text-xs text-muted-foreground flex items-start gap-1.5">
-                  <CheckCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-green-500" />
-                  <span>
-                    Page: <span className="font-medium text-foreground">{metaRow.account_name}</span>
-                  </span>
-                </p>
-              )}
-              <ErrorNote row={metaRow} />
+              <AccountLine row={facebookRow} label="Page" />
+              <ErrorNote row={facebookRow} />
 
-              {metaRow?.status === "connected" && (
+              {facebookRow?.status === "connected" && (
                 <div className="space-y-2">
-                  <Button variant="outline" size="sm" onClick={loadMetaReport} disabled={metaLoadingData} className="w-full">
-                    {metaLoadingData ? <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5 mr-2" />}
+                  <Button variant="outline" size="sm" onClick={loadFacebookReport} disabled={facebookLoadingData} className="w-full">
+                    {facebookLoadingData ? <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5 mr-2" />}
                     Load Page insights
                   </Button>
-                  {metaData?.facebook && (
+                  {facebookData?.facebook && (
                     <p className="text-xs text-muted-foreground">
-                      {metaData.facebook.insights.length > 0
-                        ? `${metaData.facebook.insights.length} insight series loaded for ${metaData.facebook.account_name || "your Page"}.`
-                        : `No insight series returned yet for ${metaData.facebook.account_name || "your Page"}.`}
+                      {facebookData.facebook.insights.length > 0
+                        ? `${facebookData.facebook.insights.length} insight series loaded for ${facebookData.facebook.account_name || "your Page"}.`
+                        : `No insight series returned yet for ${facebookData.facebook.account_name || "your Page"}.`}
                     </p>
                   )}
                 </div>
               )}
             </CardContent>
             <CardFooter>
-              {metaRow?.status === "connected" ? (
-                <Button variant="destructive" onClick={() => handleDisconnect(META_ID, PROVIDER_LABELS[META_ID])} disabled={busyId === META_ID} className="w-full">
-                  {busyId === META_ID ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+              {facebookRow?.status === "connected" ? (
+                <Button variant="destructive" onClick={() => handleDisconnect(FACEBOOK_ID, PROVIDER_LABELS[FACEBOOK_ID])} disabled={busyId === FACEBOOK_ID} className="w-full">
+                  {busyId === FACEBOOK_ID ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
                   Disconnect
                 </Button>
               ) : (
-                <Button onClick={() => startOAuth(META_ID, startMetaConnect)} disabled={busyId === META_ID} className="w-full">
-                  {busyId === META_ID ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
-                  {metaRow?.status === "error" ? "Reconnect Facebook" : "Connect with Facebook"}
+                <Button onClick={() => startOAuth(FACEBOOK_ID, startFacebookConnect)} disabled={busyId === FACEBOOK_ID} className="w-full">
+                  {busyId === FACEBOOK_ID ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                  {facebookRow?.status === "error" ? "Reconnect Facebook" : "Connect with Facebook"}
                 </Button>
               )}
             </CardFooter>
@@ -747,27 +848,19 @@ export default function IntegrationsPage() {
             </CardHeader>
             <CardContent className="flex-1 space-y-3">
               <p className="text-sm text-muted-foreground">
-                Instagram links automatically when you connect Meta above, as long as your
-                Instagram business account is linked to your Facebook Page.
+                Sign in with Instagram to link your Instagram account and read profile insights.
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge row={instagramRow} />
                 <ConnectedSince row={instagramRow} />
               </div>
-              {instagramRow?.account_name && (
-                <p className="text-xs text-muted-foreground flex items-start gap-1.5">
-                  <CheckCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-green-500" />
-                  <span>
-                    Account: <span className="font-medium text-foreground">{instagramRow.account_name}</span>
-                  </span>
-                </p>
-              )}
-              {metaData?.instagram && (
+              <AccountLine row={instagramRow} label="Account" />
+              {instagramData?.instagram && (
                 <p className="text-xs text-muted-foreground">
-                  {metaData.instagram.followers_count != null
-                    ? `${fmtNum(metaData.instagram.followers_count)} followers`
+                  {instagramData.instagram.followers_count != null
+                    ? `${fmtNum(instagramData.instagram.followers_count)} followers`
                     : "Profile loaded"}
-                  {metaData.instagram.media_count != null ? ` · ${fmtNum(metaData.instagram.media_count)} posts` : ""}
+                  {instagramData.instagram.media_count != null ? ` · ${fmtNum(instagramData.instagram.media_count)} posts` : ""}
                 </p>
               )}
               <ErrorNote row={instagramRow} />
@@ -779,15 +872,105 @@ export default function IntegrationsPage() {
                   Disconnect
                 </Button>
               ) : (
-                <Button onClick={() => startOAuth(META_ID, startMetaConnect)} disabled={busyId === META_ID} className="w-full">
-                  {busyId === META_ID ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
-                  Connect via Meta
+                <Button onClick={() => startOAuth(INSTAGRAM_ID, startInstagramConnect)} disabled={busyId === INSTAGRAM_ID} className="w-full">
+                  {busyId === INSTAGRAM_ID ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                  {instagramRow?.status === "error" ? "Reconnect Instagram" : "Connect with Instagram"}
                 </Button>
               )}
             </CardFooter>
           </Card>
 
-          {/* ---------------- Email (Resend) ---------------- */}
+          {/* ---------------- TikTok ---------------- */}
+          <Card className="flex flex-col">
+            <CardHeader>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                  <Music2 className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <CardTitle className="text-base">TikTok</CardTitle>
+                  <CardDescription className="text-xs">Social Media</CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="flex-1 space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Sign in with TikTok to link your account and read profile stats.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge row={tiktokRow} />
+                <ConnectedSince row={tiktokRow} />
+              </div>
+              <AccountLine row={tiktokRow} label="Account" />
+              {tiktokData?.tiktok && (
+                <p className="text-xs text-muted-foreground">
+                  {tiktokData.tiktok.follower_count != null
+                    ? `${fmtNum(tiktokData.tiktok.follower_count)} followers`
+                    : "Profile loaded"}
+                  {tiktokData.tiktok.video_count != null ? ` · ${fmtNum(tiktokData.tiktok.video_count)} videos` : ""}
+                  {tiktokData.tiktok.likes_count != null ? ` · ${fmtNum(tiktokData.tiktok.likes_count)} likes` : ""}
+                </p>
+              )}
+              <ErrorNote row={tiktokRow} />
+            </CardContent>
+            <CardFooter>
+              {tiktokRow?.status === "connected" ? (
+                <Button variant="destructive" onClick={() => handleDisconnect(TIKTOK_ID, PROVIDER_LABELS[TIKTOK_ID])} disabled={busyId === TIKTOK_ID} className="w-full">
+                  {busyId === TIKTOK_ID ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                  Disconnect
+                </Button>
+              ) : (
+                <Button onClick={() => startOAuth(TIKTOK_ID, startTikTokConnect)} disabled={busyId === TIKTOK_ID} className="w-full">
+                  {busyId === TIKTOK_ID ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                  {tiktokRow?.status === "error" ? "Reconnect TikTok" : "Connect with TikTok"}
+                </Button>
+              )}
+            </CardFooter>
+          </Card>
+
+          {/* ---------------- LinkedIn ---------------- */}
+          <Card className="flex flex-col">
+            <CardHeader>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                  <Briefcase className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <CardTitle className="text-base">LinkedIn</CardTitle>
+                  <CardDescription className="text-xs">Social Media</CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="flex-1 space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Sign in with LinkedIn to link your profile for reporting and content work.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge row={linkedinRow} />
+                <ConnectedSince row={linkedinRow} />
+              </div>
+              <AccountLine row={linkedinRow} label="Profile" />
+              {linkedinData?.linkedin?.headline && (
+                <p className="text-xs text-muted-foreground">{linkedinData.linkedin.headline}</p>
+              )}
+              <ErrorNote row={linkedinRow} />
+            </CardContent>
+            <CardFooter>
+              {linkedinRow?.status === "connected" ? (
+                <Button variant="destructive" onClick={() => handleDisconnect(LINKEDIN_ID, PROVIDER_LABELS[LINKEDIN_ID])} disabled={busyId === LINKEDIN_ID} className="w-full">
+                  {busyId === LINKEDIN_ID ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                  Disconnect
+                </Button>
+              ) : (
+                <Button onClick={() => startOAuth(LINKEDIN_ID, startLinkedInConnect)} disabled={busyId === LINKEDIN_ID} className="w-full">
+                  {busyId === LINKEDIN_ID ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                  {linkedinRow?.status === "error" ? "Reconnect LinkedIn" : "Connect with LinkedIn"}
+                </Button>
+              )}
+            </CardFooter>
+          </Card>
+
+          {/* ---------------- Email Marketing ---------------- */}
           <Card className="flex flex-col">
             <CardHeader>
               <div className="flex items-center gap-3">
@@ -795,15 +978,15 @@ export default function IntegrationsPage() {
                   <Mail className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <CardTitle className="text-base">Email Marketing (Resend)</CardTitle>
+                  <CardTitle className="text-base">Email Marketing</CardTitle>
                   <CardDescription className="text-xs">Email</CardDescription>
                 </div>
               </div>
             </CardHeader>
             <CardContent className="flex-1 space-y-3">
               <p className="text-sm text-muted-foreground">
-                Paste your free Resend API key to link your email account. We verify it with
-                Resend and store it encrypted — it never appears in your browser again.
+                Connect your Sender, Brevo or MailerLite account. Paste your API key and we verify
+                it with the provider, then store it encrypted on the server.
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge row={emailRow} />
@@ -813,12 +996,20 @@ export default function IntegrationsPage() {
                 <p className="text-xs text-muted-foreground flex items-start gap-1.5">
                   <CheckCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-green-500" />
                   <span>
-                    Sending as{" "}
+                    Connected via{" "}
                     <span className="font-medium text-foreground">
-                      {emailRow.account_name && emailRow.account_name !== "Resend"
-                        ? `${emailRow.account_name}${emailRow.account_id ? ` <${emailRow.account_id}>` : ""}`
-                        : emailRow.account_id || "your Resend account"}
+                      {emailProviderLabel(emailRow.email_provider)}
                     </span>
+                    {emailRow.account_id ? (
+                      <>
+                        {" "}as{" "}
+                        <span className="font-medium text-foreground">
+                          {emailRow.account_name && emailRow.account_name !== emailProviderLabel(emailRow.email_provider)
+                            ? `${emailRow.account_name} <${emailRow.account_id}>`
+                            : emailRow.account_id}
+                        </span>
+                      </>
+                    ) : null}
                   </span>
                 </p>
               )}
@@ -827,15 +1018,30 @@ export default function IntegrationsPage() {
               {emailRow?.status !== "connected" && (
                 <div className="space-y-2">
                   <div className="space-y-1">
-                    <Label htmlFor="resend-key" className="text-xs">Resend API key</Label>
+                    <Label htmlFor="email-provider" className="text-xs">Email provider</Label>
+                    <Select value={emailProvider} onValueChange={(v) => setEmailProvider(v as EmailProviderKey)}>
+                      <SelectTrigger id="email-provider" className="w-full">
+                        <SelectValue placeholder="Choose a provider" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {EMAIL_PROVIDER_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label} ({opt.hint})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="email-key" className="text-xs">{emailProviderLabel(emailProvider)} API key</Label>
                     <div className="relative">
                       <KeyRound className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                       <Input
-                        id="resend-key"
+                        id="email-key"
                         type="password"
-                        placeholder="re_…"
-                        value={resendKey}
-                        onChange={(e) => setResendKey(e.target.value)}
+                        placeholder="Paste your API key"
+                        value={emailKey}
+                        onChange={(e) => setEmailKey(e.target.value)}
                         className="pl-9"
                         autoComplete="off"
                       />
@@ -863,7 +1069,7 @@ export default function IntegrationsPage() {
                     </div>
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Get a free key at resend.com (3,000 emails/month free). Use a verified domain
+                    Sender, Brevo and MailerLite all have free plans. Use a verified sending domain
                     for production sending.
                   </p>
                 </div>
@@ -876,7 +1082,7 @@ export default function IntegrationsPage() {
                   Disconnect
                 </Button>
               ) : (
-                <Button onClick={handleConnectEmail} disabled={busyId === EMAIL_ID || !resendKey.trim()} className="w-full">
+                <Button onClick={handleConnectEmail} disabled={busyId === EMAIL_ID || !emailKey.trim()} className="w-full">
                   {busyId === EMAIL_ID ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
                   Connect Email Provider
                 </Button>
@@ -887,23 +1093,25 @@ export default function IntegrationsPage() {
       )}
 
       <div className="bg-muted rounded-lg p-4">
-        <h3 className="font-semibold mb-2">Important Notes</h3>
+        <h3 className="font-semibold mb-2 flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4" /> How linking stays secure
+        </h3>
         <ul className="text-sm text-muted-foreground space-y-2 list-disc list-inside">
           <li>
-            Connecting signs you in with the provider and links the account here — there are no
-            setup steps or connection requests to wait on.
+            Connecting signs you in with the provider and links the account here. There are no
+            setup steps and no connection requests to wait on.
           </li>
           <li>
-            Google services use read-only access. OAuth tokens are stored securely on the server
-            and are never exposed to the browser.
+            Google services use read only access. OAuth tokens are encrypted on the server and are
+            never exposed to the browser.
           </li>
           <li>
-            One Meta sign-in links both your Facebook Page and, when linked to that Page, your
-            Instagram business account.
+            Facebook, Instagram, TikTok and LinkedIn each use their own sign in. Your tokens are
+            encrypted at rest and refreshed on the server when they expire.
           </li>
           <li>
-            Your Resend API key is verified with Resend, encrypted on the server, and only used to
-            send campaigns you explicitly approve.
+            Your email API key is verified with Sender, Brevo or MailerLite, encrypted on the
+            server, and only used to send campaigns you explicitly approve.
           </li>
         </ul>
       </div>
