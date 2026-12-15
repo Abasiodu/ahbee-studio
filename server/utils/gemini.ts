@@ -96,6 +96,23 @@ function toGeminiContents(
   return contents;
 }
 
+const GEMINI_RETRYABLE_STATUSES = new Set([500, 502, 503, 504]);
+const GEMINI_MAX_ATTEMPTS = 3;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Delay before the next attempt: exponential backoff with jitter, honoring Retry-After when present. */
+function retryDelayMs(attempt: number, retryAfter: string | null): number {
+  const retryAfterSec = retryAfter ? Number(retryAfter) : NaN;
+  if (Number.isFinite(retryAfterSec) && retryAfterSec > 0) {
+    return Math.min(retryAfterSec * 1000, 8000);
+  }
+  const base = 600 * Math.pow(2.5, attempt - 1); // ~600ms, ~1.5s
+  return Math.round(base + Math.random() * 300);
+}
+
 export async function callGemini(
   userId: string,
   messages: Array<{ role: string; content: string }>,
@@ -114,28 +131,64 @@ export async function callGemini(
     generationConfig.maxOutputTokens = options.max_tokens;
   }
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents,
-        ...(Object.keys(generationConfig).length > 0 ? { generationConfig } : {}),
-      }),
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  const init: RequestInit = {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents,
+      ...(Object.keys(generationConfig).length > 0 ? { generationConfig } : {}),
+    }),
+  };
+
+  for (let attempt = 1; attempt <= GEMINI_MAX_ATTEMPTS; attempt++) {
+    let res: Response;
+    try {
+      res = await fetch(url, init);
+    } catch (networkError: any) {
+      // Network-level failure (DNS, connection reset, timeout): transient, retry.
+      if (attempt < GEMINI_MAX_ATTEMPTS) {
+        const delay = retryDelayMs(attempt, null);
+        console.error(`[gemini] attempt ${attempt} network error model=${model}:`, networkError?.message || String(networkError), `retrying in ${delay}ms`);
+        await sleep(delay);
+        continue;
+      }
+      throw createError({
+        statusCode: 502,
+        statusMessage: "Gemini request failed (network). Please try again in a moment.",
+      });
     }
-  );
 
-  if (res.status === 429) {
-    throw createError({
-      statusCode: 429,
-      statusMessage:
-        "Gemini quota is full for this key right now. Please wait a moment and try again, or add a different Gemini key in Settings.",
-    });
-  }
+    if (res.ok) {
+      const data: any = await res.json().catch(() => ({}));
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+      if (!text) {
+        throw createError({
+          statusCode: 502,
+          statusMessage: "Gemini returned an empty response. Please try again.",
+        });
+      }
+      return text;
+    }
 
-  if (!res.ok) {
     const errorText = await res.text();
+
+    if (res.status === 429) {
+      throw createError({
+        statusCode: 429,
+        statusMessage:
+          "Gemini quota is full for this key right now. Please wait a moment and try again, or add a different Gemini key in Settings.",
+      });
+    }
+
+    // Transient upstream errors (503 overload, 500/502/504): retry with backoff.
+    if (GEMINI_RETRYABLE_STATUSES.has(res.status) && attempt < GEMINI_MAX_ATTEMPTS) {
+      const delay = retryDelayMs(attempt, res.headers.get("retry-after"));
+      console.error(`[gemini] attempt ${attempt} failed model=${model} status=${res.status}:`, errorText.slice(0, 500), `retrying in ${delay}ms`);
+      await sleep(delay);
+      continue;
+    }
+
     // Log status and provider message only (never the key) so failures are
     // diagnosable from server logs.
     console.error(`[gemini] request failed model=${model} status=${res.status}:`, errorText.slice(0, 500));
@@ -143,6 +196,9 @@ export async function callGemini(
     if (res.status === 404) {
       hint =
         " The configured Gemini model was not found. It may have been retired by Google. Set GEMINI_MODEL to a currently supported model such as gemini-3.5-flash-lite.";
+    } else if (res.status === 503) {
+      hint =
+        " Google's AI service is temporarily busy. Please try again in a moment.";
     } else if (res.status === 400 && /api key|api_key|invalid/i.test(errorText)) {
       hint =
         " The Gemini key was rejected. Check the key in Settings and make sure it is a Google AI Studio Gemini key.";
@@ -153,15 +209,11 @@ export async function callGemini(
     });
   }
 
-  const data: any = await res.json().catch(() => ({}));
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
-  if (!text) {
-    throw createError({
-      statusCode: 502,
-      statusMessage: "Gemini returned an empty response. Please try again.",
-    });
-  }
-  return text;
+  // Unreachable: the loop always returns or throws. Kept for type safety.
+  throw createError({
+    statusCode: 502,
+    statusMessage: "Gemini request failed. Please try again in a moment.",
+  });
 }
 
 /** Lightweight check used when a user saves a new Gemini key. */
