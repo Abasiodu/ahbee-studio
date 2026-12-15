@@ -21,8 +21,10 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [linkSent, setLinkSent] = useState(false);
   const navigate = useNavigate();
-  const { signIn } = useAuth();
+  const { signIn, signInWithGoogle, signInWithOtp } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,6 +100,42 @@ export default function LoginPage() {
               {loading ? "Signing in..." : "Sign in"}
             </Button>
           </form>
+
+          <div className="mt-5 space-y-3">
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="h-px flex-1 bg-border" />
+              <span>or continue with</span>
+              <span className="h-px flex-1 bg-border" />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full py-3"
+              disabled={googleLoading}
+              onClick={async () => {
+                setGoogleLoading(true);
+                await signInWithGoogle();
+                setGoogleLoading(false);
+              }}
+            >
+              {googleLoading ? "Opening Google..." : "Continue with Google"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full"
+              disabled={linkSent || !email.trim()}
+              onClick={async () => {
+                const { error } = await signInWithOtp(email.trim());
+                if (!error) setLinkSent(true);
+              }}
+            >
+              {linkSent ? "Sign in link sent. Check your email." : "Email me a sign in link instead"}
+            </Button>
+            <p className="text-center text-xs text-muted-foreground">
+              Type your email above first if you want the email link option.
+            </p>
+          </div>
         </CardContent>
         <CardFooter className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground text-center">

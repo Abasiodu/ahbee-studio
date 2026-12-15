@@ -80,10 +80,10 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section>
-        <h2>5. AI Processing — OpenRouter</h2>
+        <h2>5. AI Processing — Google Gemini</h2>
         <p>
           When you use AI features, the prompts and context you submit (for example your questions, content briefs
-          or website text) are sent to OpenRouter, which routes them to third-party AI model providers to generate a
+          or website text) are sent to Google Gemini, which routes them to third-party AI model providers to generate a
           response. Please do not submit sensitive personal data, passwords, payment details or confidential
           information belonging to your clients into AI features unless you are authorised to share it.
         </p>
@@ -135,7 +135,7 @@ export default function PrivacyPolicyPage() {
             <strong>Paddle</strong> — payment processing and subscription management (merchant of record).
           </li>
           <li>
-            <strong>OpenRouter and underlying AI model providers</strong> — AI content generation.
+            <strong>Google Gemini and underlying AI model providers</strong> — AI content generation.
           </li>
           <li>
             <strong>Google</strong> — optional Google Search Console integration, only if you connect it.
@@ -193,7 +193,7 @@ export default function PrivacyPolicyPage() {
       <section>
         <h2>12. International Transfers</h2>
         <p>
-          Ahbee Agency is based in Nigeria, and our service providers (including Supabase, Paddle, OpenRouter and
+          Ahbee Agency is based in Nigeria, and our service providers (including Supabase, Paddle, Google Gemini and
           Vercel) may process data in other countries. By using the Service, you understand that your information may
           be transferred to and processed in jurisdictions other than your own, where data protection laws may differ.
         </p>

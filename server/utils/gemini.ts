@@ -1,24 +1,61 @@
 import { createError } from "nitro/h3";
-
-/** Google Gemini API client — server-side only. Never expose the key to the frontend. */
-export function getGeminiConfig() {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw createError({
-      statusCode: 503,
-      statusMessage:
-        "Gemini is not configured on the server. Set GEMINI_API_KEY environment variable.",
-    });
-  }
-  const model = process.env.GEMINI_MODEL || "gemini-1.5-flash";
-  return { apiKey, model };
-}
+import { getServiceClient } from "./integrations";
+import { decryptStoredSecret } from "./integrations";
 
 /**
- * Convert OpenRouter-style messages to Gemini contents format.
- * Gemini expects: [{ role: "user"|"model", parts: [{ text: string }] }]
- * System messages are prepended to the first user message.
+ * Google Gemini client. Server side only.
+ *
+ * Key order:
+ * 1. The signed in user own Gemini key, stored encrypted in profiles.
+ * 2. The platform GEMINI_API_KEY from server environment variables.
+ *
+ * The browser never sees either key. Callers pass the verified user id and
+ * this helper resolves the right key on the server.
  */
+
+export function getPlatformGeminiKey(): string | null {
+  return process.env.GEMINI_API_KEY || null;
+}
+
+export function getGeminiModel(): string {
+  return process.env.GEMINI_MODEL || "gemini-2.0-flash";
+}
+
+export async function getUserGeminiKey(userId: string): Promise<string | null> {
+  try {
+    const supabase = getServiceClient();
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("gemini_api_key_encrypted, gemini_api_key")
+      .eq("id", userId)
+      .maybeSingle();
+    if (error || !data) return null;
+    const encrypted = (data as any).gemini_api_key_encrypted as string | null;
+    if (encrypted) {
+      const plain = decryptStoredSecret(encrypted);
+      if (plain) return plain;
+    }
+    // Legacy rows may hold a plaintext key from earlier testing. Read it
+    // server side only so existing users keep working until they reconnect.
+    const legacy = (data as any).gemini_api_key as string | null;
+    return legacy || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function resolveGeminiKey(userId: string): Promise<string> {
+  const userKey = await getUserGeminiKey(userId);
+  if (userKey) return userKey;
+  const platformKey = getPlatformGeminiKey();
+  if (platformKey) return platformKey;
+  throw createError({
+    statusCode: 503,
+    statusMessage:
+      "Gemini is not connected yet. Add your Gemini API key in Settings, or ask the site owner to set GEMINI_API_KEY on the server.",
+  });
+}
+
 function toGeminiContents(
   messages: Array<{ role: string; content: string }>
 ): Array<{ role: string; parts: Array<{ text: string }> }> {
@@ -32,11 +69,10 @@ function toGeminiContents(
     }
     const role = m.role === "assistant" ? "model" : "user";
     const text = systemText ? `${systemText}\n\n${m.content}` : m.content;
-    systemText = ""; // only prepend once
+    systemText = "";
     contents.push({ role, parts: [{ text }] });
   }
 
-  // If there were only system messages, send a single user turn with the system text.
   if (contents.length === 0 && systemText) {
     contents.push({ role: "user", parts: [{ text: systemText }] });
   }
@@ -45,10 +81,12 @@ function toGeminiContents(
 }
 
 export async function callGemini(
+  userId: string,
   messages: Array<{ role: string; content: string }>,
   options?: { temperature?: number; max_tokens?: number }
 ): Promise<string> {
-  const { apiKey, model } = getGeminiConfig();
+  const apiKey = await resolveGeminiKey(userId);
+  const model = getGeminiModel();
   const contents = toGeminiContents(messages);
 
   const generationConfig: Record<string, any> = {};
@@ -66,44 +104,76 @@ export async function callGemini(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents,
-        ...(Object.keys(generationConfig).length > 0
-          ? { generationConfig }
-          : {}),
+        ...(Object.keys(generationConfig).length > 0 ? { generationConfig } : {}),
       }),
     }
   );
 
-  // 429 = quota exceeded — caller should fall back to OpenRouter.
   if (res.status === 429) {
-    const err = createError({
+    throw createError({
       statusCode: 429,
-      statusMessage: "Gemini quota exceeded",
+      statusMessage:
+        "Gemini quota is full for this key right now. Please wait a moment and try again, or add a different Gemini key in Settings.",
     });
-    // Mark it as a quota error so the caller knows to fall back.
-    (err as any).isQuotaError = true;
-    throw err;
   }
 
   if (!res.ok) {
     const errorText = await res.text();
+    let hint = "";
+    if (res.status === 400 && /api key|api_key|invalid/i.test(errorText)) {
+      hint =
+        " The Gemini key was rejected. Check the key in Settings and make sure it is a Google AI Studio Gemini key.";
+    }
     throw createError({
-      statusCode: res.status,
-      statusMessage: `Gemini API error: ${errorText}`,
+      statusCode: res.status >= 400 && res.status < 600 ? res.status : 502,
+      statusMessage: `Gemini request failed (${res.status}).${hint}`,
     });
   }
 
-  const data = await responseJson(res);
-  const text =
-    data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+  const data: any = await res.json().catch(() => ({}));
+  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
   if (!text) {
     throw createError({
       statusCode: 502,
-      statusMessage: "Gemini returned an empty response.",
+      statusMessage: "Gemini returned an empty response. Please try again.",
     });
   }
   return text;
 }
 
-async function responseJson(res: Response): Promise<any> {
-  return res.json().catch(() => ({}));
+/** Lightweight check used when a user saves a new Gemini key. */
+export async function verifyGeminiKey(apiKey: string): Promise<{ ok: boolean; message: string }> {
+  const key = (apiKey || "").trim();
+  if (!key) return { ok: false, message: "Paste your Gemini API key first." };
+  try {
+    const model = getGeminiModel();
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: "Reply with the word ready." }] }],
+          generationConfig: { maxOutputTokens: 8 },
+        }),
+      }
+    );
+    if (res.ok) return { ok: true, message: "Gemini key verified." };
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      return {
+        ok: false,
+        message:
+          "Google rejected this key. Copy a fresh Gemini key from Google AI Studio and paste it again.",
+      };
+    }
+    if (res.status === 429) {
+      return {
+        ok: true,
+        message: "Key accepted, but Google says the quota is busy right now. It should work shortly.",
+      };
+    }
+    return { ok: false, message: `Google returned an error (${res.status}). Please try again.` };
+  } catch {
+    return { ok: false, message: "Could not reach Google to check the key. Please try again." };
+  }
 }

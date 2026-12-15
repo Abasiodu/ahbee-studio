@@ -22,8 +22,9 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const navigate = useNavigate();
-  const { signUp } = useAuth();
+  const { signUp, signInWithGoogle } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,6 +105,27 @@ export default function RegisterPage() {
               {loading ? "Creating account..." : "Create account"}
             </Button>
           </form>
+
+          <div className="mt-5 space-y-3">
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="h-px flex-1 bg-border" />
+              <span>or</span>
+              <span className="h-px flex-1 bg-border" />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full py-3"
+              disabled={googleLoading}
+              onClick={async () => {
+                setGoogleLoading(true);
+                await signInWithGoogle();
+                setGoogleLoading(false);
+              }}
+            >
+              {googleLoading ? "Opening Google..." : "Continue with Google"}
+            </Button>
+          </div>
         </CardContent>
         <CardFooter className="flex flex-col gap-4">
           <p className="text-xs text-muted-foreground text-center">

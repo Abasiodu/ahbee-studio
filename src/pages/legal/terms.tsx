@@ -150,7 +150,7 @@ export default function TermsPage() {
       <section>
         <h2>9. AI-Generated Content</h2>
         <p>
-          The Service uses third-party AI models (via OpenRouter) to generate content and recommendations. AI output
+          The Service uses third-party AI models (via Google Gemini) to generate content and recommendations. AI output
           may be inaccurate, incomplete or unsuitable for your purpose. You are responsible for reviewing all
           AI-generated content before using or publishing it, and for ensuring it complies with applicable laws and
           platform policies. We do not guarantee the accuracy of AI-generated output.

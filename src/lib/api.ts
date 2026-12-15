@@ -1,17 +1,21 @@
 import { supabase } from "@/lib/supabase";
 
-export async function callOpenRouter(
+/**
+ * Calls the server AI endpoint. Gemini does the work on the server using
+ * the signed in user saved key when present, otherwise the platform key.
+ * The browser never sees any API key.
+ */
+export async function callAI(
   messages: Array<{ role: string; content: string }>,
-  options?: { model?: string; temperature?: number; max_tokens?: number }
-) {
-  // The server verifies the session, derives the plan from the
-  // subscriptions row, and enforces the Free monthly AI limit.
+  options?: { temperature?: number; max_tokens?: number }
+): Promise<string> {
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData.session?.access_token;
   if (!token) {
     throw new Error("Your session has expired. Please sign in again.");
   }
-  const response = await fetch("/api/openrouter", {
+
+  const response = await fetch("/api/ai", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -19,19 +23,66 @@ export async function callOpenRouter(
     },
     body: JSON.stringify({
       messages,
-      // Model is chosen server-side via OPENROUTER_MODEL; only send one
-      // if the caller explicitly provides it.
-      ...(options?.model ? { model: options.model } : {}),
       temperature: options?.temperature ?? 0.7,
-      max_tokens: options?.max_tokens ?? 1000,
+      max_tokens: options?.max_tokens ?? 1200,
     }),
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`OpenRouter API error: ${response.status} ${errorText}`);
+    const data: any = await response.json().catch(() => ({}));
+    const message =
+      data?.statusMessage || data?.message || `AI request failed (${response.status})`;
+    throw new Error(message);
   }
 
   const data = await response.json();
-  return data.choices?.[0]?.message?.content || "No response from AI.";
+  return data.content || data.choices?.[0]?.message?.content || "No response from Gemini yet. Please try again.";
+}
+
+/** Backwards compatible name used across pages. */
+export const callOpenRouter = callAI;
+
+export async function getGeminiStatus(): Promise<{
+  hasUserKey: boolean;
+  hasPlatformKey: boolean;
+  ready: boolean;
+}> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  if (!token) return { hasUserKey: false, hasPlatformKey: false, ready: false };
+  const res = await fetch("/api/gemini-status", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) return { hasUserKey: false, hasPlatformKey: false, ready: false };
+  return res.json();
+}
+
+export async function saveGeminiKey(apiKey: string): Promise<void> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Your session has expired. Please sign in again.");
+  const res = await fetch("/api/gemini-key", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ apiKey }),
+  });
+  if (!res.ok) {
+    const data: any = await res.json().catch(() => ({}));
+    throw new Error(data?.statusMessage || data?.message || "Could not save the Gemini key.");
+  }
+}
+
+export async function removeGeminiKey(): Promise<void> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Your session has expired. Please sign in again.");
+  const res = await fetch("/api/gemini-key", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ remove: true }),
+  });
+  if (!res.ok) {
+    const data: any = await res.json().catch(() => ({}));
+    throw new Error(data?.statusMessage || data?.message || "Could not remove the Gemini key.");
+  }
 }

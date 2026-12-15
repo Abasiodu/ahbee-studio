@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callOpenRouter } from "@/lib/api";
+import { callAI } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
 import {
   Card,
@@ -96,7 +96,7 @@ export default function ReportsPage() {
     setGenerating(true);
     setError(null);
     try {
-      const response = await callOpenRouter(
+      const response = await callAI(
         [
           {
             role: "system",
@@ -114,7 +114,7 @@ export default function ReportsPage() {
     } catch (err: any) {
       setError(
         err?.message
-          ? `AI explanation failed: ${err.message}. Check that the server has OPENROUTER_API_KEY configured, then try again.`
+          ? `AI explanation failed: ${err.message}. Check that the server has Gemini connected, then try again.`
           : "AI explanation failed. Please try again."
       );
     } finally {
@@ -529,7 +529,7 @@ export default function ReportsPage() {
         <p className="text-sm text-muted-foreground">
           Reports with "Manual Entry" data source contain figures you entered yourself. Reports
           with connected data sources pull from integrated analytics platforms. AI explanations
-          are generated using OpenRouter and apply to both manual and connected data.
+          are generated using Gemini and apply to both manual and connected data.
         </p>
       </div>
     </div>

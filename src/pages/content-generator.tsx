@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callOpenRouter } from "@/lib/api";
+import { callAI } from "@/lib/api";
 import { formatRelativeDate } from "@/lib/utils";
 import { UpgradeBanner } from "@/components/subscription/upgrade-banner";
 import { FREE_AI_MONTHLY_LIMIT } from "@/lib/plans";
@@ -125,7 +125,7 @@ Length: ${length}
 Please provide engaging, platform-appropriate content with relevant hashtags where applicable.`;
 
     try {
-      const response = await callOpenRouter(
+      const response = await callAI(
         [
           {
             role: "system",
@@ -140,7 +140,7 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
     } catch (err: any) {
       setError(
         err?.message
-          ? `Content generation failed: ${err.message}. Check that the server has OPENROUTER_API_KEY configured, then try again.`
+          ? `Content generation failed: ${err.message}. Check that the server has Gemini connected, then try again.`
           : "Content generation failed. Please try again."
       );
     } finally {

@@ -15,6 +15,7 @@ import {
   disconnectIntegration,
   type IntegrationStatus,
 } from "@/lib/integrations";
+import { getGeminiStatus, saveGeminiKey, removeGeminiKey } from "@/lib/api";
 import { useToast } from "@/components/ui/use-toast";
 import {
   Card,
@@ -26,6 +27,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -159,6 +161,9 @@ export default function SettingsPage() {
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
   const [checkoutPlan, setCheckoutPlan] = useState<PlanKey | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [geminiKeyInput, setGeminiKeyInput] = useState("");
+  const [geminiStatus, setGeminiStatus] = useState<{ hasUserKey: boolean; hasPlatformKey: boolean; ready: boolean } | null>(null);
+  const [savingGemini, setSavingGemini] = useState(false);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -207,6 +212,11 @@ export default function SettingsPage() {
     setSubscription((subRes.data as Subscription) || null);
     setBillingHistory((billingRes.data as BillingRow[]) || []);
     setIntegrations(integrationsRes.data || []);
+    try {
+      setGeminiStatus(await getGeminiStatus());
+    } catch {
+      setGeminiStatus(null);
+    }
     setLoading(false);
   }, [user]);
 
@@ -294,6 +304,35 @@ export default function SettingsPage() {
     }
     toast({ title: `${providerLabel(row.provider)} disconnected` });
     void load();
+  };
+
+  const handleSaveGeminiKey = async () => {
+    if (!geminiKeyInput.trim()) return;
+    setSavingGemini(true);
+    try {
+      await saveGeminiKey(geminiKeyInput.trim());
+      setGeminiKeyInput("");
+      setGeminiStatus(await getGeminiStatus());
+      toast({ title: "Gemini connected", description: "Your key is saved encrypted on the server and will power the assistant and content generator." });
+    } catch (err: any) {
+      toast({ title: "Could not save Gemini key", description: err?.message || "Please try again.", variant: "destructive" });
+    } finally {
+      setSavingGemini(false);
+    }
+  };
+
+  const handleRemoveGeminiKey = async () => {
+    if (!window.confirm("Remove your saved Gemini key? The assistant will fall back to the platform key if one is set.")) return;
+    setSavingGemini(true);
+    try {
+      await removeGeminiKey();
+      setGeminiStatus(await getGeminiStatus());
+      toast({ title: "Gemini key removed" });
+    } catch (err: any) {
+      toast({ title: "Could not remove key", description: err?.message || "Please try again.", variant: "destructive" });
+    } finally {
+      setSavingGemini(false);
+    }
   };
 
   // All customer-facing checkouts go to the Paystack hosted payment links.
@@ -730,6 +769,57 @@ export default function SettingsPage() {
                   Profile page
                 </Link>{" "}
                 via Supabase Auth.
+              </p>
+            </CardContent>
+          </Card>
+
+          {/* ---------- Gemini ---------- */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <KeyRound className="h-5 w-5 text-orange-500" /> Gemini for AI tools
+              </CardTitle>
+              <CardDescription>
+                Gemini powers the AI Assistant, Content Generator, email drafts, reports and website
+                copy. Paste your own Google AI Studio key here and it will be used for your account.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                {geminiStatus?.hasUserKey ? (
+                  <Badge><CheckCircle2 className="mr-1 h-3 w-3" /> Your Gemini key is connected</Badge>
+                ) : geminiStatus?.hasPlatformKey ? (
+                  <Badge variant="secondary">Platform Gemini key is active</Badge>
+                ) : (
+                  <Badge variant="outline">No Gemini key connected yet</Badge>
+                )}
+                <span className="text-xs text-muted-foreground">
+                  {geminiStatus?.ready ? "The assistant and generator are ready to use." : "Add a key below, or ask the site owner to set GEMINI_API_KEY on the server."}
+                </span>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  type="password"
+                  value={geminiKeyInput}
+                  onChange={(e) => setGeminiKeyInput(e.target.value)}
+                  placeholder="Paste your Gemini API key"
+                  autoComplete="off"
+                  className="flex-1"
+                />
+                <Button onClick={handleSaveGeminiKey} disabled={savingGemini || !geminiKeyInput.trim()}>
+                  {savingGemini && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Save Gemini key
+                </Button>
+                {geminiStatus?.hasUserKey && (
+                  <Button variant="outline" onClick={handleRemoveGeminiKey} disabled={savingGemini}>
+                    Remove key
+                  </Button>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Get a key free from Google AI Studio, then paste it here. We check it with Google,
+                store it encrypted on the server, and never show it back to the browser. Your key
+                is only used for your own AI requests.
               </p>
             </CardContent>
           </Card>

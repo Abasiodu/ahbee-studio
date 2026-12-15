@@ -1,6 +1,9 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/lib/supabase";
 import { PLAN_FEATURES, PLAN_LABELS, PLAN_PRICES } from "@/lib/plans";
+import { AdCard, type AdItem } from "@/components/ad-card";
 import {
   ArrowRight,
   Bot,
@@ -10,205 +13,373 @@ import {
   Mail,
   Globe,
   BarChart3,
-  Send,
-  Settings,
+  Plug,
+  Megaphone,
+  Check,
+  Sparkles,
 } from "lucide-react";
+
+const tools = [
+  {
+    icon: Bot,
+    title: "AI Assistant",
+    text: "Ask for a plan, a strategy or a quick second opinion. Gemini writes the answer and your chats stay saved in your account.",
+    href: "/ai-assistant",
+  },
+  {
+    icon: FileText,
+    title: "Content Generator",
+    text: "Posts for Instagram, Facebook, LinkedIn and TikTok, plus blog posts and ad copy. Pick a tone, generate, edit and save.",
+    href: "/content-generator",
+  },
+  {
+    icon: Globe,
+    title: "Website Builder",
+    text: "Start from a full template with five pages and ten sections on each page. Change the words, colours and pages until it feels like yours.",
+    href: "/website-builder",
+  },
+  {
+    icon: Search,
+    title: "SEO Audit",
+    text: "Check a website for the basics that affect search, then work through the fixes in plain language.",
+    href: "/seo-audit",
+  },
+  {
+    icon: Mail,
+    title: "Email Marketing",
+    text: "Draft campaigns with help from Gemini, then send through your own Sender, Brevo or MailerLite account when you are ready.",
+    href: "/email-marketing",
+  },
+  {
+    icon: BarChart3,
+    title: "Reports",
+    text: "Keep your numbers in one place and ask Gemini to explain what changed and what to do next.",
+    href: "/reports",
+  },
+  {
+    icon: Users,
+    title: "Clients",
+    text: "A simple list of the businesses you look after, with notes and contact details close at hand.",
+    href: "/clients",
+  },
+  {
+    icon: Plug,
+    title: "Integrations",
+    text: "Connect Google, Facebook, Instagram, TikTok and LinkedIn with one sign in each. Your keys and tokens stay on the server.",
+    href: "/integrations",
+  },
+];
+
+const sampleAds: AdItem[] = [
+  {
+    id: "sample-1",
+    title: "Ahbee Agency website design",
+    kind: "service",
+    description: "A proper website for your business, built and looked after by our team.",
+    price_label: "From ₦150,000",
+    category: "Web design",
+  },
+];
 
 export default function Index() {
   const { isAuthenticated, loading } = useAuth();
+  const [ads, setAds] = useState<AdItem[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase
+        .from("advertisements")
+        .select("id, title, kind, description, image_url, link_url, price_label, category")
+        .eq("status", "active")
+        .order("created_at", { ascending: false })
+        .limit(3);
+      if (!cancelled && data && data.length > 0) setAds(data as AdItem[]);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-500"></div>
+      <div className="flex min-h-screen items-center justify-center bg-[#FFF9F2]">
+        <div className="h-12 w-12 animate-spin rounded-full border-b-2 border-orange-600" />
       </div>
     );
   }
 
   if (isAuthenticated) {
-    return <Link to="/dashboard" className="block p-4 text-center">
-      Go to Dashboard →
-    </Link>;
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#FFF9F2] px-6">
+        <div className="text-center">
+          <p className="text-lg font-semibold text-stone-900">You are signed in.</p>
+          <Link
+            to="/dashboard"
+            className="mt-4 inline-flex items-center gap-2 rounded-full bg-orange-600 px-6 py-3 font-semibold text-white hover:bg-orange-700"
+          >
+            Go to your dashboard <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      </div>
+    );
   }
 
-  const features = [
-    {
-      icon: Bot,
-      title: "AI Marketing Assistant",
-      description: "Get AI-powered marketing advice, strategies, and recommendations.",
-    },
-    {
-      icon: FileText,
-      title: "Content Generator",
-      description: "Create social media posts, blog articles, and ad copy with AI.",
-    },
-    {
-      icon: Search,
-      title: "SEO Audit Tool",
-      description: "Analyze any website for SEO performance and get recommendations.",
-    },
-    {
-      icon: Users,
-      title: "Client Management",
-      description: "Manage clients, track status, and record important details.",
-    },
-    {
-      icon: Globe,
-      title: "Website Builder",
-      description: "Create websites with AI-generated copy and visual editor.",
-    },
-    {
-      icon: Mail,
-      title: "Email Marketing",
-      description: "Create email campaigns and newsletters with AI assistance.",
-    },
-    {
-      icon: BarChart3,
-      title: "Marketing Reports",
-      description: "Track performance and generate AI-powered insights.",
-    },
-    {
-      icon: Send,
-      title: "Integrations",
-      description: "Connect Google Analytics, Facebook, Instagram, TikTok, LinkedIn and more.",
-    },
-  ];
+  const shownAds = ads.length > 0 ? ads : sampleAds;
 
   return (
-    <div className="min-h-screen bg-background">
-      <nav className="border-b border-border bg-background/80 backdrop-blur sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-orange-500 flex items-center justify-center">
-                <span className="text-white font-bold text-sm">A</span>
-              </div>
-              <span className="text-xl font-bold tracking-tight">Ahbee AI</span>
-            </div>
-            <div className="flex items-center gap-6">
-              <Link
-                to="/auth/login"
-                className="text-sm font-medium text-foreground hover:text-orange-600 transition-colors"
-              >
-                Sign in
-              </Link>
-              <Link
-                to="/auth/register"
-                className="text-sm font-medium text-orange-600 hover:text-orange-500 transition-colors"
-              >
-                Get started
-              </Link>
-            </div>
-          </div>
-        </div>
-      </nav>
-
-      <div className="relative overflow-hidden py-20 px-6">
-        <div className="max-w-7xl mx-auto text-center">
-          <h1 className="text-5xl md:text-7xl font-bold tracking-tight mb-6">
-            Ahbee AI
-          </h1>
-          <p className="text-xl md:text-2xl text-muted-foreground mb-8 max-w-2xl mx-auto">
-            AI-powered digital marketing and agency management platform built by
-            <a href="https://ahbeeagency.com" className="text-orange-600 hover:underline font-medium">Ahbee Agency</a>.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+    <div className="min-h-screen bg-[#FFF9F2] text-stone-900">
+      <header className="sticky top-0 z-20 border-b border-orange-900/10 bg-[#FFF9F2]/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
+          <Link to="/" className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-600 text-base font-bold text-white">
+              A
+            </span>
+            <span className="text-lg font-bold tracking-tight">Ahbee AI</span>
+          </Link>
+          <nav className="flex items-center gap-2 sm:gap-3">
             <Link
-              to="/auth/register"
-              className="px-8 py-4 bg-orange-500 text-white rounded-xl font-semibold hover:bg-orange-600 transition-colors"
+              to="/pricing"
+              className="hidden rounded-full px-4 py-2 text-sm font-medium text-stone-700 hover:bg-orange-600/10 sm:block"
             >
-              Start Free Trial
+              Pricing
             </Link>
             <Link
               to="/auth/login"
-              className="px-8 py-4 border border-border rounded-xl font-semibold hover:bg-accent transition-colors"
+              className="rounded-full px-4 py-2 text-sm font-medium text-stone-700 hover:bg-orange-600/10"
             >
               Sign in
             </Link>
-          </div>
-        </div>
-      </div>
-
-      <div className="py-20 px-6 border-t border-border">
-        <div className="max-w-7xl mx-auto">
-          <h2 className="text-3xl font-bold mb-4 text-center">Simple plans that grow with your agency</h2>
-          <p className="text-center text-muted-foreground mb-12 max-w-2xl mx-auto">
-            Start free with the basic website builder, limited AI usage, the AI assistant,
-            dashboard, clients and reports. Upgrade to Growth for premium email marketing and
-            marketing integrations — or Business Pro for SEO audits and website visibility
-            analysis.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
-            {(
-              [
-                { key: "free" as const, name: PLAN_LABELS.free, price: PLAN_PRICES.free },
-                { key: "growth" as const, name: PLAN_LABELS.growth, price: PLAN_PRICES.growth },
-                {
-                  key: "business_pro" as const,
-                  name: PLAN_LABELS.business_pro,
-                  price: PLAN_PRICES.business_pro,
-                },
-              ]
-            ).map((tier) => (
-              <div
-                key={tier.key}
-                className={`p-6 rounded-xl border bg-card ${
-                  tier.key === "business_pro"
-                    ? "border-orange-500/60 shadow-lg shadow-orange-500/10"
-                    : "border-border"
-                }`}
-              >
-                <h3 className="font-semibold text-lg">{tier.name}</h3>
-                <p className="text-3xl font-bold mt-2">
-                  {tier.price}
-                  <span className="text-base font-normal text-muted-foreground">/month</span>
-                </p>
-                <ul className="mt-4 space-y-2 text-sm text-muted-foreground">
-                  {tier.key === "growth" && <li>✓ Everything in Free</li>}
-                  {PLAN_FEATURES[tier.key].map((f) => (
-                    <li key={f}>✓ {f}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-
-          <h2 className="text-3xl font-bold mb-12 text-center">Everything you need to manage your marketing</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {features.map((feature) => (
-              <div key={feature.title} className="p-6 rounded-xl border border-border bg-card hover:border-orange-500/50 transition-colors">
-                <div className="w-12 h-12 rounded-lg bg-orange-500/10 flex items-center justify-center mb-4 text-orange-500">
-                  <feature.icon className="w-6 h-6" />
-                </div>
-                <h3 className="font-semibold mb-2">{feature.title}</h3>
-                <p className="text-sm text-muted-foreground">{feature.description}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <footer className="border-t border-border py-12 px-6">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-lg bg-orange-500 flex items-center justify-center">
-              <span className="text-white font-bold text-xs">A</span>
-            </div>
-            <span className="font-bold">Ahbee AI</span>
-          </div>
-          <nav className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
-            <Link to="/terms" className="text-muted-foreground hover:text-orange-600 transition-colors">
-              Terms of Service
-            </Link>
-            <Link to="/privacy-policy" className="text-muted-foreground hover:text-orange-600 transition-colors">
-              Privacy Policy
-            </Link>
-            <Link to="/refund-policy" className="text-muted-foreground hover:text-orange-600 transition-colors">
-              Refund Policy
+            <Link
+              to="/auth/register"
+              className="rounded-full bg-stone-900 px-4 py-2 text-sm font-semibold text-white hover:bg-stone-800"
+            >
+              Create account
             </Link>
           </nav>
-          <p className="text-xs text-muted-foreground">
-            Developed by <a href="https://ahbeeagency.com" className="text-orange-600 hover:underline">Ahbee Agency</a>
+        </div>
+      </header>
+
+      <main>
+        <section className="mx-auto max-w-6xl px-5 pb-16 pt-14 sm:pt-20">
+          <div className="grid items-center gap-12 lg:grid-cols-2">
+            <div>
+              <p className="inline-flex items-center gap-2 rounded-full border border-orange-600/25 bg-white px-3 py-1 text-xs font-semibold text-orange-700">
+                <Sparkles className="h-3.5 w-3.5" /> Powered by Gemini
+              </p>
+              <h1 className="mt-5 text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl">
+                Marketing work, without the blank page.
+              </h1>
+              <p className="mt-5 max-w-xl text-lg leading-relaxed text-stone-600">
+                Ahbee AI helps small agencies and business owners plan campaigns, write content,
+                build websites and keep clients organised. You bring the business knowledge. Gemini
+                helps with the words and the first draft.
+              </p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Link
+                  to="/auth/register"
+                  className="inline-flex items-center gap-2 rounded-full bg-orange-600 px-6 py-3 font-semibold text-white shadow-sm hover:bg-orange-700"
+                >
+                  Start free <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  to="/auth/login"
+                  className="inline-flex items-center rounded-full border border-stone-300 bg-white px-6 py-3 font-semibold text-stone-800 hover:border-stone-400"
+                >
+                  Sign in
+                </Link>
+              </div>
+              <p className="mt-4 text-sm text-stone-500">
+                Free plan included. No card needed to look around.
+              </p>
+            </div>
+
+            <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-[0_20px_50px_rgba(124,45,18,0.10)]">
+              <div className="flex items-center gap-3 border-b border-stone-100 pb-4">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-600/10 text-orange-700">
+                  <Bot className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="font-semibold">Ahbee Assistant</p>
+                  <p className="text-xs text-stone-500">Gemini · saved to your account</p>
+                </div>
+              </div>
+              <div className="space-y-3 py-4 text-sm leading-relaxed">
+                <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-stone-900 px-4 py-3 text-white">
+                  I run a small bakery. What should I post this week?
+                </p>
+                <p className="max-w-[90%] rounded-2xl rounded-bl-md bg-orange-50 px-4 py-3 text-stone-800">
+                  Start with three posts people can act on. Monday: a short video of the morning
+                  bake. Wednesday: a customer favourite with a clear price and opening hours.
+                  Friday: a weekend pre-order reminder with one simple call to action.
+                </p>
+              </div>
+              <AdCard ad={shownAds[0]} />
+              <p className="mt-3 text-center text-[11px] text-stone-400">
+                Sponsored cards like this appear between answers when a business has uploaded an ad.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="border-y border-orange-900/10 bg-white">
+          <div className="mx-auto max-w-6xl px-5 py-16">
+            <div className="max-w-2xl">
+              <h2 className="text-3xl font-bold tracking-tight">The everyday tools, in one place</h2>
+              <p className="mt-3 leading-relaxed text-stone-600">
+                Nothing fancy. Open the tool you need, do the work, and move on. Everything you save
+                stays with your account.
+              </p>
+            </div>
+            <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {tools.map((tool) => (
+                <Link
+                  key={tool.title}
+                  to={tool.href}
+                  className="group rounded-2xl border border-stone-200 bg-[#FFF9F2] p-5 transition-colors hover:border-orange-600/40 hover:bg-white"
+                >
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-600/10 text-orange-700 group-hover:bg-orange-600 group-hover:text-white">
+                    <tool.icon className="h-5 w-5" />
+                  </span>
+                  <h3 className="mt-4 font-semibold">{tool.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-stone-600">{tool.text}</p>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-6xl px-5 py-16">
+          <div className="grid gap-10 lg:grid-cols-2">
+            <div>
+              <h2 className="text-3xl font-bold tracking-tight">Websites that start finished</h2>
+              <p className="mt-3 leading-relaxed text-stone-600">
+                Every template now opens with five pages and ten sections on each page. Home, About,
+                Services, Work and Contact are already there, with room to add your own pages and
+                sections. Pick a look, change the words, and publish when it feels right.
+              </p>
+              <ul className="mt-6 space-y-3 text-sm text-stone-700">
+                {[
+                  "Five pages in every template, ten sections per page",
+                  "Colours and fonts you can change in the editor",
+                  "Contact forms, WhatsApp button and simple plugins",
+                  "Gemini can draft the first version of your copy",
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2.5">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-orange-600" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+              <Link
+                to="/auth/register"
+                className="mt-8 inline-flex items-center gap-2 rounded-full bg-stone-900 px-6 py-3 font-semibold text-white hover:bg-stone-800"
+              >
+                Try the website builder <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+
+            <div className="space-y-4">
+              <div className="rounded-3xl border border-stone-200 bg-white p-6">
+                <p className="flex items-center gap-2 font-semibold">
+                  <Megaphone className="h-5 w-5 text-orange-600" /> Ahbee Advertising
+                </p>
+                <p className="mt-2 text-sm leading-relaxed text-stone-600">
+                  Upload a product, service, brand or business once. When it fits the conversation,
+                  it can appear as a clearly labelled sponsored card between blocks of text, the
+                  same way people now see ads inside chat answers.
+                </p>
+              </div>
+              {shownAds[1] && <AdCard ad={shownAds[1]} className="bg-white" />}
+              <div className="rounded-3xl border border-stone-200 bg-white p-6 text-sm leading-relaxed text-stone-600">
+                <p className="font-semibold text-stone-900">Simple sign in for connections</p>
+                <p className="mt-2">
+                  Click Connect, choose Google, Facebook, Instagram, TikTok, LinkedIn or email, and
+                  sign in there. No forms to fill in here, and no waiting for approvals.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="border-t border-orange-900/10 bg-white">
+          <div className="mx-auto max-w-6xl px-5 py-16">
+            <div className="max-w-2xl">
+              <h2 className="text-3xl font-bold tracking-tight">Simple pricing</h2>
+              <p className="mt-3 text-stone-600">
+                Start free. Upgrade when you need more room for campaigns, connections and reports.
+              </p>
+            </div>
+            <div className="mt-10 grid gap-4 md:grid-cols-3">
+              {(["free", "growth", "business_pro"] as const).map((key) => (
+                <div
+                  key={key}
+                  className={`rounded-3xl border p-6 ${
+                    key === "growth"
+                      ? "border-orange-600/40 bg-[#FFF9F2] shadow-[0_16px_40px_rgba(124,45,18,0.10)]"
+                      : "border-stone-200 bg-white"
+                  }`}
+                >
+                  <h3 className="font-semibold">{PLAN_LABELS[key]}</h3>
+                  <p className="mt-2 text-3xl font-bold">
+                    {PLAN_PRICES[key]}
+                    <span className="text-sm font-normal text-stone-500"> / month</span>
+                  </p>
+                  <ul className="mt-5 space-y-2.5 text-sm text-stone-600">
+                    {key !== "free" && <li className="flex gap-2"><Check className="h-4 w-4 text-orange-600" /> Everything in the plan below</li>}
+                    {PLAN_FEATURES[key].map((f) => (
+                      <li key={f} className="flex gap-2">
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-orange-600" /> {f}
+                      </li>
+                    ))}
+                  </ul>
+                  <Link
+                    to="/auth/register"
+                    className={`mt-6 block rounded-full py-3 text-center font-semibold ${
+                      key === "growth"
+                        ? "bg-orange-600 text-white hover:bg-orange-700"
+                        : "border border-stone-300 text-stone-800 hover:border-stone-400"
+                    }`}
+                  >
+                    {key === "free" ? "Start free" : `Choose ${PLAN_LABELS[key]}`}
+                  </Link>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-6xl px-5 py-16">
+          <div className="rounded-3xl bg-stone-900 px-6 py-10 text-center text-white sm:px-10">
+            <h2 className="text-3xl font-bold tracking-tight">Bring your next campaign to life</h2>
+            <p className="mx-auto mt-3 max-w-xl text-stone-300">
+              Create an account, connect the tools you already use, and let Gemini help with the
+              first draft.
+            </p>
+            <Link
+              to="/auth/register"
+              className="mt-7 inline-flex items-center gap-2 rounded-full bg-orange-600 px-7 py-3.5 font-semibold text-white hover:bg-orange-500"
+            >
+              Create your free account <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t border-orange-900/10 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 py-8 text-sm text-stone-500 sm:flex-row">
+          <p className="font-semibold text-stone-800">Ahbee AI</p>
+          <nav className="flex flex-wrap justify-center gap-x-6 gap-y-2">
+            <Link to="/terms" className="hover:text-orange-700">Terms</Link>
+            <Link to="/privacy-policy" className="hover:text-orange-700">Privacy</Link>
+            <Link to="/refund-policy" className="hover:text-orange-700">Refunds</Link>
+            <Link to="/pricing" className="hover:text-orange-700">Pricing</Link>
+          </nav>
+          <p>
+            By{" "}
+            <a href="https://ahbeeagency.com" className="font-medium text-orange-700 hover:underline">
+              Ahbee Agency
+            </a>
           </p>
         </div>
       </footer>

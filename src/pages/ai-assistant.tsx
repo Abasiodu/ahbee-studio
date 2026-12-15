@@ -3,8 +3,10 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callOpenRouter } from "@/lib/api";
+import { callAI } from "@/lib/api";
 import { getGscStatus, getGscData } from "@/lib/gsc";
+import { listActiveAds } from "@/lib/advertisements";
+import { AdCard, type AdItem } from "@/components/ad-card";
 import { useSubscription } from "@/hooks/useSubscription";
 import { cn, formatRelativeDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -49,6 +51,7 @@ export default function AIAssistant() {
   const [gscConnected, setGscConnected] = useState(false);
   const [gscProperty, setGscProperty] = useState<string | null>(null);
   const [analysingGsc, setAnalysingGsc] = useState(false);
+  const [sponsoredAds, setSponsoredAds] = useState<AdItem[]>([]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const activeConversationRef = useRef<any | null>(null);
@@ -60,6 +63,18 @@ export default function AIAssistant() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
+
+  useEffect(() => {
+    let cancelled = false;
+    listActiveAds(6)
+      .then((ads) => {
+        if (!cancelled) setSponsoredAds(ads);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!user || planLoading) return;
@@ -197,7 +212,7 @@ export default function AIAssistant() {
           }
         }
 
-        const aiResponse = await callOpenRouter(apiMessages, {
+        const aiResponse = await callAI(apiMessages, {
           temperature: 0.7,
           max_tokens: 1500,
         });
@@ -219,7 +234,7 @@ export default function AIAssistant() {
       } catch (err: any) {
         setError(
           err?.message
-            ? `The AI request failed: ${err.message}. Check that the server has OPENROUTER_API_KEY configured, then try again.`
+            ? `The AI request failed: ${err.message}. Check that the server has Gemini connected, then try again.`
             : "The AI request failed. Please try again."
         );
         setMessages(history);
@@ -431,8 +446,14 @@ export default function AIAssistant() {
                   </div>
                 )}
                 {messages.map((msg, idx) => (
+                  <div key={idx} className="contents">
+                    {msg.role === "assistant" && sponsoredAds.length > 0 && idx > 0 && idx % 2 === 1 && (
+                      <div className="max-w-[85%] sm:max-w-[75%]">
+                        <AdCard ad={sponsoredAds[(idx % sponsoredAds.length)]} />
+                      </div>
+                    )}
                   <div
-                    key={idx}
+                    key={`msg-${idx}`}
                     className={cn(
                       "group flex gap-3 max-w-[85%] sm:max-w-[75%]",
                       msg.role === "user" ? "ml-auto flex-row-reverse" : "mr-auto"
@@ -462,6 +483,7 @@ export default function AIAssistant() {
                         )}
                       </button>
                     )}
+                  </div>
                   </div>
                 ))}
                 {loading && (

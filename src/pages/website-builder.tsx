@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callOpenRouter } from "@/lib/api";
+import { callAI } from "@/lib/api";
 import { cn, formatRelativeDate } from "@/lib/utils";
 import {
   websiteTemplates,
@@ -12,7 +12,14 @@ import {
   cloneDesign,
   resolveDesign,
   countPages,
+  countSections,
+  SITE_PLUGINS,
+  isPluginEnabled,
+  setPluginEnabled,
+  newPageId,
+  newSectionId,
   type SiteDesign,
+  type SiteSectionType,
   type WebsiteTemplate,
 } from "@/lib/website-templates";
 import { SiteRenderer } from "@/components/website/site-renderer";
@@ -30,6 +37,14 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Globe,
   Save,
@@ -75,6 +90,9 @@ export default function WebsiteBuilder() {
   const [generating, setGenerating] = useState(false);
   const [previewMode, setPreviewMode] = useState<"desktop" | "mobile">("desktop");
   const [showPreview, setShowPreview] = useState(false);
+  const [activePageId, setActivePageId] = useState<string>("");
+  const [newPageName, setNewPageName] = useState("");
+  const [newSectionType, setNewSectionType] = useState<SiteSectionType>("about");
 
   useEffect(() => {
     if (!user) return;
@@ -114,9 +132,130 @@ export default function WebsiteBuilder() {
     setSiteName(project.name || "");
     setSiteDescription(project.description || "");
     setTemplateId(project.template_id || null);
-    setDesign(resolveDesign(project));
+    const resolved = resolveDesign(project);
+    setDesign(resolved);
+    setActivePageId(resolved.pages[0]?.id || "");
     setError(null);
     setView("editor");
+  };
+
+  const updateDesign = (updater: (draft: SiteDesign) => void) => {
+    setDesign((prev) => {
+      if (!prev) return prev;
+      const next = cloneDesign(prev);
+      updater(next);
+      return next;
+    });
+  };
+
+  const activePage = design?.pages.find((p) => p.id === activePageId) || design?.pages[0];
+
+  const addPage = () => {
+    const name = newPageName.trim();
+    if (!name || !design) return;
+    const id = newPageId();
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "page";
+    updateDesign((draft) => {
+      draft.pages.push({
+        id,
+        name,
+        slug,
+        sections: [
+          { id: newSectionId("hero"), type: "hero", heading: name, subheading: "Add your opening words here.", buttonText: "Get in touch", buttonLink: "#contact" },
+          { id: newSectionId("about"), type: "about", heading: `About ${name}`, body: "Write what belongs on this page." },
+          { id: newSectionId("services"), type: "services", heading: "Highlights", items: ["Highlight one", "Highlight two", "Highlight three"] },
+          { id: newSectionId("features"), type: "features", heading: "Good to know", items: ["Clear information", "Friendly tone", "Easy next step"] },
+          { id: newSectionId("portfolio"), type: "portfolio", heading: "Examples", items: ["Example one", "Example two"] },
+          { id: newSectionId("gallery"), type: "gallery", heading: "Gallery", items: ["Photo one", "Photo two"] },
+          { id: newSectionId("testimonials"), type: "testimonials", heading: "Kind words", items: ["A customer quote goes here."] },
+          { id: newSectionId("faq"), type: "faq", heading: "Questions", items: ["A common question? Its answer goes here."] },
+          { id: newSectionId("cta"), type: "cta", heading: "Next step", subheading: "Tell us what you need.", buttonText: "Contact us", buttonLink: "#contact" },
+          { id: newSectionId("contact"), type: "contact", heading: "Contact us", subheading: "We reply within one business day.", buttonText: "Send message" },
+        ],
+      });
+      draft.nav.push({ label: name, pageId: id });
+    });
+    setActivePageId(id);
+    setNewPageName("");
+  };
+
+  const deletePage = (pageId: string) => {
+    if (!design || design.pages.length <= 1) return;
+    if (!window.confirm("Delete this page? This cannot be undone.")) return;
+    updateDesign((draft) => {
+      draft.pages = draft.pages.filter((p) => p.id !== pageId);
+      draft.nav = draft.nav.filter((n) => n.pageId !== pageId);
+    });
+    if (activePageId === pageId) {
+      const remaining = design.pages.find((p) => p.id !== pageId);
+      setActivePageId(remaining?.id || "");
+    }
+  };
+
+  const addSection = () => {
+    if (!activePage) return;
+    const pageId = activePage.id;
+    updateDesign((draft) => {
+      const target = draft.pages.find((p) => p.id === pageId);
+      if (!target) return;
+      target.sections.push({
+        id: newSectionId(newSectionType),
+        type: newSectionType,
+        heading: "New section",
+        subheading: "Add a short supporting line.",
+        body: "Write the main text for this section here.",
+        buttonText: newSectionType === "hero" || newSectionType === "cta" ? "Learn more" : undefined,
+        buttonLink: "#contact",
+        items: ["First point", "Second point", "Third point"],
+      });
+    });
+  };
+
+  const deleteSection = (sectionId: string) => {
+    if (!activePage) return;
+    const pageId = activePage.id;
+    updateDesign((draft) => {
+      const target = draft.pages.find((p) => p.id === pageId);
+      if (!target) return;
+      target.sections = target.sections.filter((s) => s.id !== sectionId);
+    });
+  };
+
+  const moveSection = (sectionId: string, direction: -1 | 1) => {
+    if (!activePage) return;
+    const pageId = activePage.id;
+    updateDesign((draft) => {
+      const target = draft.pages.find((p) => p.id === pageId);
+      if (!target) return;
+      const idx = target.sections.findIndex((s) => s.id === sectionId);
+      const swap = idx + direction;
+      if (idx < 0 || swap < 0 || swap >= target.sections.length) return;
+      const tmp = target.sections[idx];
+      target.sections[idx] = target.sections[swap];
+      target.sections[swap] = tmp;
+    });
+  };
+
+  const updateSectionField = (sectionId: string, field: string, value: string) => {
+    if (!activePage) return;
+    const pageId = activePage.id;
+    updateDesign((draft) => {
+      const target = draft.pages.find((p) => p.id === pageId);
+      const section = target?.sections.find((s) => s.id === sectionId);
+      if (!section) return;
+      (section as any)[field] = value || undefined;
+    });
+  };
+
+  const updateSectionItems = (sectionId: string, value: string) => {
+    if (!activePage) return;
+    const pageId = activePage.id;
+    updateDesign((draft) => {
+      const target = draft.pages.find((p) => p.id === pageId);
+      const section = target?.sections.find((s) => s.id === sectionId);
+      if (!section) return;
+      section.items = value.split("\n").map((l) => l.trim()).filter(Boolean);
+    });
   };
 
   const createFromTemplate = async (template: WebsiteTemplate) => {
@@ -206,7 +345,7 @@ export default function WebsiteBuilder() {
     setGenerating(true);
     setError(null);
     try {
-      const response = await callOpenRouter(
+      const response = await callAI(
         [
           {
             role: "system",
@@ -234,7 +373,7 @@ export default function WebsiteBuilder() {
     } catch (err: any) {
       setError(
         err?.message
-          ? `AI copy generation failed: ${err.message}. Check that the server has OPENROUTER_API_KEY configured, then try again.`
+          ? `AI copy generation failed: ${err.message}. Check that the server has Gemini connected, then try again.`
           : "AI copy generation failed. Please try again."
       );
     } finally {
@@ -474,7 +613,7 @@ export default function WebsiteBuilder() {
                         style={{ backgroundColor: template.palette.background }}
                       />
                       <span className="text-xs text-muted-foreground ml-1">
-                        {countPages(template.design)} page(s) · Free
+                        {countPages(template.design)} pages · {countSections(template.design)} sections · Free
                       </span>
                     </div>
                   </CardContent>
@@ -590,36 +729,198 @@ export default function WebsiteBuilder() {
                     Generate AI Copy
                   </Button>
                   <p className="text-xs text-muted-foreground">
-                    AI copy updates the hero and about sections. The full visual editor arrives in
-                    Stage 2.
+                    Gemini updates the hero and about sections on the first page. You can edit every
+                    word yourself below.
                   </p>
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    <div className="space-y-1">
+                      <Label className="text-xs">Main colour</Label>
+                      <Input type="color" value={design.theme.primary} onChange={(e) => updateDesign((d) => { d.theme.primary = e.target.value; })} className="h-9 p-1" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">Accent</Label>
+                      <Input type="color" value={design.theme.accent} onChange={(e) => updateDesign((d) => { d.theme.accent = e.target.value; })} className="h-9 p-1" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">Background</Label>
+                      <Input type="color" value={design.theme.background} onChange={(e) => updateDesign((d) => { d.theme.background = e.target.value; })} className="h-9 p-1" />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>WhatsApp number (optional)</Label>
+                    <Input value={design.whatsapp || ""} onChange={(e) => updateDesign((d) => { d.whatsapp = e.target.value || undefined; })} placeholder="+234 800 000 0000" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Contact email (optional)</Label>
+                    <Input value={design.contactEmail || ""} onChange={(e) => updateDesign((d) => { d.contactEmail = e.target.value || undefined; })} placeholder="hello@yourbusiness.com" />
+                  </div>
                 </CardContent>
               </Card>
 
               <Card>
                 <CardHeader>
                   <CardTitle>Pages</CardTitle>
-                  <CardDescription>{countPages(design)} page(s) in this website</CardDescription>
+                  <CardDescription>
+                    {countPages(design)} page(s) · {countSections(design)} section(s). Click a page to edit it.
+                  </CardDescription>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="space-y-3">
                   <div className="space-y-1.5">
                     {design.pages.map((p) => (
                       <div
                         key={p.id}
-                        className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm"
+                        className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${activePage?.id === p.id ? "border-orange-500/60 bg-orange-500/5" : "border-border"}`}
                       >
-                        <span className="font-medium">{p.name}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {p.sections.length} section(s)
-                        </span>
+                        <button className="flex-1 min-w-0 text-left" onClick={() => setActivePageId(p.id)}>
+                          <span className="block truncate font-medium">{p.name}</span>
+                          <span className="block text-xs text-muted-foreground">{p.sections.length} section(s) · /{p.slug}</span>
+                        </button>
+                        <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive shrink-0" onClick={() => deletePage(p.id)} disabled={design.pages.length <= 1} aria-label={`Delete ${p.name}`}>
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
                       </div>
                     ))}
                   </div>
-                  <p className="text-xs text-muted-foreground mt-3">
-                    Page and navigation editing arrives in Stage 3.
-                  </p>
+                  <div className="flex gap-2">
+                    <Input value={newPageName} onChange={(e) => setNewPageName(e.target.value)} placeholder="New page name" onKeyDown={(e) => { if (e.key === "Enter") addPage(); }} />
+                    <Button variant="outline" onClick={addPage} disabled={!newPageName.trim()}>
+                      <Plus className="w-4 h-4 mr-1" /> Add page
+                    </Button>
+                  </div>
+                  {activePage && (
+                    <div className="space-y-2 rounded-lg border border-border p-3">
+                      <Label className="text-xs">Rename selected page</Label>
+                      <Input
+                        value={activePage.name}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          const pageId = activePage.id;
+                          updateDesign((draft) => {
+                            const target = draft.pages.find((pg) => pg.id === pageId);
+                            if (!target) return;
+                            target.name = value;
+                            const navItem = draft.nav.find((n) => n.pageId === pageId);
+                            if (navItem) navItem.label = value;
+                          });
+                        }}
+                      />
+                    </div>
+                  )}
                 </CardContent>
               </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Plugins</CardTitle>
+                  <CardDescription>Turn website extras on or off. Changes show in the preview straight away.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {SITE_PLUGINS.map((plugin) => (
+                    <div key={plugin.id} className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-medium">{plugin.name}</p>
+                        <p className="text-xs text-muted-foreground">{plugin.hint}</p>
+                      </div>
+                      <Switch
+                        checked={isPluginEnabled(design, plugin.id)}
+                        onCheckedChange={(checked) => setDesign((prev) => (prev ? setPluginEnabled(prev, plugin.id, checked) : prev))}
+                        aria-label={plugin.name}
+                      />
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+
+              {activePage && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Sections on {activePage.name}</CardTitle>
+                    <CardDescription>{activePage.sections.length} section(s). Edit the words, reorder or remove them.</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="flex gap-2">
+                      <Select value={newSectionType} onValueChange={(v) => setNewSectionType(v as SiteSectionType)}>
+                        <SelectTrigger className="flex-1">
+                          <SelectValue placeholder="Section type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="hero">Hero</SelectItem>
+                          <SelectItem value="about">About text</SelectItem>
+                          <SelectItem value="services">Services list</SelectItem>
+                          <SelectItem value="portfolio">Work list</SelectItem>
+                          <SelectItem value="gallery">Gallery</SelectItem>
+                          <SelectItem value="pricing">Pricing</SelectItem>
+                          <SelectItem value="team">Team</SelectItem>
+                          <SelectItem value="stats">Numbers</SelectItem>
+                          <SelectItem value="process">Steps</SelectItem>
+                          <SelectItem value="features">Features</SelectItem>
+                          <SelectItem value="testimonials">Reviews</SelectItem>
+                          <SelectItem value="faq">FAQ</SelectItem>
+                          <SelectItem value="cta">Call to action</SelectItem>
+                          <SelectItem value="contact">Contact form</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Button variant="outline" onClick={addSection}>
+                        <Plus className="w-4 h-4 mr-1" /> Add section
+                      </Button>
+                    </div>
+
+                    <div className="space-y-3 max-h-[560px] overflow-y-auto pr-1">
+                      {activePage.sections.map((section, idx) => (
+                        <div key={section.id} className="space-y-2 rounded-lg border border-border p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                              {idx + 1}. {section.type}
+                            </p>
+                            <div className="flex gap-1">
+                              <Button variant="ghost" size="sm" onClick={() => moveSection(section.id, -1)} disabled={idx === 0}>Up</Button>
+                              <Button variant="ghost" size="sm" onClick={() => moveSection(section.id, 1)} disabled={idx === activePage.sections.length - 1}>Down</Button>
+                              <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => deleteSection(section.id)} aria-label="Delete section">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Heading</Label>
+                            <Input value={section.heading} onChange={(e) => updateSectionField(section.id, "heading", e.target.value)} />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Supporting line</Label>
+                            <Input value={section.subheading || ""} onChange={(e) => updateSectionField(section.id, "subheading", e.target.value)} placeholder="Optional short line under the heading" />
+                          </div>
+                          {(section.type === "about" || section.type === "hero") && (
+                            <div className="space-y-1">
+                              <Label className="text-xs">Main text</Label>
+                              <Textarea value={section.body || ""} onChange={(e) => updateSectionField(section.id, "body", e.target.value)} className="min-h-[72px]" placeholder="Write the main text here" />
+                            </div>
+                          )}
+                          {(section.type === "services" || section.type === "portfolio" || section.type === "features" || section.type === "process" || section.type === "team" || section.type === "pricing" || section.type === "stats" || section.type === "gallery" || section.type === "testimonials" || section.type === "faq") && (
+                            <div className="space-y-1">
+                              <Label className="text-xs">List items, one per line</Label>
+                              <Textarea value={(section.items || []).join("\n")} onChange={(e) => updateSectionItems(section.id, e.target.value)} className="min-h-[72px]" />
+                            </div>
+                          )}
+                          {(section.type === "hero" || section.type === "cta" || section.type === "contact") && (
+                            <div className="grid grid-cols-2 gap-2">
+                              <div className="space-y-1">
+                                <Label className="text-xs">Button text</Label>
+                                <Input value={section.buttonText || ""} onChange={(e) => updateSectionField(section.id, "buttonText", e.target.value)} />
+                              </div>
+                              <div className="space-y-1">
+                                <Label className="text-xs">Button link</Label>
+                                <Input value={section.buttonLink || ""} onChange={(e) => updateSectionField(section.id, "buttonLink", e.target.value)} placeholder="#contact" />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                      {activePage.sections.length === 0 && (
+                        <p className="text-sm text-muted-foreground text-center py-4">No sections yet. Add one above.</p>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
             </div>
 
             <div className="xl:col-span-8">

@@ -36,6 +36,7 @@ import {
   type LinkedInData,
   type EmailProviderKey,
 } from "@/lib/integrations";
+import { ConnectDialog, type ConnectChoice } from "@/components/connect-dialog";
 import { useSubscription } from "@/hooks/useSubscription";
 import { PLAN_LABELS, PLAN_PRICES } from "@/lib/plans";
 import {
@@ -164,6 +165,7 @@ export default function IntegrationsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [connectOpen, setConnectOpen] = useState(false);
 
   // GSC state
   const [gscStatus, setGscStatus] = useState<GscStatus>(null);
@@ -310,6 +312,21 @@ export default function IntegrationsPage() {
       setError(err?.message || "Could not start sign in. Please try again.");
       setBusyId(null);
     }
+  };
+
+  const handleConnectChoice = async (choice: ConnectChoice) => {
+    setConnectOpen(false);
+    if (choice === "email") {
+      document.getElementById("email-provider")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      setNotice("For email, choose Sender, Brevo or MailerLite below, paste your API key, then tap Connect Email Provider.");
+      return;
+    }
+    if (choice === GA_ID) return startOAuth(GA_ID, startGaConnect);
+    if (choice === GSC_ID) return startOAuth(GSC_ID, startGscConnect);
+    if (choice === FACEBOOK_ID) return startOAuth(FACEBOOK_ID, startFacebookConnect);
+    if (choice === INSTAGRAM_ID) return startOAuth(INSTAGRAM_ID, startInstagramConnect);
+    if (choice === TIKTOK_ID) return startOAuth(TIKTOK_ID, startTikTokConnect);
+    if (choice === LINKEDIN_ID) return startOAuth(LINKEDIN_ID, startLinkedInConnect);
   };
 
   // --- GSC handlers ---------------------------------------------------------
@@ -478,13 +495,26 @@ export default function IntegrationsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Integrations</h1>
-        <p className="text-muted-foreground">
-          Link your accounts here. One click signs you in with the provider and connects it. No
-          setup steps and no connection requests.
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Integrations</h1>
+          <p className="text-muted-foreground">
+            Tap Connect, pick how you want to sign in, and you are done. Google, Facebook,
+            Instagram, TikTok, LinkedIn and email all work the same simple way.
+          </p>
+        </div>
+        <Button onClick={() => setConnectOpen(true)} className="shrink-0">
+          Connect an account
+        </Button>
       </div>
+
+      <ConnectDialog
+        open={connectOpen}
+        onOpenChange={setConnectOpen}
+        onChoose={handleConnectChoice}
+        busy={Boolean(busyId)}
+        canUseSearchConsole={canUseVisibility}
+      />
 
       {error && (
         <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
@@ -630,7 +660,7 @@ export default function IntegrationsPage() {
               ) : (
                 <Button onClick={() => startOAuth(GA_ID, startGaConnect)} disabled={busyId === GA_ID} className="w-full">
                   {busyId === GA_ID ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
-                  {gaRow?.status === "error" ? "Reconnect Google Account" : "Connect Google Account"}
+                  {gaRow?.status === "error" ? "Reconnect with Google" : "Connect with Google"}
                 </Button>
               )}
             </CardFooter>
@@ -768,10 +798,10 @@ export default function IntegrationsPage() {
                   >
                     {busyId === GSC_ID ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
                     {gscRow?.status === "error"
-                      ? "Reconnect Google Account"
+                      ? "Reconnect with Google"
                       : gscRow?.status === "pending"
                         ? "Continue with Google"
-                        : "Connect Google Account"}
+                        : "Connect with Google"}
                   </Button>
                 )}
               </CardFooter>
@@ -988,6 +1018,20 @@ export default function IntegrationsPage() {
                 Connect your Sender, Brevo or MailerLite account. Paste your API key and we verify
                 it with the provider, then store it encrypted on the server.
               </p>
+              <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+                <p className="font-medium text-foreground">What is an API key, in plain words?</p>
+                <p className="mt-1">
+                  Think of it as a private password that lets Ahbee AI send email through your own
+                  account. You copy it from Sender, Brevo or MailerLite, paste it here once, and we
+                  check it works. We store it encrypted on the server and only use it when you
+                  approve a campaign. Never share it in chat or email.
+                </p>
+                <p className="mt-2">
+                  Where to find it: sign in to your provider, open Settings or API settings, create
+                  or copy the API key, then paste it here. Sender, Brevo and MailerLite all have
+                  free plans to start.
+                </p>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge row={emailRow} />
                 <ConnectedSince row={emailRow} />

@@ -119,6 +119,43 @@ export function useAuth() {
     [toast]
   );
 
+  const signInWithGoogle = useCallback(async () => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: new URL("/auth/callback", window.location.origin).href,
+        queryParams: { access_type: "offline", prompt: "consent" },
+      },
+    });
+    if (error) {
+      toast({ title: "Google sign in failed", description: error.message, variant: "destructive" });
+      return { error };
+    }
+    return { error: null };
+  }, [toast]);
+
+  const signInWithOtp = useCallback(
+    async (email: string) => {
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: {
+          emailRedirectTo: new URL("/auth/callback", window.location.origin).href,
+          shouldCreateUser: true,
+        },
+      });
+      if (error) {
+        toast({ title: "Email link failed", description: error.message, variant: "destructive" });
+        return { error };
+      }
+      toast({
+        title: "Check your email",
+        description: "We sent you a sign in link. Open it on this device to finish.",
+      });
+      return { error: null };
+    },
+    [toast]
+  );
+
   const signOut = useCallback(async () => {
     const { error } = await supabase.auth.signOut();
     if (error) {
@@ -219,6 +256,8 @@ export function useAuth() {
     isRecovery,
     signUp,
     signIn,
+    signInWithGoogle,
+    signInWithOtp,
     signOut,
     resetPassword,
     updatePassword,

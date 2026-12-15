@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callOpenRouter } from "@/lib/api";
+import { callAI } from "@/lib/api";
 import {
   Card,
   CardContent,
@@ -102,7 +102,7 @@ export default function EmailMarketing() {
 
   const aiErrorMessage = (err: any, action: string) =>
     err?.message
-      ? `${action} failed: ${err.message}. Check that the server has OPENROUTER_API_KEY configured, then try again.`
+      ? `${action} failed: ${err.message}. Check that the server has Gemini connected, then try again.`
       : `${action} failed. Please try again.`;
 
   const generateSubjectLine = async () => {
@@ -110,7 +110,7 @@ export default function EmailMarketing() {
     setGeneratingSubject(true);
     setError(null);
     try {
-      const response = await callOpenRouter(
+      const response = await callAI(
         [
           {
             role: "system",
@@ -140,7 +140,7 @@ export default function EmailMarketing() {
     setGeneratingContent(true);
     setError(null);
     try {
-      const response = await callOpenRouter(
+      const response = await callAI(
         [
           {
             role: "system",
@@ -377,6 +377,15 @@ export default function EmailMarketing() {
                 Emails are not sent automatically. Connect your Sender, Brevo or MailerLite
                 account in Integrations and approve sending before anything is delivered.
               </p>
+              <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+                <p className="font-medium text-foreground">New to API keys?</p>
+                <p className="mt-1">
+                  An API key is like a private password for sending email through your own account.
+                  Copy it from Sender, Brevo or MailerLite settings, paste it once in Integrations,
+                  and Ahbee AI will check it and keep it encrypted. You stay in control because
+                  nothing sends until you approve it.
+                </p>
+              </div>
 
               <div className="flex gap-2">
                 <Button

@@ -1,56 +1,377 @@
 "use client";
 
-import { Link } from "react-router-dom";
-import { Megaphone, Sparkles } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/lib/supabase";
+import {
+  listMyAds,
+  listActiveAds,
+  createAd,
+  updateAdStatus,
+  deleteAd,
+  AD_KINDS,
+  type AdKind,
+  type AdStatus,
+  type Advertisement,
+} from "@/lib/advertisements";
+import { AdCard, type AdItem } from "@/components/ad-card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { FeatureGate } from "@/components/subscription/feature-gate";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Megaphone,
+  Upload,
+  Loader2,
+  AlertTriangle,
+  CheckCircle2,
+  Trash2,
+  Pause,
+  Play,
+  ImagePlus,
+} from "lucide-react";
+
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+
+const sampleParagraphs = [
+  "When you ask the assistant for ideas, it answers in short blocks of text so the advice stays easy to scan. A sponsored card can sit between those blocks when it genuinely fits what you are working on.",
+  "That is the idea here. Businesses upload a product, service, brand or offer once. Ahbee Advertising shows it as a clearly labelled card between text, never hidden and never pretending to be part of the answer.",
+];
 
 export default function BrandSpotlightPage() {
+  const { user } = useAuth();
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const [myAds, setMyAds] = useState<Advertisement[]>([]);
+  const [activeAds, setActiveAds] = useState<AdItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+
+  const [title, setTitle] = useState("");
+  const [kind, setKind] = useState<AdKind>("product");
+  const [description, setDescription] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
+  const [priceLabel, setPriceLabel] = useState("");
+  const [category, setCategory] = useState("");
+  const [status, setStatus] = useState<AdStatus>("active");
+
+  const load = async () => {
+    if (!user) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const [mine, active] = await Promise.all([listMyAds(user.id), listActiveAds(12)]);
+      setMyAds(mine);
+      setActiveAds(active);
+    } catch (err: any) {
+      setError(err?.message || "Could not load advertisements.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (user) void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  const handleImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !user) return;
+    if (!file.type.startsWith("image/")) {
+      setError("Please choose an image file such as JPG, PNG or WebP.");
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setError("Image must be 3 MB or smaller.");
+      return;
+    }
+    setUploadingImage(true);
+    setError(null);
+    try {
+      const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+      const path = `${user.id}/ad-${Date.now()}.${ext}`;
+      const { error: uploadError } = await supabase.storage
+        .from("avatars")
+        .upload(path, file, { upsert: true, cacheControl: "3600" });
+      if (uploadError) throw uploadError;
+      const { data } = supabase.storage.from("avatars").getPublicUrl(path);
+      setImageUrl(data.publicUrl);
+      setNotice("Image uploaded. It will appear on your ad card.");
+    } catch (err: any) {
+      setError(err?.message || "Could not upload the image. You can paste an image link instead.");
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const handleCreate = async () => {
+    if (!user || !title.trim()) return;
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await createAd({
+        userId: user.id,
+        title,
+        kind,
+        description: description || null,
+        imageUrl: imageUrl || null,
+        linkUrl: linkUrl || null,
+        priceLabel: priceLabel || null,
+        category: category || null,
+        status,
+      });
+      setTitle("");
+      setDescription("");
+      setImageUrl("");
+      setLinkUrl("");
+      setPriceLabel("");
+      setCategory("");
+      setNotice(
+        status === "active"
+          ? "Your ad is live. It can now appear as a sponsored card between text."
+          : "Saved as a draft. Make it active when you are ready."
+      );
+      await load();
+    } catch (err: any) {
+      setError(err?.message || "Could not save your ad. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleStatus = async (ad: Advertisement) => {
+    const next: AdStatus = ad.status === "active" ? "paused" : "active";
+    try {
+      await updateAdStatus(ad.id, next);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || "Could not update the ad.");
+    }
+  };
+
+  const removeAd = async (ad: Advertisement) => {
+    if (!window.confirm(`Delete "${ad.title}"? This cannot be undone.`)) return;
+    try {
+      await deleteAd(ad.id);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || "Could not delete the ad.");
+    }
+  };
+
+  const previewAd: AdItem = {
+    id: "preview",
+    title: title.trim() || "Your product or service name",
+    kind,
+    description: description.trim() || "A short, honest line about what you offer and who it helps.",
+    image_url: imageUrl || null,
+    link_url: linkUrl || null,
+    price_label: priceLabel || null,
+    category: category || null,
+  };
+
+  const feedAds = activeAds.length > 0 ? activeAds : [previewAd];
+
   return (
-    <FeatureGate
-      feature="brand_spotlight"
-      title="Ahbee advertising opportunities"
-      description="Ahbee advertising opportunities are a Business Pro feature ($15/month). Upgrade to unlock advertising placements."
-    >
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold">Ahbee advertising opportunities</h1>
-          <p className="text-muted-foreground">
-            Advertising opportunities for Business Pro members
-          </p>
+    <div className="space-y-6">
+      <div>
+        <h1 className="flex items-center gap-2 text-2xl font-bold">
+          <Megaphone className="h-6 w-6 text-orange-500" /> Ahbee Advertising
+        </h1>
+        <p className="text-muted-foreground">
+          Upload a product, service, brand, business or offer. Live ads appear as sponsored cards
+          between blocks of text, clearly labelled, just like ads inside chat answers.
+        </p>
+      </div>
+
+      {error && (
+        <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+          <p className="text-destructive">{error}</p>
+        </div>
+      )}
+      {notice && (
+        <div className="flex items-start gap-3 rounded-lg border border-green-500/40 bg-green-500/10 p-3 text-sm">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600" />
+          <p>{notice}</p>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-5">
+          <Card>
+            <CardHeader>
+              <CardTitle>Upload something to promote</CardTitle>
+              <CardDescription>
+                Keep it honest and specific. One clear offer works better than a long pitch.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="ad-title">Title</Label>
+                <Input id="ad-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Handmade leather tote bags" />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <Label>Type</Label>
+                  <Select value={kind} onValueChange={(v) => setKind(v as AdKind)}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Choose a type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {AD_KINDS.map((k) => (
+                        <SelectItem key={k.value} value={k.value}>{k.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Category (optional)</Label>
+                  <Input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. Fashion" />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="ad-desc">Short description</Label>
+                <Textarea id="ad-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What is it, who is it for, and why should someone care?" className="min-h-[84px]" />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Image</Label>
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" onClick={() => fileRef.current?.click()} disabled={uploadingImage} className="shrink-0">
+                    {uploadingImage ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImagePlus className="mr-2 h-4 w-4" />}
+                    Upload image
+                  </Button>
+                  <Input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="...or paste an image link" />
+                </div>
+                <p className="text-xs text-muted-foreground">JPG, PNG or WebP up to 3 MB. Square images look best.</p>
+                <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleImage} />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <Label htmlFor="ad-link">Link (optional)</Label>
+                  <Input id="ad-link" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://yourbusiness.com" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="ad-price">Price label (optional)</Label>
+                  <Input id="ad-price" value={priceLabel} onChange={(e) => setPriceLabel(e.target.value)} placeholder="e.g. From ₦25,000" />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Start as</Label>
+                <Select value={status} onValueChange={(v) => setStatus(v as AdStatus)}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="active">Active, show it now</SelectItem>
+                    <SelectItem value="draft">Draft, save for later</SelectItem>
+                    <SelectItem value="paused">Paused</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <Button onClick={handleCreate} disabled={saving || !title.trim()} className="w-full py-3">
+                {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+                {status === "active" ? "Publish ad" : "Save ad"}
+              </Button>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Your uploads</CardTitle>
+              <CardDescription>{myAds.length} ad(s) saved to your account</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : myAds.length === 0 ? (
+                <p className="py-4 text-center text-sm text-muted-foreground">
+                  Nothing uploaded yet. Your first ad will appear here.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {myAds.map((ad) => (
+                    <div key={ad.id} className="rounded-xl border border-border p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium">{ad.title}</p>
+                          <p className="text-xs capitalize text-muted-foreground">
+                            {ad.kind}
+                            {ad.category ? ` · ${ad.category}` : ""}
+                          </p>
+                        </div>
+                        <Badge variant={ad.status === "active" ? "default" : ad.status === "paused" ? "secondary" : "outline"}>
+                          {ad.status}
+                        </Badge>
+                      </div>
+                      <div className="mt-3 flex gap-2">
+                        <Button variant="outline" size="sm" onClick={() => toggleStatus(ad)}>
+                          {ad.status === "active" ? <><Pause className="mr-1 h-3.5 w-3.5" /> Pause</> : <><Play className="mr-1 h-3.5 w-3.5" /> Make active</>}
+                        </Button>
+                        <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => removeAd(ad)}>
+                          <Trash2 className="mr-1 h-3.5 w-3.5" /> Delete
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Megaphone className="h-5 w-5 text-orange-500" />
-              Ahbee advertising opportunities
-            </CardTitle>
-            <CardDescription>
-              Business Pro includes access to Ahbee advertising opportunities.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              As a Business Pro member you are eligible for Ahbee advertising opportunities.
-              Placements are arranged directly with the Ahbee Agency team — reach out to discuss
-              current availability for your brand.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button asChild>
-                <a href="https://ahbeeagency.com" target="_blank" rel="noopener noreferrer">
-                  <Sparkles className="mr-2 h-4 w-4" />
-                  Contact Ahbee Agency
-                </a>
-              </Button>
-              <Button variant="outline" asChild>
-                <Link to="/pricing">Review Business Pro benefits</Link>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="lg:col-span-7">
+          <Card>
+            <CardHeader>
+              <CardTitle>How it looks between text</CardTitle>
+              <CardDescription>
+                This preview uses your live ads when you have them, otherwise the card you are typing.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="mx-auto max-w-xl space-y-4 rounded-2xl border border-border bg-muted/30 p-5">
+                <p className="text-sm leading-relaxed text-muted-foreground">{sampleParagraphs[0]}</p>
+                <AdCard ad={feedAds[0]} className="bg-background" />
+                <p className="text-sm leading-relaxed text-muted-foreground">{sampleParagraphs[1]}</p>
+                {feedAds[1] && <AdCard ad={feedAds[1]} className="bg-background" />}
+                <p className="text-center text-[11px] text-muted-foreground">
+                  Sponsored cards are always labelled. They never change the answer itself.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       </div>
-    </FeatureGate>
+    </div>
   );
 }

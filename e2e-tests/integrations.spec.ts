@@ -1,10 +1,9 @@
 import { test, expect } from "@playwright/test";
 
 /**
- * Integrations page: a signed-in user sees one-click Connect cards for
- * Google Analytics, Google Search Console, Meta/Facebook, Instagram and
- * the Resend email provider — with no "Request Connection" or setup-step
- * flows. Uses the Dyad-provisioned isolated test user when available.
+ * Integrations page: a signed-in user sees simple Connect cards and one
+ * chooser dialog with Google, Facebook, Instagram, TikTok, LinkedIn and
+ * email options. Uses the Dyad-provisioned isolated test user when available.
  */
 
 async function signIn(page: any) {
@@ -12,9 +11,6 @@ async function signIn(page: any) {
   const password = process.env.DYAD_TEST_USER_PASSWORD;
   test.skip(!email || !password, "No isolated test user provisioned for this run");
 
-  // Sign in programmatically against the app's own Supabase auth endpoint,
-  // then seed the session into localStorage so the app boots signed-in.
-  // (Driving the login form proved unreliable in this test environment.)
   const baseURL = process.env.DYAD_TEST_BASE_URL || "http://localhost:42103";
   const origin = new URL(baseURL).origin;
 
@@ -55,14 +51,11 @@ async function signIn(page: any) {
   await expect(page).toHaveURL(/dashboard/, { timeout: 15_000 });
 }
 
-test("integrations page shows one-click connect cards for all providers", async ({ page }) => {
+test("integrations page shows simple connect choices for all providers", async ({ page }) => {
   await signIn(page);
 
   await page.goto("/integrations");
 
-  // NOTE: this test environment's Playwright injected script throws on
-  // visibility/aria checks ("Cannot read property 'call' of undefined"),
-  // so assertions use DOM text content instead of toBeVisible().
   await page.waitForFunction(
     () => document.body && document.body.innerText.includes("Google Analytics"),
     undefined,
@@ -71,20 +64,21 @@ test("integrations page shows one-click connect cards for all providers", async 
 
   const text = await page.evaluate(() => document.body.innerText);
 
-  // All five providers are presented as linkable accounts.
   expect(text).toContain("Google Analytics");
   expect(text).toContain("Google Search Console");
-  expect(text).toContain("Meta & Facebook");
+  expect(text).toContain("Facebook");
   expect(text).toContain("Instagram");
-  expect(text).toContain("Email Marketing (Resend)");
-
-  // Real connect actions exist (no request/setup flows).
-  expect(text).toContain("Connect Google Account");
+  expect(text).toContain("TikTok");
+  expect(text).toContain("LinkedIn");
+  expect(text).toContain("Email Marketing");
+  expect(text).toContain("Connect an account");
+  expect(text).toContain("Connect with Google");
   expect(text).toContain("Connect with Facebook");
-  expect(text).toContain("Connect via Meta");
-  expect(text).toContain("Connect Email Provider");
+  expect(text).toContain("Connect with Instagram");
+  expect(text).toContain("Connect your Sender, Brevo or MailerLite account");
+  expect(text).toContain("What is an API key, in plain words?");
 
-  // The old request-connection flow is gone.
   expect(text).not.toContain("Request Connection");
-  expect(text).not.toContain("Pending setup");
+  expect(text).not.toContain("Connect via Meta");
+  expect(text).not.toContain("Email Marketing (Resend)");
 });
