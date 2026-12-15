@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { cancelPaddleSubscription, type PlanKey } from "@/lib/paddle";
 import {
-  startPaystackCheckout,
+  HOSTED_PAYSTACK_LINKS,
   cancelPaystackSubscription,
 } from "@/lib/paystack";
 import { PLAN_FEATURES, PLAN_LABELS, PLAN_PRICES_NGN, normalizePlan } from "@/lib/plans";
@@ -224,22 +224,12 @@ export default function SettingsPage() {
     saveSettings({ notifications, preferences, privacy: next }, "Privacy settings saved");
   };
 
-  // Checkout is initialized on the server with ALL Paystack channels
-  // (every bank, card, USSD, QR, mobile money) — never the limited
-  // hosted payment links. The server returns the Paystack checkout URL.
-  const handlePaystackCheckout = async (plan: PlanKey) => {
+  // Checkout opens the hosted Paystack payment link for the plan, so
+  // customers can pay without any server API credentials being needed
+  // just to reach the payment page.
+  const handlePaystackCheckout = (plan: PlanKey) => {
     setCheckoutPlan(plan);
-    try {
-      const authorizationUrl = await startPaystackCheckout(plan);
-      window.location.href = authorizationUrl;
-    } catch (err: any) {
-      toast({
-        title: "Could not start checkout",
-        description: err?.message || "Please try again in a moment.",
-        variant: "destructive",
-      });
-      setCheckoutPlan(null);
-    }
+    window.location.href = HOSTED_PAYSTACK_LINKS[plan];
   };
 
   const handleCancelSubscription = async () => {

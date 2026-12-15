@@ -3,12 +3,10 @@ import { getFreshAccessToken } from "@/lib/supabase";
 export type PlanKey = "growth" | "business_pro";
 
 /**
- * @deprecated Hosted Paystack payment links are no longer used for
- * checkout. Their bank/channel list is fixed in the Paystack dashboard,
- * which limited which banks customers could pay with. Checkout now goes
- * through the server (`startPaystackCheckout`), which initializes the
- * transaction with ALL Paystack channels (card, bank, USSD, QR, mobile
- * money, bank transfer). Kept only so any stale import still compiles.
+ * Hosted Paystack payment links. Checkout redirects straight to these
+ * pages, so opening checkout never requires Paystack API credentials
+ * on the server. Subscription activation after payment is still
+ * confirmed server-side by the existing verify/webhook flow.
  */
 export const HOSTED_PAYSTACK_LINKS: Record<PlanKey, string> = {
   growth: "https://paystack.shop/pay/ldagtt20mb",

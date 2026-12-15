@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { getBillingStatus } from "@/lib/billing";
 import {
-  startPaystackCheckout,
+  HOSTED_PAYSTACK_LINKS,
   type PlanKey as PaystackPlanKey,
 } from "@/lib/paystack";
 import {
@@ -93,25 +93,17 @@ export default function PricingPage() {
     };
   }, [isAuthenticated]);
 
-  // Checkout is initialized on the server with ALL Paystack channels
-  // (every bank, card, USSD, QR, mobile money) — never the limited
-  // hosted payment links. The server returns the Paystack checkout URL.
-  const handlePaystackCheckout = async (plan: PaystackPlanKey) => {
+  // Checkout opens the hosted Paystack payment link for the plan, so
+  // customers can pay without any server API credentials being needed
+  // just to reach the payment page.
+  const handlePaystackCheckout = (plan: PaystackPlanKey) => {
     if (!isAuthenticated) {
       navigate("/auth/login");
       return;
     }
     setCheckoutError(null);
     setCheckoutPlan(plan);
-    try {
-      const authorizationUrl = await startPaystackCheckout(plan);
-      window.location.href = authorizationUrl;
-    } catch (err: any) {
-      setCheckoutError(
-        err?.message || "Could not start Paystack checkout. Please try again."
-      );
-      setCheckoutPlan(null);
-    }
+    window.location.href = HOSTED_PAYSTACK_LINKS[plan];
   };
 
   return (
@@ -258,7 +250,7 @@ export default function PricingPage() {
                     {checkoutPlan === plan.key ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Opening Paystack checkout…
+                        Opening Paystack checkout...
                       </>
                     ) : isAuthenticated ? (
                       `Checkout with Paystack (${plan.price}/mo)`
