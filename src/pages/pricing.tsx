@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { getBillingStatus } from "@/lib/billing";
 import {
-  startPaystackCheckout,
+  HOSTED_PAYSTACK_LINKS,
   type PlanKey as PaystackPlanKey,
 } from "@/lib/paystack";
 import {
@@ -68,8 +68,6 @@ export default function PricingPage() {
   const [searchParams] = useSearchParams();
   const [currentPlan, setCurrentPlan] = useState<string | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
-  const [checkoutPlan, setCheckoutPlan] = useState<PaystackPlanKey | null>(null);
-  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   const checkoutResult = searchParams.get("checkout");
 
@@ -92,25 +90,12 @@ export default function PricingPage() {
     };
   }, [isAuthenticated]);
 
-  // Server-initialized Paystack checkout with ALL banks/channels enabled
-  // (see PAYSTACK_ALL_CHANNELS on the server) — never the limited hosted
-  // payment-page links.
-  const handlePaystackCheckout = async (plan: PaystackPlanKey) => {
+  const handlePaystackCheckout = (plan: PaystackPlanKey) => {
     if (!isAuthenticated) {
       navigate("/auth/login");
       return;
     }
-    setCheckoutError(null);
-    setCheckoutPlan(plan);
-    try {
-      const authorizationUrl = await startPaystackCheckout(plan);
-      window.location.href = authorizationUrl;
-    } catch (err: any) {
-      setCheckoutError(
-        err?.message || "Could not start Paystack checkout. Please try again."
-      );
-      setCheckoutPlan(null);
-    }
+    window.location.href = HOSTED_PAYSTACK_LINKS[plan];
   };
 
   return (
@@ -146,12 +131,6 @@ export default function PricingPage() {
             subscription was activated. If you were charged, please contact support
             with your Paystack receipt — we will reconcile it right away.
           </p>
-        </div>
-      )}
-      {checkoutError && (
-        <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
-          <p>{checkoutError}</p>
         </div>
       )}
       {checkoutResult === "cancelled" && (
@@ -251,14 +230,12 @@ export default function PricingPage() {
                 ) : (
                   <Button
                     className="w-full"
-                    disabled={authLoading || statusLoading || checkoutPlan !== null}
+                    disabled={authLoading || statusLoading}
                     onClick={() => handlePaystackCheckout(plan.key)}
                   >
-                    {checkoutPlan === plan.key
-                      ? "Opening Paystack checkout..."
-                      : isAuthenticated
-                        ? `Checkout with Paystack — ${plan.price}/mo`
-                        : "Sign in to upgrade"}
+                    {isAuthenticated
+                      ? `Checkout with Paystack — ${plan.price}/mo`
+                      : "Sign in to upgrade"}
                   </Button>
                 )}
               </CardFooter>

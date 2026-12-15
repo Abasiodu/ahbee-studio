@@ -5,30 +5,6 @@ import { getServiceClient } from "./gsc";
 export const PAYSTACK_PROVIDER = "paystack";
 export const PAYSTACK_API_BASE = "https://api.paystack.co";
 
-/**
- * Every payment channel Paystack supports for NGN checkouts, requested
- * explicitly on each transaction initialization so customers see ALL
- * banks and payment methods — never a limited subset:
- * - card: all Nigerian (and international) cards
- * - bank: bank account / transfer via every supported Nigerian bank
- * - ussd: USSD codes for all major Nigerian banks
- * - qr: QR code payments
- * - mobile_money: mobile money (where available)
- * - bank_transfer: dedicated virtual account transfer from any bank
- * - eft: EFT (where available)
- * Paystack silently ignores channels not enabled on the account, so
- * listing all of them is safe and guarantees nothing is filtered out.
- */
-export const PAYSTACK_ALL_CHANNELS = [
-  "card",
-  "bank",
-  "ussd",
-  "qr",
-  "mobile_money",
-  "bank_transfer",
-  "eft",
-] as const;
-
 // NGN amounts in kobo (100 kobo = ₦1).
 // Growth: ₦15,000/month (~$10) · Business Pro: ₦22,500/month (~$15)
 export const PLANS = {

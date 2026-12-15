@@ -3,7 +3,6 @@ import { readBody, createError, getRequestURL } from "nitro/h3";
 import { verifyUser, getServiceClient } from "../../../../utils/gsc";
 import {
   PLANS,
-  PAYSTACK_ALL_CHANNELS,
   paystackFetch,
   ensurePaystackPlanCode,
   getSubscriptionRow,
@@ -55,8 +54,6 @@ export default defineHandler(async (event) => {
       amount: plan.amountKobo,
       currency: plan.currency,
       plan: planCode, // <-- recurring monthly subscription
-      // All banks / all payment channels — never a limited subset.
-      channels: [...PAYSTACK_ALL_CHANNELS],
       reference,
       callback_url: `${origin}/api/billing/paystack/verify`,
       metadata: {
