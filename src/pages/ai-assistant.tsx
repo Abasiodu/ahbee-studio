@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callAIStream, toUserFacingAiMessage } from "@/lib/api";
+import { callAIStream } from "@/lib/api";
 import { AiText } from "@/components/ai-text";
 import { getGscStatus, getGscData } from "@/lib/gsc";
 import { isAdminEmail } from "@/lib/admin";
@@ -21,7 +21,6 @@ import {
   Copy,
   Check,
   Trash2,
-  AlertTriangle,
   PanelLeftOpen,
   Search,
 } from "lucide-react";
@@ -47,7 +46,6 @@ export default function AIAssistant() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingConversations, setLoadingConversations] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [showListMobile, setShowListMobile] = useState(false);
   const [gscConnected, setGscConnected] = useState(false);
@@ -101,14 +99,11 @@ export default function AIAssistant() {
   const loadConversations = async () => {
     if (!user) return;
     setLoadingConversations(true);
-    const { data, error: loadError } = await supabase
+    const { data } = await supabase
       .from("ai_conversations")
       .select("*")
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false });
-    if (loadError) {
-      setError(`Could not load your conversations: ${loadError.message}`);
-    }
     setConversations(data || []);
     setLoadingConversations(false);
   };
@@ -126,13 +121,11 @@ export default function AIAssistant() {
     setActiveConversation(null);
     setMessages([]);
     setInput("");
-    setError(null);
     setShowListMobile(false);
   };
 
   const selectConversation = (conv: any) => {
     setActiveConversation(conv);
-    setError(null);
     setShowListMobile(false);
     loadMessages(conv.id);
   };
@@ -170,7 +163,6 @@ export default function AIAssistant() {
       const text = (presetText ?? input).trim();
       if (!text || !user || loading) return;
 
-      setError(null);
       const userMessage: ChatMessage = { role: "user", content: text };
       const history = [...messages, userMessage];
       setMessages(history);
@@ -247,8 +239,9 @@ export default function AIAssistant() {
             .eq("id", conversationId);
           loadConversations();
         }
-      } catch (err: any) {
-        setError(toUserFacingAiMessage(err, "The AI request failed. Please try again."));
+      } catch {
+        // No error banners in the assistant: if a reply fails, keep the
+        // conversation as-is and let the user simply ask again.
         setMessages(history);
       } finally {
         setLoading(false);
@@ -412,13 +405,6 @@ export default function AIAssistant() {
                 )}
                 Analyse Search Console data
               </Button>
-            </div>
-          )}
-
-          {error && (
-            <div className="mx-4 mt-4 flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
-              <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
-              <p className="text-destructive">{error}</p>
             </div>
           )}
 
