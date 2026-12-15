@@ -1,15 +1,14 @@
 import { defineHandler } from "nitro";
 import { createError, readBody } from "nitro/h3";
-import { GA_PROVIDER, getServiceClient, verifyUser } from "../../../../utils/integrations";
+import { GA_PROVIDER, verifyUserWithClient } from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
+  const { userId, supabase } = await verifyUserWithClient(event);
   const body = await readBody<{ propertyId?: string; propertyName?: string }>(event);
   if (!body?.propertyId) {
     throw createError({ statusCode: 400, statusMessage: "propertyId is required" });
   }
 
-  const supabase = getServiceClient();
   const { error } = await supabase
     .from("integrations")
     .update({

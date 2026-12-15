@@ -7,9 +7,10 @@ import {
   fetchLinkedInProfile,
   getAppOrigin,
   getServiceClient,
+  hasServiceRoleKey,
   LINKEDIN_PROVIDER,
   setIntegrationError,
-} from "../../../../../utils/integrations";
+} from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
   const query = getQuery(event) as { code?: string; state?: string; error?: string };
@@ -25,13 +26,14 @@ export default defineHandler(async (event) => {
     return fail("Missing authorization code from LinkedIn. Please try connecting again.");
   }
 
-  const userId = await consumeOAuthState(query.state, LINKEDIN_PROVIDER);
+  const supabase = hasServiceRoleKey() ? getServiceClient() : null;
+  const userId = await consumeOAuthState(query.state, LINKEDIN_PROVIDER, supabase || undefined);
   if (!userId) {
     return fail("Your LinkedIn sign in session expired. Please sign in and try again.");
   }
 
   const redirectUri = `${origin}/api/integrations/linkedin/callback`;
-  const supabase = getServiceClient();
+  const db = supabase || getServiceClient();
   const nowIso = new Date().toISOString();
 
   try {
@@ -43,7 +45,7 @@ export default defineHandler(async (event) => {
       profile.name ||
       "LinkedIn account";
 
-    const { error: liError } = await supabase.from("integrations").upsert(
+    const { error: liError } = await db.from("integrations").upsert(
       {
         user_id: userId,
         provider: LINKEDIN_PROVIDER,
@@ -62,7 +64,7 @@ export default defineHandler(async (event) => {
     );
     if (liError) throw new Error(liError.message);
   } catch (err: any) {
-    await setIntegrationError(userId, LINKEDIN_PROVIDER, err?.message || "LinkedIn connection failed");
+    await setIntegrationError(userId, LINKEDIN_PROVIDER, err?.message || "LinkedIn connection failed", supabase || undefined);
     return fail(`Could not complete LinkedIn sign in: ${err?.message || "Connection failed"}`);
   }
 

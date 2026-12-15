@@ -1,12 +1,14 @@
 import { defineHandler } from "nitro";
-import { GA_PROVIDER, googleApiFetch, verifyUser } from "../../../../utils/integrations";
+import { GA_PROVIDER, googleApiFetch, verifyUserWithClient } from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
+  const { userId, supabase } = await verifyUserWithClient(event);
   const data = await googleApiFetch(
     userId,
     GA_PROVIDER,
-    "https://analyticsadmin.googleapis.com/v1beta/accountSummaries"
+    "https://analyticsadmin.googleapis.com/v1beta/accountSummaries",
+    undefined,
+    supabase
   );
   const properties: Array<{ id: string; name: string; account: string }> = [];
   for (const account of data.accountSummaries || []) {

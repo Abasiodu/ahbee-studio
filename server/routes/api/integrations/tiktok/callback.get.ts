@@ -7,9 +7,10 @@ import {
   fetchTikTokProfile,
   getAppOrigin,
   getServiceClient,
+  hasServiceRoleKey,
   setIntegrationError,
   TIKTOK_PROVIDER,
-} from "../../../../../utils/integrations";
+} from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
   const query = getQuery(event) as { code?: string; state?: string; error?: string };
@@ -25,20 +26,21 @@ export default defineHandler(async (event) => {
     return fail("Missing authorization code from TikTok. Please try connecting again.");
   }
 
-  const userId = await consumeOAuthState(query.state, TIKTOK_PROVIDER);
+  const supabase = hasServiceRoleKey() ? getServiceClient() : null;
+  const userId = await consumeOAuthState(query.state, TIKTOK_PROVIDER, supabase || undefined);
   if (!userId) {
     return fail("Your TikTok sign in session expired. Please sign in and try again.");
   }
 
   const redirectUri = `${origin}/api/integrations/tiktok/callback`;
-  const supabase = getServiceClient();
+  const db = supabase || getServiceClient();
   const nowIso = new Date().toISOString();
 
   try {
     const tokens = await exchangeTikTokCode(query.code, redirectUri);
     const profile = await fetchTikTokProfile(tokens.access_token).catch(() => ({}));
 
-    const { error: ttError } = await supabase.from("integrations").upsert(
+    const { error: ttError } = await db.from("integrations").upsert(
       {
         user_id: userId,
         provider: TIKTOK_PROVIDER,
@@ -56,7 +58,7 @@ export default defineHandler(async (event) => {
     );
     if (ttError) throw new Error(ttError.message);
   } catch (err: any) {
-    await setIntegrationError(userId, TIKTOK_PROVIDER, err?.message || "TikTok connection failed");
+    await setIntegrationError(userId, TIKTOK_PROVIDER, err?.message || "TikTok connection failed", supabase || undefined);
     return fail(`Could not complete TikTok sign in: ${err?.message || "Connection failed"}`);
   }
 

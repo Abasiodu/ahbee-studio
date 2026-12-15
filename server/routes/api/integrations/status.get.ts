@@ -1,9 +1,8 @@
 import { defineHandler } from "nitro";
-import { getServiceClient, toPublicStatus, verifyUser } from "../../../utils/integrations";
+import { toPublicStatus, verifyUserWithClient } from "../../../utils/integrations";
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
-  const supabase = getServiceClient();
+  const { userId, supabase } = await verifyUserWithClient(event);
   const { data, error } = await supabase
     .from("integrations")
     .select("*")

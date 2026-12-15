@@ -3,11 +3,11 @@ import {
   getIntegrationRow,
   TIKTOK_PROVIDER,
   toPublicStatus,
-  verifyUser,
-} from "../../../../../utils/integrations";
+  verifyUserWithClient,
+} from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
-  const row = await getIntegrationRow(userId, TIKTOK_PROVIDER);
+  const { userId, supabase } = await verifyUserWithClient(event);
+  const row = await getIntegrationRow(userId, TIKTOK_PROVIDER, supabase);
   return { tiktok: toPublicStatus(row) };
 });

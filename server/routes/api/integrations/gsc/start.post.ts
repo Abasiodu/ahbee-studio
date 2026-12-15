@@ -4,25 +4,23 @@ import {
   createOAuthState,
   getAppOrigin,
   getGoogleConfig,
-  getServiceClient,
   GSC_PROVIDER,
   GSC_SCOPE,
-  verifyUser,
-} from "../../../../utils/gsc";
+  upsertIntegrationPending,
+  verifyUserWithClient,
+} from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
   const { clientId } = getGoogleConfig();
 
   // Authenticate via the Authorization: Bearer header — the access token
-  // is never placed in a URL. verifyUser logs the underlying Supabase
-  // error (never the token) and maps API-key misconfiguration to 503.
-  const userId = await verifyUser(event);
+  // is never placed in a URL.
+  const { userId, supabase } = await verifyUserWithClient(event);
 
   // TEMPORARY (pre-launch testing): visibility plan gate removed.
   // Restore `await requirePlan(userId, "business_pro")` before launch.
 
   // Mark the integration as pending while the user completes OAuth.
-  const supabase = getServiceClient();
   const { error: upsertError } = await supabase.from("integrations").upsert(
     {
       user_id: userId,
@@ -42,7 +40,7 @@ export default defineHandler(async (event) => {
   }
 
   // Random single-use state nonce (only its hash is stored server-side).
-  const state = await createOAuthState(userId);
+  const state = await createOAuthState(userId, GSC_PROVIDER, supabase);
   const redirectUri = `${getAppOrigin(event)}/api/integrations/gsc/callback`;
 
   const params = new URLSearchParams({

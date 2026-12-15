@@ -241,7 +241,7 @@ export default function ProfilePage() {
             <User className="h-5 w-5 text-orange-500" /> Personal information
           </CardTitle>
           <CardDescription>
-            Your name, agency and profile picture. Only you can edit this record.
+            Your name, company/brand and profile picture. Only you can edit this record.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -307,7 +307,7 @@ export default function ProfilePage() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="agencyName">
-                  <Building2 className="mr-1 inline h-3.5 w-3.5" /> Agency name
+                  <Building2 className="mr-1 inline h-3.5 w-3.5" /> Company/Brand name
                 </Label>
                 <Input
                   id="agencyName"

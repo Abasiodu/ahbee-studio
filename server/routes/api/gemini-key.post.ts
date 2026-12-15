@@ -1,7 +1,7 @@
 import { defineHandler } from "nitro";
 import { readBody, createError } from "nitro/h3";
-import { verifyUser, getServiceClient, encryptSecret } from "../utils/integrations";
-import { verifyGeminiKey } from "../utils/gemini";
+import { verifyUserWithClient, encryptSecret } from "../../utils/integrations";
+import { verifyGeminiKey } from "../../utils/gemini";
 
 /**
  * Save or remove the signed in user own Gemini key.
@@ -9,9 +9,8 @@ import { verifyGeminiKey } from "../utils/gemini";
  * server. It is never returned to the browser.
  */
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
+  const { userId, supabase } = await verifyUserWithClient(event);
   const body = await readBody<{ apiKey?: string; remove?: boolean }>(event);
-  const supabase = getServiceClient();
 
   if (body?.remove) {
     const { error } = await supabase
@@ -19,6 +18,7 @@ export default defineHandler(async (event) => {
       .update({ gemini_api_key_encrypted: null, gemini_api_key: null, updated_at: new Date().toISOString() })
       .eq("id", userId);
     if (error) {
+      console.error("[gemini-key] remove failed:", error.message);
       throw createError({ statusCode: 500, statusMessage: "Could not remove the saved Gemini key." });
     }
     return { ok: true, connected: false };

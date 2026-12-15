@@ -23,7 +23,7 @@ const tools = [
   {
     icon: Bot,
     title: "AI Assistant",
-    text: "Ask for a plan, a strategy or a quick second opinion. Gemini writes the answer and your chats stay saved in your account.",
+    text: "Ask for a plan, a strategy or a quick second opinion. The assistant writes the answer and your chats stay saved in your account.",
     href: "/ai-assistant",
   },
   {
@@ -47,13 +47,13 @@ const tools = [
   {
     icon: Mail,
     title: "Email Marketing",
-    text: "Draft campaigns with help from Gemini, then send through your own Sender, Brevo or MailerLite account when you are ready.",
+    text: "Draft campaigns with help from the assistant, then send through your own Sender, Brevo or MailerLite account when you are ready.",
     href: "/email-marketing",
   },
   {
     icon: BarChart3,
     title: "Reports",
-    text: "Keep your numbers in one place and ask Gemini to explain what changed and what to do next.",
+    text: "Keep your numbers in one place and ask the assistant to explain what changed and what to do next.",
     href: "/reports",
   },
   {
@@ -165,15 +165,15 @@ export default function Index() {
           <div className="grid items-center gap-12 lg:grid-cols-2">
             <div>
               <p className="inline-flex items-center gap-2 rounded-full border border-orange-600/25 bg-white px-3 py-1 text-xs font-semibold text-orange-700">
-                <Sparkles className="h-3.5 w-3.5" /> Powered by Gemini
+                <Sparkles className="h-3.5 w-3.5" /> Ahbee AI assistant
               </p>
               <h1 className="mt-5 text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl">
                 Marketing work, without the blank page.
               </h1>
               <p className="mt-5 max-w-xl text-lg leading-relaxed text-stone-600">
                 Ahbee AI helps small agencies and business owners plan campaigns, write content,
-                build websites and keep clients organised. You bring the business knowledge. Gemini
-                helps with the words and the first draft.
+                build websites and keep clients organised. You bring the business knowledge. The
+                assistant helps with the words and the first draft.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link
@@ -201,7 +201,7 @@ export default function Index() {
                 </span>
                 <div>
                   <p className="font-semibold">Ahbee Assistant</p>
-                  <p className="text-xs text-stone-500">Gemini · saved to your account</p>
+                  <p className="text-xs text-stone-500">Saved to your account</p>
                 </div>
               </div>
               <div className="space-y-3 py-4 text-sm leading-relaxed">
@@ -263,7 +263,7 @@ export default function Index() {
                   "Five pages in every template, ten sections per page",
                   "Colours and fonts you can change in the editor",
                   "Contact forms, WhatsApp button and simple plugins",
-                  "Gemini can draft the first version of your copy",
+                  "The assistant can draft the first version of your copy",
                 ].map((item) => (
                   <li key={item} className="flex items-start gap-2.5">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-orange-600" />
@@ -353,8 +353,8 @@ export default function Index() {
           <div className="rounded-3xl bg-stone-900 px-6 py-10 text-center text-white sm:px-10">
             <h2 className="text-3xl font-bold tracking-tight">Bring your next campaign to life</h2>
             <p className="mx-auto mt-3 max-w-xl text-stone-300">
-              Create an account, connect the tools you already use, and let Gemini help with the
-              first draft.
+              Create an account, connect the tools you already use, and let the assistant help with
+              the first draft.
             </p>
             <Link
               to="/auth/register"

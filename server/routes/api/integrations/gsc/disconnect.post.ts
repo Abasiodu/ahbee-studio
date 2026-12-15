@@ -1,10 +1,10 @@
 import { defineHandler } from "nitro";
 import { createError } from "nitro/h3";
-import { getServiceClient, GSC_PROVIDER, verifyUser } from "../../../../utils/gsc";
+import { decryptStoredSecret, verifyUserWithClient } from "../../../../utils/integrations";
+import { GSC_PROVIDER } from "../../../../utils/gsc";
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
-  const supabase = getServiceClient();
+  const { userId, supabase } = await verifyUserWithClient(event);
 
   // Best-effort token revocation with Google.
   const { data: row } = await supabase
@@ -14,7 +14,8 @@ export default defineHandler(async (event) => {
     .eq("provider", GSC_PROVIDER)
     .maybeSingle();
 
-  const tokenToRevoke = row?.refresh_token || row?.access_token;
+  const tokenToRevoke =
+    decryptStoredSecret(row?.refresh_token) || decryptStoredSecret(row?.access_token);
   if (tokenToRevoke) {
     try {
       await fetch("https://oauth2.googleapis.com/revoke", {

@@ -50,7 +50,7 @@ async function signIn(page: any) {
   await expect(page).toHaveURL(/dashboard/, { timeout: 15_000 });
 }
 
-test("homepage explains Gemini, templates and advertising in plain words", async ({ page }) => {
+test("homepage explains the assistant, templates and advertising in plain words", async ({ page }) => {
   await page.goto("/");
 
   await page.waitForFunction(
@@ -60,7 +60,8 @@ test("homepage explains Gemini, templates and advertising in plain words", async
   );
 
   const text = await page.evaluate(() => document.body.innerText);
-  expect(text).toContain("Powered by Gemini");
+  expect(text).toContain("Ahbee AI assistant");
+  expect(text).not.toContain("Powered by Gemini");
   expect(text).toContain("five pages and ten sections");
   expect(text).toContain("Ahbee Advertising");
   expect(text).toContain("Sponsored");

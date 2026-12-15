@@ -2,11 +2,13 @@ import { defineHandler } from "nitro";
 import { getQuery, sendRedirect } from "nitro/h3";
 import {
   consumeOAuthState,
+  encryptSecret,
   exchangeGoogleCode,
   fetchGoogleEmail,
   GA_PROVIDER,
   getAppOrigin,
   getServiceClient,
+  hasServiceRoleKey,
   setIntegrationError,
 } from "../../../../utils/integrations";
 
@@ -24,7 +26,8 @@ export default defineHandler(async (event) => {
     return fail("Missing authorization code from Google. Please try connecting again.");
   }
 
-  const userId = await consumeOAuthState(query.state, GA_PROVIDER);
+  const supabase = hasServiceRoleKey() ? getServiceClient() : null;
+  const userId = await consumeOAuthState(query.state, GA_PROVIDER, supabase || undefined);
   if (!userId) {
     return fail("Your Google sign-in session expired. Please sign in and try again.");
   }
@@ -34,20 +37,20 @@ export default defineHandler(async (event) => {
   try {
     tokens = await exchangeGoogleCode(query.code, redirectUri);
   } catch (err: any) {
-    await setIntegrationError(userId, GA_PROVIDER, err?.statusMessage || "Token exchange failed");
+    await setIntegrationError(userId, GA_PROVIDER, err?.statusMessage || "Token exchange failed", supabase || undefined);
     return fail(`Could not complete Google sign-in: ${err?.statusMessage || "Token exchange failed"}`);
   }
 
   const googleEmail = await fetchGoogleEmail(tokens.access_token);
   const expiresAt = new Date(Date.now() + (tokens.expires_in || 3600) * 1000).toISOString();
 
-  const supabase = getServiceClient();
-  const { error: updateError } = await supabase
+  const db = supabase || getServiceClient();
+  const { error: updateError } = await db
     .from("integrations")
     .update({
       status: "connected",
-      access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token || undefined,
+      access_token: encryptSecret(tokens.access_token),
+      refresh_token: tokens.refresh_token ? encryptSecret(tokens.refresh_token) : undefined,
       token_expires_at: expiresAt,
       google_email: googleEmail,
       connected_at: new Date().toISOString(),

@@ -1,12 +1,13 @@
 import { defineHandler } from "nitro";
 import { readBody, createError } from "nitro/h3";
-import { getIntegrationRow, googleFetch, verifyUser } from "../../../../utils/gsc";
+import { getIntegrationRow, verifyUserWithClient } from "../../../../utils/integrations";
+import { googleFetch, GSC_PROVIDER } from "../../../../utils/gsc";
 
 function isoDate(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-function normalizeRows(rows: any[] | undefined, keyName: string) {
+function normalizeRows(rows: any[] | undefined) {
   return (rows || []).map((r) => ({
     key: r.keys?.[0] ?? "",
     clicks: r.clicks ?? 0,
@@ -17,12 +18,12 @@ function normalizeRows(rows: any[] | undefined, keyName: string) {
 }
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
+  const { userId, supabase } = await verifyUserWithClient(event);
   // TEMPORARY (pre-launch testing): visibility plan gate removed.
   // Restore `await requirePlan(userId, "business_pro")` before launch.
   const body = await readBody<{ startDate?: string; endDate?: string }>(event);
 
-  const row = await getIntegrationRow(userId);
+  const row = await getIntegrationRow(userId, GSC_PROVIDER, supabase);
   if (!row || row.status !== "connected") {
     throw createError({ statusCode: 404, statusMessage: "Google Search Console is not connected" });
   }
@@ -44,16 +45,21 @@ export default defineHandler(async (event) => {
   const base = `/webmasters/v3/sites/${site}/searchAnalytics/query`;
 
   const query = async (dimensions: string[], rowLimit = 25) => {
-    const data = await googleFetch(userId, base, {
-      method: "POST",
-      body: JSON.stringify({
-        startDate,
-        endDate,
-        dimensions,
-        rowLimit,
-        dataState: "final",
-      }),
-    });
+    const data = await googleFetch(
+      userId,
+      base,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          startDate,
+          endDate,
+          dimensions,
+          rowLimit,
+          dataState: "final",
+        }),
+      },
+      supabase
+    );
     return data.rows || [];
   };
 
@@ -77,8 +83,8 @@ export default defineHandler(async (event) => {
       ctr: totals.ctr ?? 0,
       position: totals.position ?? 0,
     },
-    topQueries: normalizeRows(queryRows, "query"),
-    topPages: normalizeRows(pageRows, "page"),
-    daily: normalizeRows(dateRows, "date"),
+    topQueries: normalizeRows(queryRows),
+    topPages: normalizeRows(pageRows),
+    daily: normalizeRows(dateRows),
   };
 });

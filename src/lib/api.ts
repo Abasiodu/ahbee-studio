@@ -30,8 +30,12 @@ export async function callAI(
 
   if (!response.ok) {
     const data: any = await response.json().catch(() => ({}));
-    const message =
+    let message =
       data?.statusMessage || data?.message || `AI request failed (${response.status})`;
+    if (/HTTPError|Internal Server Error/i.test(message)) {
+      message =
+        "The AI service hit a server problem. If this keeps happening, add your Gemini API key in Settings (or ask the site owner to set GEMINI_API_KEY), then try again.";
+    }
     throw new Error(message);
   }
 

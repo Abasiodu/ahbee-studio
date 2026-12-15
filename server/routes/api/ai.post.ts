@@ -1,8 +1,8 @@
 import { defineHandler } from "nitro";
 import { readBody, createError } from "nitro/h3";
-import { verifyUser } from "../utils/integrations";
-import { consumeFreeAiUsage, getUserPlan } from "../utils/plans";
-import { callGemini } from "../utils/gemini";
+import { verifyUserWithClient } from "../../utils/integrations";
+import { consumeFreeAiUsage, getUserPlan } from "../../utils/plans";
+import { callGemini } from "../../utils/gemini";
 
 /**
  * Single AI endpoint for the assistant, content generator, email writer,
@@ -11,9 +11,9 @@ import { callGemini } from "../utils/gemini";
  * when one is saved, otherwise the platform key.
  */
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
-  const plan = await getUserPlan(userId);
-  await consumeFreeAiUsage(userId, plan);
+  const { userId, supabase } = await verifyUserWithClient(event);
+  const plan = await getUserPlan(userId, supabase);
+  await consumeFreeAiUsage(userId, plan, supabase);
 
   const body = await readBody<{
     messages: Array<{ role: string; content: string }>;
@@ -49,6 +49,6 @@ export default defineHandler(async (event) => {
       ? Math.min(4096, Math.max(64, Math.floor(body.max_tokens)))
       : 1200;
 
-  const text = await callGemini(userId, messages, { temperature, max_tokens: maxTokens });
+  const text = await callGemini(userId, messages, { temperature, max_tokens: maxTokens }, supabase);
   return { content: text, choices: [{ message: { content: text } }] };
 });

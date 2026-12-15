@@ -1,5 +1,5 @@
 import { createError } from "nitro/h3";
-import { getServiceClient } from "./gsc";
+import { getServiceClient, hasServiceRoleKey } from "./integrations";
 
 export type PlanTier = "free" | "growth" | "business_pro";
 
@@ -39,30 +39,40 @@ export function isPlanActive(row: any): boolean {
  * users cannot read or modify it, so nobody can self-promote. To disable
  * testing mode, delete the row from `admin_users`; no code change needed.
  */
-export async function isAdminUser(userId: string): Promise<boolean> {
-  const supabase = getServiceClient();
-  const { data } = await supabase
-    .from("admin_users")
-    .select("user_id")
-    .eq("user_id", userId)
-    .maybeSingle();
-  return Boolean(data?.user_id);
+export async function isAdminUser(userId: string, client?: any): Promise<boolean> {
+  try {
+    const supabase = client || getServiceClient();
+    const { data } = await supabase
+      .from("admin_users")
+      .select("user_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    return Boolean(data?.user_id);
+  } catch {
+    return false;
+  }
 }
 
 /** Effective plan for a user, derived only from the webhook-written subscriptions row. */
-export async function getUserPlan(userId: string): Promise<PlanTier> {
-  if (await isAdminUser(userId)) return "business_pro";
-  const supabase = getServiceClient();
-  const { data, error } = await supabase
-    .from("subscriptions")
-    .select("plan, status, current_period_end")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error) {
-    throw createError({ statusCode: 500, statusMessage: `Database error: ${error.message}` });
+export async function getUserPlan(userId: string, client?: any): Promise<PlanTier> {
+  if (await isAdminUser(userId, client)) return "business_pro";
+  try {
+    const supabase = client || getServiceClient();
+    const { data, error } = await supabase
+      .from("subscriptions")
+      .select("plan, status, current_period_end")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) {
+      console.error("[getUserPlan] subscriptions lookup failed:", error.message);
+      return "free";
+    }
+    if (!data || !isPlanActive(data)) return "free";
+    return normalizePlan(data.plan);
+  } catch (err: any) {
+    console.error("[getUserPlan] failed:", err?.message || String(err));
+    return "free";
   }
-  if (!data || !isPlanActive(data)) return "free";
-  return normalizePlan(data.plan);
 }
 
 export function hasPlanAtLeast(plan: PlanTier, minimum: PlanTier): boolean {
@@ -98,38 +108,49 @@ function currentMonthKey(): string {
  * Paid plans are unlimited. Throws 403 once the Free limit is reached.
  * Returns the usage count after incrementing (null for paid plans).
  */
-export async function consumeFreeAiUsage(userId: string, plan: PlanTier): Promise<number | null> {
-  if (await isAdminUser(userId)) return null;
+export async function consumeFreeAiUsage(
+  userId: string,
+  plan: PlanTier,
+  client?: any
+): Promise<number | null> {
+  if (await isAdminUser(userId, client)) return null;
   if (plan !== "free") return null;
-  const supabase = getServiceClient();
-  const month = currentMonthKey();
+  try {
+    const supabase = client || getServiceClient();
+    const month = currentMonthKey();
 
-  const { data: row } = await supabase
-    .from("ai_usage")
-    .select("count, month")
-    .eq("user_id", userId)
-    .maybeSingle();
+    const { data: row } = await supabase
+      .from("ai_usage")
+      .select("count, month")
+      .eq("user_id", userId)
+      .maybeSingle();
 
-  const currentCount = row && row.month === month ? Number(row.count || 0) : 0;
-  if (currentCount >= FREE_AI_MONTHLY_LIMIT) {
-    throw createError({
-      statusCode: 403,
-      statusMessage: `You have used your Free plan's ${FREE_AI_MONTHLY_LIMIT} AI generations for this month. Upgrade to Growth ($10/month) for unlimited AI usage.`,
-    });
+    const currentCount = row && row.month === month ? Number(row.count || 0) : 0;
+    if (currentCount >= FREE_AI_MONTHLY_LIMIT) {
+      throw createError({
+        statusCode: 403,
+        statusMessage: `You have used your Free plan's ${FREE_AI_MONTHLY_LIMIT} AI generations for this month. Upgrade to Growth ($10/month) for unlimited AI usage.`,
+      });
+    }
+
+    const nextCount = currentCount + 1;
+    const { error } = await supabase.from("ai_usage").upsert(
+      {
+        user_id: userId,
+        month,
+        count: nextCount,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" }
+    );
+    if (error) {
+      console.error("[consumeFreeAiUsage] upsert failed:", error.message);
+      return null;
+    }
+    return nextCount;
+  } catch (err: any) {
+    if (err?.statusCode === 403) throw err;
+    console.error("[consumeFreeAiUsage] failed:", err?.message || String(err));
+    return null;
   }
-
-  const nextCount = currentCount + 1;
-  const { error } = await supabase.from("ai_usage").upsert(
-    {
-      user_id: userId,
-      month,
-      count: nextCount,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id" }
-  );
-  if (error) {
-    throw createError({ statusCode: 500, statusMessage: `Database error: ${error.message}` });
-  }
-  return nextCount;
 }

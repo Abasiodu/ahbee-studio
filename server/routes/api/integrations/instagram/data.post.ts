@@ -5,12 +5,12 @@ import {
   getIntegrationRow,
   INSTAGRAM_PROVIDER,
   instagramGraphFetch,
-  verifyUser,
-} from "../../../../../utils/integrations";
+  verifyUserWithClient,
+} from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
-  const row = await getIntegrationRow(userId, INSTAGRAM_PROVIDER);
+  const { userId, supabase } = await verifyUserWithClient(event);
+  const row = await getIntegrationRow(userId, INSTAGRAM_PROVIDER, supabase);
   const accessToken = decryptStoredSecret(row?.access_token);
 
   if (!row || row.status !== "connected" || !accessToken) {

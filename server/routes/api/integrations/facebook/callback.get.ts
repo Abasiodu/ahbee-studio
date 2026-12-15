@@ -9,8 +9,9 @@ import {
   getAppOrigin,
   getLongLivedFacebookToken,
   getServiceClient,
+  hasServiceRoleKey,
   setIntegrationError,
-} from "../../../../../utils/integrations";
+} from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
   const query = getQuery(event) as { code?: string; state?: string; error?: string };
@@ -26,13 +27,14 @@ export default defineHandler(async (event) => {
     return fail("Missing authorization code from Facebook. Please try connecting again.");
   }
 
-  const userId = await consumeOAuthState(query.state, FACEBOOK_PROVIDER);
+  const supabase = hasServiceRoleKey() ? getServiceClient() : null;
+  const userId = await consumeOAuthState(query.state, FACEBOOK_PROVIDER, supabase || undefined);
   if (!userId) {
     return fail("Your Facebook sign in session expired. Please sign in and try again.");
   }
 
   const redirectUri = `${origin}/api/integrations/facebook/callback`;
-  const supabase = getServiceClient();
+  const db = supabase || getServiceClient();
   const nowIso = new Date().toISOString();
 
   try {
@@ -43,7 +45,7 @@ export default defineHandler(async (event) => {
     const firstPage = pages[0] || null;
     const pageToken = firstPage?.accessToken || longLived;
 
-    const { error: fbError } = await supabase.from("integrations").upsert(
+    const { error: fbError } = await db.from("integrations").upsert(
       {
         user_id: userId,
         provider: FACEBOOK_PROVIDER,
@@ -62,7 +64,7 @@ export default defineHandler(async (event) => {
     );
     if (fbError) throw new Error(fbError.message);
   } catch (err: any) {
-    await setIntegrationError(userId, FACEBOOK_PROVIDER, err?.message || "Facebook connection failed");
+    await setIntegrationError(userId, FACEBOOK_PROVIDER, err?.message || "Facebook connection failed", supabase || undefined);
     return fail(`Could not complete Facebook sign in: ${err?.message || "Connection failed"}`);
   }
 

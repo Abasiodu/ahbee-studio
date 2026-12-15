@@ -1,12 +1,12 @@
 import { defineHandler } from "nitro";
 import { createError, readBody } from "nitro/h3";
-import { GA_PROVIDER, getIntegrationRow, googleApiFetch, verifyUser } from "../../../../utils/integrations";
+import { GA_PROVIDER, getIntegrationRow, googleApiFetch, verifyUserWithClient } from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
+  const { userId, supabase } = await verifyUserWithClient(event);
   const body = await readBody<{ startDate?: string; endDate?: string }>(event);
 
-  const row = await getIntegrationRow(userId, GA_PROVIDER);
+  const row = await getIntegrationRow(userId, GA_PROVIDER, supabase);
   if (!row || row.status !== "connected") {
     throw createError({ statusCode: 404, statusMessage: "Google Analytics is not connected" });
   }
@@ -42,7 +42,8 @@ export default defineHandler(async (event) => {
         ],
         dimensions: [{ name: "date" }],
       }),
-    }
+    },
+    supabase
   );
 
   const rows = (data.rows || []).map((r: any) => ({

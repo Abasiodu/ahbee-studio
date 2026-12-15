@@ -4,16 +4,15 @@ import {
   EMAIL_PROVIDER,
   EMAIL_PROVIDER_LABELS,
   encryptApiKey,
-  getServiceClient,
   verifyEmailKey,
-  verifyUser,
+  verifyUserWithClient,
   type EmailProviderKey,
 } from "../../../../utils/integrations";
 
 const SUPPORTED: EmailProviderKey[] = ["sender", "brevo", "mailerlite", "resend"];
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
+  const { userId, supabase } = await verifyUserWithClient(event);
   const body = await readBody<{
     provider?: string;
     apiKey?: string;
@@ -44,7 +43,6 @@ export default defineHandler(async (event) => {
   }
 
   const encrypted = encryptApiKey(apiKey);
-  const supabase = getServiceClient();
   const { error } = await supabase.from("integrations").upsert(
     {
       user_id: userId,

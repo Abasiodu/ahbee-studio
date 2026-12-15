@@ -6,16 +6,16 @@ import {
   getAppOrigin,
   getGoogleConfig,
   upsertIntegrationPending,
-  verifyUser,
+  verifyUserWithClient,
 } from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
   const { clientId } = getGoogleConfig();
-  const userId = await verifyUser(event);
+  const { userId, supabase } = await verifyUserWithClient(event);
 
-  await upsertIntegrationPending(userId, GA_PROVIDER);
+  await upsertIntegrationPending(userId, GA_PROVIDER, supabase);
 
-  const state = await createOAuthState(userId, GA_PROVIDER);
+  const state = await createOAuthState(userId, GA_PROVIDER, supabase);
   const redirectUri = `${getAppOrigin(event)}/api/integrations/ga/callback`;
 
   const params = new URLSearchParams({

@@ -6,16 +6,16 @@ import {
   LINKEDIN_PROVIDER,
   LINKEDIN_SCOPES,
   upsertIntegrationPending,
-  verifyUser,
-} from "../../../../../utils/integrations";
+  verifyUserWithClient,
+} from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
   const { clientId } = getLinkedInConfig();
-  const userId = await verifyUser(event);
+  const { userId, supabase } = await verifyUserWithClient(event);
 
-  await upsertIntegrationPending(userId, LINKEDIN_PROVIDER);
+  await upsertIntegrationPending(userId, LINKEDIN_PROVIDER, supabase);
 
-  const state = await createOAuthState(userId, LINKEDIN_PROVIDER);
+  const state = await createOAuthState(userId, LINKEDIN_PROVIDER, supabase);
   const redirectUri = `${getAppOrigin(event)}/api/integrations/linkedin/callback`;
 
   const params = new URLSearchParams({

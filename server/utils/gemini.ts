@@ -1,5 +1,5 @@
 import { createError } from "nitro/h3";
-import { getServiceClient } from "./integrations";
+import { getServiceClient, hasServiceRoleKey } from "./integrations";
 import { decryptStoredSecret } from "./integrations";
 
 /**
@@ -14,16 +14,24 @@ import { decryptStoredSecret } from "./integrations";
  */
 
 export function getPlatformGeminiKey(): string | null {
-  return process.env.GEMINI_API_KEY || null;
+  const key = (process.env.GEMINI_API_KEY || "").trim();
+  // Ignore placeholder values (short strings) so a user saved key is used
+  // instead of a key that can never work.
+  if (!key || key.length < 20) return null;
+  return key;
 }
 
 export function getGeminiModel(): string {
   return process.env.GEMINI_MODEL || "gemini-2.0-flash";
 }
 
-export async function getUserGeminiKey(userId: string): Promise<string | null> {
+export async function getUserGeminiKey(
+  userId: string,
+  client?: any
+): Promise<string | null> {
   try {
-    const supabase = getServiceClient();
+    const supabase = client || (hasServiceRoleKey() ? getServiceClient() : null);
+    if (!supabase) return null;
     const { data, error } = await supabase
       .from("profiles")
       .select("gemini_api_key_encrypted, gemini_api_key")
@@ -44,8 +52,8 @@ export async function getUserGeminiKey(userId: string): Promise<string | null> {
   }
 }
 
-export async function resolveGeminiKey(userId: string): Promise<string> {
-  const userKey = await getUserGeminiKey(userId);
+export async function resolveGeminiKey(userId: string, client?: any): Promise<string> {
+  const userKey = await getUserGeminiKey(userId, client);
   if (userKey) return userKey;
   const platformKey = getPlatformGeminiKey();
   if (platformKey) return platformKey;
@@ -83,9 +91,10 @@ function toGeminiContents(
 export async function callGemini(
   userId: string,
   messages: Array<{ role: string; content: string }>,
-  options?: { temperature?: number; max_tokens?: number }
+  options?: { temperature?: number; max_tokens?: number },
+  client?: any
 ): Promise<string> {
-  const apiKey = await resolveGeminiKey(userId);
+  const apiKey = await resolveGeminiKey(userId, client);
   const model = getGeminiModel();
   const contents = toGeminiContents(messages);
 

@@ -5,18 +5,18 @@ import {
   getIntegrationRow,
   getValidTikTokToken,
   TIKTOK_PROVIDER,
-  verifyUser,
-} from "../../../../../utils/integrations";
+  verifyUserWithClient,
+} from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
-  const row = await getIntegrationRow(userId, TIKTOK_PROVIDER);
+  const { userId, supabase } = await verifyUserWithClient(event);
+  const row = await getIntegrationRow(userId, TIKTOK_PROVIDER, supabase);
 
   if (!row || row.status !== "connected") {
     throw createError({ statusCode: 404, statusMessage: "TikTok is not connected" });
   }
 
-  const accessToken = await getValidTikTokToken(userId);
+  const accessToken = await getValidTikTokToken(userId, supabase);
   const profile = await fetchTikTokProfile(accessToken).catch(() => ({}));
 
   return {

@@ -3,8 +3,7 @@ import { createError, readBody } from "nitro/h3";
 import {
   decryptStoredSecret,
   getIntegrationRow,
-  getServiceClient,
-  verifyUser,
+  verifyUserWithClient,
 } from "../../../utils/integrations";
 
 const KNOWN_PROVIDERS = new Set([
@@ -19,15 +18,14 @@ const KNOWN_PROVIDERS = new Set([
 ]);
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
+  const { userId, supabase } = await verifyUserWithClient(event);
   const body = await readBody<{ provider?: string }>(event);
   const provider = body?.provider;
   if (!provider || !KNOWN_PROVIDERS.has(provider)) {
     throw createError({ statusCode: 400, statusMessage: "provider is required" });
   }
 
-  const supabase = getServiceClient();
-  const row = await getIntegrationRow(userId, provider);
+  const row = await getIntegrationRow(userId, provider, supabase);
 
   // Best effort revocation with Google for Google providers.
   if (row && (provider === "google_analytics" || provider === "google_search_console")) {

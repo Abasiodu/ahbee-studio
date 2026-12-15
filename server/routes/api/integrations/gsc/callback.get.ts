@@ -2,11 +2,13 @@ import { defineHandler } from "nitro";
 import { getQuery, sendRedirect } from "nitro/h3";
 import {
   consumeOAuthState,
+  encryptSecret,
   getAppOrigin,
   getGoogleConfig,
   getServiceClient,
+  hasServiceRoleKey,
   GSC_PROVIDER,
-} from "../../../../utils/gsc";
+} from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
   const query = getQuery(event) as { code?: string; state?: string; error?: string };
@@ -25,12 +27,11 @@ export default defineHandler(async (event) => {
   // The state is a random single-use nonce minted by /gsc/start — never a
   // session token. Consuming it binds this callback to the user who
   // initiated the flow and prevents replay/CSRF.
-  const userId = await consumeOAuthState(query.state);
+  const supabase = hasServiceRoleKey() ? getServiceClient() : null;
+  const userId = await consumeOAuthState(query.state, GSC_PROVIDER, supabase || undefined);
   if (!userId) {
     return fail("Your Google sign-in session expired. Please sign in and try again.");
   }
-
-  const supabase = getServiceClient();
 
   // TEMPORARY (pre-launch testing): visibility plan gate removed.
   // Restore the getUserPlan/hasPlanAtLeast Business Pro check before launch.
@@ -52,7 +53,8 @@ export default defineHandler(async (event) => {
   const tokens: any = await tokenRes.json().catch(() => ({}));
   if (!tokenRes.ok || !tokens.access_token) {
     const message = tokens.error_description || tokens.error || `Token exchange failed (${tokenRes.status})`;
-    await supabase
+    const db = supabase || getServiceClient();
+    await db
       .from("integrations")
       .update({ status: "error", last_error: message.slice(0, 500), updated_at: new Date().toISOString() })
       .eq("user_id", userId)
@@ -75,12 +77,13 @@ export default defineHandler(async (event) => {
   }
 
   const expiresAt = new Date(Date.now() + (tokens.expires_in || 3600) * 1000).toISOString();
-  const { error: updateError } = await supabase
+  const db = supabase || getServiceClient();
+  const { error: updateError } = await db
     .from("integrations")
     .update({
       status: "connected",
-      access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token || undefined,
+      access_token: encryptSecret(tokens.access_token),
+      refresh_token: tokens.refresh_token ? encryptSecret(tokens.refresh_token) : undefined,
       token_expires_at: expiresAt,
       google_email: googleEmail,
       connected_at: new Date().toISOString(),

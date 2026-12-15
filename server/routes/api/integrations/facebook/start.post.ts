@@ -7,16 +7,16 @@ import {
   getAppOrigin,
   getFacebookConfig,
   upsertIntegrationPending,
-  verifyUser,
-} from "../../../../../utils/integrations";
+  verifyUserWithClient,
+} from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
   const { appId } = getFacebookConfig();
-  const userId = await verifyUser(event);
+  const { userId, supabase } = await verifyUserWithClient(event);
 
-  await upsertIntegrationPending(userId, FACEBOOK_PROVIDER);
+  await upsertIntegrationPending(userId, FACEBOOK_PROVIDER, supabase);
 
-  const state = await createOAuthState(userId, FACEBOOK_PROVIDER);
+  const state = await createOAuthState(userId, FACEBOOK_PROVIDER, supabase);
   const redirectUri = `${getAppOrigin(event)}/api/integrations/facebook/callback`;
 
   const params = new URLSearchParams({

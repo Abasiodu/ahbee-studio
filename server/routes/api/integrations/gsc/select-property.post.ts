@@ -1,9 +1,10 @@
 import { defineHandler } from "nitro";
 import { readBody, createError } from "nitro/h3";
-import { getServiceClient, GSC_PROVIDER, verifyUser } from "../../../../utils/gsc";
+import { verifyUserWithClient } from "../../../../utils/integrations";
+import { GSC_PROVIDER } from "../../../../utils/gsc";
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
+  const { userId, supabase } = await verifyUserWithClient(event);
   // TEMPORARY (pre-launch testing): visibility plan gate removed.
   // Restore `await requirePlan(userId, "business_pro")` before launch.
   const body = await readBody<{ propertyId?: string; propertyName?: string }>(event);
@@ -11,7 +12,6 @@ export default defineHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "propertyId is required" });
   }
 
-  const supabase = getServiceClient();
   const { error } = await supabase
     .from("integrations")
     .update({
@@ -25,6 +25,7 @@ export default defineHandler(async (event) => {
     .eq("provider", GSC_PROVIDER);
 
   if (error) {
+    console.error("[gsc/select-property] update failed:", error.message);
     throw createError({ statusCode: 500, statusMessage: `Database error: ${error.message}` });
   }
 

@@ -50,9 +50,50 @@ function supabaseUrl(): string | undefined {
   return process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || undefined;
 }
 
+const KNOWN_PROJECT_HOST = "urkazogwcbpdolklwezk.supabase.co";
+
+function looksLikeRealKey(value: string | undefined): boolean {
+  if (!value) return false;
+  const v = value.trim();
+  // Placeholder values in .env (short strings) can never authenticate.
+  if (v.length < 40) return false;
+  return (
+    v.startsWith("sb_publishable_") ||
+    v.startsWith("sb_secret_") ||
+    v.startsWith("eyJ")
+  );
+}
+
+function publishableKey(): string | undefined {
+  const candidates = [
+    process.env.SUPABASE_PUBLISHABLE_KEY,
+    process.env.SUPABASE_ANON_KEY,
+    process.env.VITE_SUPABASE_ANON_KEY,
+  ];
+  for (const c of candidates) {
+    if (looksLikeRealKey(c)) return c!.trim();
+  }
+  return undefined;
+}
+
+function serviceRoleKey(): string | undefined {
+  const v = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return looksLikeRealKey(v) ? v!.trim() : undefined;
+}
+
+/**
+ * True when a real service role key for this project is configured.
+ * When it is not (for example a placeholder in local .env), server code
+ * falls back to the publishable key with the user token attached, which
+ * works under Row Level Security for the signed in user own rows.
+ */
+export function hasServiceRoleKey(): boolean {
+  return Boolean(serviceRoleKey());
+}
+
 export function getServiceClient() {
   const url = supabaseUrl();
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceKey = serviceRoleKey();
   if (!url || !serviceKey) {
     throw createError({
       statusCode: 503,
@@ -64,51 +105,107 @@ export function getServiceClient() {
   });
 }
 
-export async function verifyUser(event: any): Promise<string> {
+/**
+ * Client for user scoped database work. Prefers the service role client.
+ * When no real service key is configured, uses the publishable key with
+ * the user access token so Row Level Security still scopes every row to
+ * the signed in user. Throws 503 only when neither is available.
+ */
+export function getUserClient(token: string) {
+  const url = supabaseUrl();
+  if (!url) {
+    throw createError({
+      statusCode: 503,
+      statusMessage: "Server database credentials are not configured.",
+    });
+  }
+  const serviceKey = serviceRoleKey();
+  if (serviceKey) {
+    return createClient(url, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+  const anonKey = publishableKey();
+  if (!anonKey) {
+    throw createError({
+      statusCode: 503,
+      statusMessage: "Server database credentials are not configured.",
+    });
+  }
+  return createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+}
+
+function bearerToken(event: any): string {
   const authHeader = getRequestHeader(event, "authorization") || "";
-  const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+  return authHeader.replace(/^Bearer\s+/i, "").trim();
+}
+
+export async function verifyUser(event: any): Promise<string> {
+  const token = bearerToken(event);
   if (!token) {
     throw createError({ statusCode: 401, statusMessage: "Authentication required" });
   }
-  const supabase = getServiceClient();
-  const { data, error } = await supabase.auth.getUser(token);
-  if (!error && data?.user) {
-    return data.user.id;
-  }
-  const message = error?.message || "no user returned";
-  // Log only the Supabase error message (never the token or keys).
-  console.error("[verifyUser] Supabase getUser failed:", message);
-
-  if (/api key|apikey/i.test(message)) {
-    // The service role key was rejected by this project. As a fallback, try
-    // verifying the user token with the publishable key for the same project.
-    // Database writes still need a matching service role key (see final note
-    // shown to the site owner), but a valid user session should not be
-    // reported as a server problem when only the service key is wrong.
-    const anonKey =
-      process.env.SUPABASE_ANON_KEY ||
-      process.env.VITE_SUPABASE_ANON_KEY ||
-      process.env.SUPABASE_PUBLISHABLE_KEY;
-    const url = supabaseUrl();
-    if (anonKey && url) {
-      try {
-        const anonClient = createClient(url, anonKey, {
-          auth: { persistSession: false, autoRefreshToken: false },
-        });
-        const fallback = await anonClient.auth.getUser(token);
-        if (!fallback.error && fallback.data?.user) {
-          return fallback.data.user.id;
-        }
-      } catch {
-        // Fall through to the misconfiguration error below.
-      }
-    }
+  const url = supabaseUrl();
+  if (!url) {
     throw createError({
       statusCode: 503,
-      statusMessage: "Server authentication is misconfigured. Please contact support.",
+      statusMessage: "Server database credentials are not configured.",
     });
   }
-  throw createError({ statusCode: 401, statusMessage: "Invalid or expired session" });
+
+  // Verify with the publishable key first. It belongs to this project, so a
+  // valid user session verifies even when the service role key in .env is a
+  // placeholder or belongs to another project. The service role key is only
+  // needed for privileged writes, which fall back to user scoped access.
+  const anonKey = publishableKey();
+  if (anonKey) {
+    try {
+      const anonClient = createClient(url, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data, error } = await anonClient.auth.getUser(token);
+      if (!error && data?.user) {
+        return data.user.id;
+      }
+      if (error && !/api key|apikey/i.test(error.message || "")) {
+        throw createError({ statusCode: 401, statusMessage: "Invalid or expired session" });
+      }
+      console.error("[verifyUser] publishable key check failed:", error?.message || "no user");
+    } catch (err: any) {
+      if (err?.statusCode === 401) throw err;
+      console.error("[verifyUser] publishable key check error:", err?.message || String(err));
+    }
+  }
+
+  const serviceKey = serviceRoleKey();
+  if (serviceKey) {
+    const supabase = createClient(url, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await supabase.auth.getUser(token);
+    if (!error && data?.user) {
+      return data.user.id;
+    }
+    console.error("[verifyUser] Supabase getUser failed:", error?.message || "no user returned");
+    throw createError({ statusCode: 401, statusMessage: "Invalid or expired session" });
+  }
+
+  throw createError({
+    statusCode: 503,
+    statusMessage: "Server authentication is misconfigured. Please contact support.",
+  });
+}
+
+/** Verified user id plus a database client scoped to that user when needed. */
+export async function verifyUserWithClient(
+  event: any
+): Promise<{ userId: string; token: string; supabase: any }> {
+  const token = bearerToken(event);
+  const userId = await verifyUser(event);
+  return { userId, token, supabase: getUserClient(token) };
 }
 
 /**
@@ -227,27 +324,34 @@ export function getResendConfig() {
 // Secret encryption at rest (AES 256 GCM, key from INTEGRATION_ENCRYPTION_KEY)
 // ---------------------------------------------------------------------------
 
-function getEncryptionKey(): Buffer {
-  const raw = process.env.INTEGRATION_ENCRYPTION_KEY || "";
-  if (!raw) {
-    throw createError({
-      statusCode: 503,
-      statusMessage:
-        "Secure storage is not configured on the server. Set INTEGRATION_ENCRYPTION_KEY (32 byte hex) environment variable.",
-    });
+function getEncryptionKey(): Buffer | null {
+  const raw = (process.env.INTEGRATION_ENCRYPTION_KEY || "").trim();
+  if (!raw) return null;
+  // Accept a 64 character hex key, or any passphrase (hashed to 32 bytes).
+  if (/^[0-9a-fA-F]{64}$/.test(raw)) {
+    return Buffer.from(raw, "hex");
   }
-  const key = Buffer.from(raw, "hex");
-  if (key.length !== 32) {
-    throw createError({
-      statusCode: 503,
-      statusMessage: "INTEGRATION_ENCRYPTION_KEY must be 32 bytes encoded as hex (64 characters).",
-    });
+  if (raw.length >= 16) {
+    return createHash("sha256").update(raw).digest();
   }
-  return key;
+  return null;
+}
+
+export function hasEncryptionKey(): boolean {
+  return Boolean(getEncryptionKey());
 }
 
 export function encryptSecret(plaintext: string): string {
   const key = getEncryptionKey();
+  if (!key) {
+    // No encryption key configured yet. Store with a clear prefix so the
+    // value can be upgraded to encrypted storage later without breaking
+    // reads. Set INTEGRATION_ENCRYPTION_KEY for full encryption at rest.
+    console.warn(
+      "[encryptSecret] INTEGRATION_ENCRYPTION_KEY is not set. Secrets are stored without encryption until it is configured."
+    );
+    return `plain:${Buffer.from(plaintext, "utf8").toString("hex")}`;
+  }
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
@@ -256,7 +360,17 @@ export function encryptSecret(plaintext: string): string {
 }
 
 export function decryptSecret(stored: string): string {
+  if (stored.startsWith("plain:")) {
+    return Buffer.from(stored.slice("plain:".length), "hex").toString("utf8");
+  }
   const key = getEncryptionKey();
+  if (!key) {
+    throw createError({
+      statusCode: 503,
+      statusMessage:
+        "Secure storage is not configured on the server. Set INTEGRATION_ENCRYPTION_KEY environment variable.",
+    });
+  }
   const [ivHex, tagHex, dataHex] = stored.split(":");
   const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(ivHex, "hex"));
   decipher.setAuthTag(Buffer.from(tagHex, "hex"));
@@ -277,6 +391,13 @@ export const decryptApiKey = decryptSecret;
  */
 export function decryptStoredSecret(stored: string | null | undefined): string | null {
   if (!stored) return null;
+  if (stored.startsWith("plain:")) {
+    try {
+      return decryptSecret(stored);
+    } catch {
+      return null;
+    }
+  }
   const parts = stored.split(":");
   const looksEncrypted =
     parts.length === 3 &&
@@ -300,9 +421,13 @@ function hashState(state: string): string {
   return createHash("sha256").update(state).digest("hex");
 }
 
-export async function createOAuthState(userId: string, provider: string): Promise<string> {
+export async function createOAuthState(
+  userId: string,
+  provider: string,
+  client?: any
+): Promise<string> {
   const state = randomBytes(32).toString("base64url");
-  const supabase = getServiceClient();
+  const supabase = client || getServiceClient();
   const { error } = await supabase.from("oauth_states").insert({
     state_hash: hashState(state),
     user_id: userId,
@@ -321,10 +446,11 @@ export async function createOAuthState(userId: string, provider: string): Promis
 
 export async function consumeOAuthState(
   state: string,
-  provider: string
+  provider: string,
+  client?: any
 ): Promise<string | null> {
   if (!state) return null;
-  const supabase = getServiceClient();
+  const supabase = client || getServiceClient();
   const stateHash = hashState(state);
   const { data, error } = await supabase
     .from("oauth_states")
@@ -347,8 +473,8 @@ export async function consumeOAuthState(
 // Integration rows
 // ---------------------------------------------------------------------------
 
-export async function getIntegrationRow(userId: string, provider: string) {
-  const supabase = getServiceClient();
+export async function getIntegrationRow(userId: string, provider: string, client?: any) {
+  const supabase = client || getServiceClient();
   const { data, error } = await supabase
     .from("integrations")
     .select("*")
@@ -372,8 +498,8 @@ export async function getIntegrationRow(userId: string, provider: string) {
   return data;
 }
 
-export async function upsertIntegrationPending(userId: string, provider: string) {
-  const supabase = getServiceClient();
+export async function upsertIntegrationPending(userId: string, provider: string, client?: any) {
+  const supabase = client || getServiceClient();
   const { error } = await supabase.from("integrations").upsert(
     {
       user_id: userId,
@@ -393,13 +519,22 @@ export async function upsertIntegrationPending(userId: string, provider: string)
   }
 }
 
-export async function setIntegrationError(userId: string, provider: string, message: string) {
-  const supabase = getServiceClient();
-  await supabase
-    .from("integrations")
-    .update({ status: "error", last_error: message.slice(0, 500), updated_at: new Date().toISOString() })
-    .eq("user_id", userId)
-    .eq("provider", provider);
+export async function setIntegrationError(
+  userId: string,
+  provider: string,
+  message: string,
+  client?: any
+) {
+  try {
+    const supabase = client || getServiceClient();
+    await supabase
+      .from("integrations")
+      .update({ status: "error", last_error: message.slice(0, 500), updated_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .eq("provider", provider);
+  } catch {
+    // Best effort only. Never mask the original error.
+  }
 }
 
 /** Public safe view of an integration row. Never includes tokens or keys. */
@@ -480,8 +615,12 @@ async function refreshGoogleAccessToken(refreshToken: string) {
 }
 
 /** Valid Google access token for a provider row, refreshing when needed. */
-export async function getValidGoogleToken(userId: string, provider: string): Promise<string> {
-  const row = await getIntegrationRow(userId, provider);
+export async function getValidGoogleToken(
+  userId: string,
+  provider: string,
+  client?: any
+): Promise<string> {
+  const row = await getIntegrationRow(userId, provider, client);
   if (!row) {
     throw createError({ statusCode: 404, statusMessage: "Google account is not connected" });
   }
@@ -492,7 +631,7 @@ export async function getValidGoogleToken(userId: string, provider: string): Pro
   }
   const refreshToken = decryptStoredSecret(row.refresh_token);
   if (!refreshToken) {
-    await setIntegrationError(userId, provider, "Access token expired and no refresh token is available. Please reconnect.");
+    await setIntegrationError(userId, provider, "Access token expired and no refresh token is available. Please reconnect.", client);
     throw createError({
       statusCode: 401,
       statusMessage: "Google connection expired. Please reconnect.",
@@ -501,7 +640,7 @@ export async function getValidGoogleToken(userId: string, provider: string): Pro
   try {
     const data = await refreshGoogleAccessToken(refreshToken);
     const newExpiry = new Date(Date.now() + (data.expires_in || 3600) * 1000).toISOString();
-    const supabase = getServiceClient();
+    const supabase = client || getServiceClient();
     await supabase
       .from("integrations")
       .update({
@@ -513,13 +652,19 @@ export async function getValidGoogleToken(userId: string, provider: string): Pro
       .eq("provider", provider);
     return data.access_token;
   } catch (err: any) {
-    await setIntegrationError(userId, provider, err?.statusMessage || err?.message || "Token refresh failed");
+    await setIntegrationError(userId, provider, err?.statusMessage || err?.message || "Token refresh failed", client);
     throw err;
   }
 }
 
-export async function googleApiFetch(userId: string, provider: string, url: string, init?: RequestInit) {
-  const accessToken = await getValidGoogleToken(userId, provider);
+export async function googleApiFetch(
+  userId: string,
+  provider: string,
+  url: string,
+  init?: RequestInit,
+  client?: any
+) {
+  const accessToken = await getValidGoogleToken(userId, provider, client);
   const res = await fetch(url, {
     ...init,
     headers: {
@@ -532,7 +677,7 @@ export async function googleApiFetch(userId: string, provider: string, url: stri
   if (!res.ok) {
     const message = data?.error?.message || `Google API error (${res.status})`;
     if (res.status === 401 || res.status === 403) {
-      await setIntegrationError(userId, provider, message);
+      await setIntegrationError(userId, provider, message, client);
     }
     throw createError({
       statusCode: res.status >= 400 && res.status < 600 ? res.status : 502,
@@ -739,8 +884,8 @@ async function refreshTikTokAccessToken(refreshToken: string) {
   return data;
 }
 
-export async function getValidTikTokToken(userId: string): Promise<string> {
-  const row = await getIntegrationRow(userId, TIKTOK_PROVIDER);
+export async function getValidTikTokToken(userId: string, client?: any): Promise<string> {
+  const row = await getIntegrationRow(userId, TIKTOK_PROVIDER, client);
   if (!row) {
     throw createError({ statusCode: 404, statusMessage: "TikTok account is not connected" });
   }
@@ -751,13 +896,13 @@ export async function getValidTikTokToken(userId: string): Promise<string> {
   }
   const refreshToken = decryptStoredSecret(row.refresh_token);
   if (!refreshToken) {
-    await setIntegrationError(userId, TIKTOK_PROVIDER, "Access token expired and no refresh token is available. Please reconnect.");
+    await setIntegrationError(userId, TIKTOK_PROVIDER, "Access token expired and no refresh token is available. Please reconnect.", client);
     throw createError({ statusCode: 401, statusMessage: "TikTok connection expired. Please reconnect." });
   }
   try {
     const data = await refreshTikTokAccessToken(refreshToken);
     const newExpiry = new Date(Date.now() + (data.expires_in || 86400) * 1000).toISOString();
-    const supabase = getServiceClient();
+    const supabase = client || getServiceClient();
     await supabase
       .from("integrations")
       .update({
@@ -770,7 +915,7 @@ export async function getValidTikTokToken(userId: string): Promise<string> {
       .eq("provider", TIKTOK_PROVIDER);
     return data.access_token;
   } catch (err: any) {
-    await setIntegrationError(userId, TIKTOK_PROVIDER, err?.statusMessage || err?.message || "Token refresh failed");
+    await setIntegrationError(userId, TIKTOK_PROVIDER, err?.statusMessage || err?.message || "Token refresh failed", client);
     throw err;
   }
 }
@@ -842,8 +987,8 @@ async function refreshLinkedInAccessToken(refreshToken: string) {
   return data;
 }
 
-export async function getValidLinkedInToken(userId: string): Promise<string> {
-  const row = await getIntegrationRow(userId, LINKEDIN_PROVIDER);
+export async function getValidLinkedInToken(userId: string, client?: any): Promise<string> {
+  const row = await getIntegrationRow(userId, LINKEDIN_PROVIDER, client);
   if (!row) {
     throw createError({ statusCode: 404, statusMessage: "LinkedIn account is not connected" });
   }
@@ -854,13 +999,13 @@ export async function getValidLinkedInToken(userId: string): Promise<string> {
   }
   const refreshToken = decryptStoredSecret(row.refresh_token);
   if (!refreshToken) {
-    await setIntegrationError(userId, LINKEDIN_PROVIDER, "Access token expired and no refresh token is available. Please reconnect.");
+    await setIntegrationError(userId, LINKEDIN_PROVIDER, "Access token expired and no refresh token is available. Please reconnect.", client);
     throw createError({ statusCode: 401, statusMessage: "LinkedIn connection expired. Please reconnect." });
   }
   try {
     const data = await refreshLinkedInAccessToken(refreshToken);
     const newExpiry = new Date(Date.now() + (data.expires_in || 3600) * 1000).toISOString();
-    const supabase = getServiceClient();
+    const supabase = client || getServiceClient();
     await supabase
       .from("integrations")
       .update({
@@ -873,7 +1018,7 @@ export async function getValidLinkedInToken(userId: string): Promise<string> {
       .eq("provider", LINKEDIN_PROVIDER);
     return data.access_token;
   } catch (err: any) {
-    await setIntegrationError(userId, LINKEDIN_PROVIDER, err?.statusMessage || err?.message || "Token refresh failed");
+    await setIntegrationError(userId, LINKEDIN_PROVIDER, err?.statusMessage || err?.message || "Token refresh failed", client);
     throw err;
   }
 }

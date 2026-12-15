@@ -1,6 +1,6 @@
 import { defineHandler } from "nitro";
 import { readBody, createError } from "nitro/h3";
-import { verifyUser } from "../../utils/gsc";
+import { verifyUser } from "../utils/gsc";
 
 export default defineHandler(async (event) => {
   // TEMPORARY (pre-launch testing): SEO audit plan gate removed.

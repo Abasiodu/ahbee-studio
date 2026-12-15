@@ -8,9 +8,10 @@ import {
   getAppOrigin,
   getLongLivedInstagramToken,
   getServiceClient,
+  hasServiceRoleKey,
   INSTAGRAM_PROVIDER,
   setIntegrationError,
-} from "../../../../../utils/integrations";
+} from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
   const query = getQuery(event) as { code?: string; state?: string; error?: string; error_reason?: string };
@@ -26,13 +27,14 @@ export default defineHandler(async (event) => {
     return fail("Missing authorization code from Instagram. Please try connecting again.");
   }
 
-  const userId = await consumeOAuthState(query.state, INSTAGRAM_PROVIDER);
+  const supabase = hasServiceRoleKey() ? getServiceClient() : null;
+  const userId = await consumeOAuthState(query.state, INSTAGRAM_PROVIDER, supabase || undefined);
   if (!userId) {
     return fail("Your Instagram sign in session expired. Please sign in and try again.");
   }
 
   const redirectUri = `${origin}/api/integrations/instagram/callback`;
-  const supabase = getServiceClient();
+  const db = supabase || getServiceClient();
   const nowIso = new Date().toISOString();
 
   try {
@@ -44,7 +46,7 @@ export default defineHandler(async (event) => {
     const username = profile?.username || "";
     const accountName = username ? `@${username}` : profile?.name || "Instagram account";
 
-    const { error: igError } = await supabase.from("integrations").upsert(
+    const { error: igError } = await db.from("integrations").upsert(
       {
         user_id: userId,
         provider: INSTAGRAM_PROVIDER,
@@ -62,7 +64,7 @@ export default defineHandler(async (event) => {
     );
     if (igError) throw new Error(igError.message);
   } catch (err: any) {
-    await setIntegrationError(userId, INSTAGRAM_PROVIDER, err?.message || "Instagram connection failed");
+    await setIntegrationError(userId, INSTAGRAM_PROVIDER, err?.message || "Instagram connection failed", supabase || undefined);
     return fail(`Could not complete Instagram sign in: ${err?.message || "Connection failed"}`);
   }
 

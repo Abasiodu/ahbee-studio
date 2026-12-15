@@ -6,7 +6,7 @@ import {
   getIntegrationRow,
   getResendConfig,
   sendEmailViaProvider,
-  verifyUser,
+  verifyUserWithClient,
   type EmailProviderKey,
 } from "../../../../utils/integrations";
 
@@ -25,14 +25,14 @@ function storedEmailProvider(row: any): EmailProviderKey {
 }
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
+  const { userId, supabase } = await verifyUserWithClient(event);
   const body = await readBody<{ to?: string[]; subject?: string; html?: string; text?: string }>(event);
 
   if (!body?.to?.length || !body?.subject || (!body?.html && !body?.text)) {
     throw createError({ statusCode: 400, statusMessage: "to, subject, and html or text are required" });
   }
 
-  const row = await getIntegrationRow(userId, EMAIL_PROVIDER);
+  const row = await getIntegrationRow(userId, EMAIL_PROVIDER, supabase);
   if (!row || row.status !== "connected" || !row.api_key_encrypted) {
     throw createError({ statusCode: 404, statusMessage: "Email provider is not connected" });
   }

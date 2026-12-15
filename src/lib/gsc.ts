@@ -50,9 +50,13 @@ async function authHeaders(): Promise<Record<string, string>> {
 
 async function parseError(res: Response): Promise<never> {
   const data: any = await res.json().catch(() => null);
-  throw new Error(
-    data?.statusMessage || data?.message || `Request failed (HTTP ${res.status})`
-  );
+  let message =
+    data?.statusMessage || data?.message || `Request failed (HTTP ${res.status})`;
+  if (/HTTPError|Internal Server Error/i.test(message)) {
+    message =
+      "The server hit a problem starting sign in. Please try again in a moment. If it keeps happening, the server may need its database keys checked.";
+  }
+  throw new Error(message);
 }
 
 export async function getGscStatus(): Promise<GscStatus> {

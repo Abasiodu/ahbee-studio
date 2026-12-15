@@ -5,18 +5,18 @@ import {
   getIntegrationRow,
   getValidLinkedInToken,
   LINKEDIN_PROVIDER,
-  verifyUser,
-} from "../../../../../utils/integrations";
+  verifyUserWithClient,
+} from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
-  const row = await getIntegrationRow(userId, LINKEDIN_PROVIDER);
+  const { userId, supabase } = await verifyUserWithClient(event);
+  const row = await getIntegrationRow(userId, LINKEDIN_PROVIDER, supabase);
 
   if (!row || row.status !== "connected") {
     throw createError({ statusCode: 404, statusMessage: "LinkedIn is not connected" });
   }
 
-  const accessToken = await getValidLinkedInToken(userId);
+  const accessToken = await getValidLinkedInToken(userId, supabase);
   const profile = await fetchLinkedInProfile(accessToken).catch(() => ({}));
 
   return {

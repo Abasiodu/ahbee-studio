@@ -6,16 +6,16 @@ import {
   TIKTOK_PROVIDER,
   TIKTOK_SCOPES,
   upsertIntegrationPending,
-  verifyUser,
-} from "../../../../../utils/integrations";
+  verifyUserWithClient,
+} from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
   const { clientKey } = getTikTokConfig();
-  const userId = await verifyUser(event);
+  const { userId, supabase } = await verifyUserWithClient(event);
 
-  await upsertIntegrationPending(userId, TIKTOK_PROVIDER);
+  await upsertIntegrationPending(userId, TIKTOK_PROVIDER, supabase);
 
-  const state = await createOAuthState(userId, TIKTOK_PROVIDER);
+  const state = await createOAuthState(userId, TIKTOK_PROVIDER, supabase);
   const redirectUri = `${getAppOrigin(event)}/api/integrations/tiktok/callback`;
 
   const params = new URLSearchParams({
