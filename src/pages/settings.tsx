@@ -10,13 +10,6 @@ import {
   cancelPaystackSubscription,
 } from "@/lib/paystack";
 import { PLAN_FEATURES, PLAN_LABELS, PLAN_PRICES_NGN, normalizePlan } from "@/lib/plans";
-import {
-  getAllIntegrationStatuses,
-  disconnectIntegration,
-  type IntegrationStatus,
-} from "@/lib/integrations";
-import { isAdminEmail } from "@/lib/admin";
-import { getGeminiStatus, saveGeminiKey, removeGeminiKey } from "@/lib/api";
 import { useToast } from "@/components/ui/use-toast";
 import {
   Card,
@@ -42,10 +35,7 @@ import {
   Bell,
   SlidersHorizontal,
   ShieldCheck,
-  Plug,
   Loader2,
-  AlertTriangle,
-  CheckCircle2,
   ExternalLink,
   ReceiptText,
   CalendarClock,
@@ -89,8 +79,6 @@ type BillingRow = {
   created_at: string;
 };
 
-type IntegrationRow = IntegrationStatus;
-
 const DEFAULT_NOTIFICATIONS: Notifications = {
   email_notifications: true,
   product_updates: true,
@@ -107,21 +95,6 @@ const DEFAULT_PRIVACY: Privacy = {
   profile_visibility: "private",
   share_usage_data: false,
 };
-
-const PROVIDER_LABELS: Record<string, string> = {
-  google_search_console: "Google Search Console",
-  google_analytics: "Google Analytics",
-  facebook: "Facebook",
-  meta_facebook: "Facebook",
-  instagram: "Instagram",
-  tiktok: "TikTok",
-  linkedin: "LinkedIn",
-  email_provider: "Email Marketing",
-};
-
-function providerLabel(provider: string) {
-  return PROVIDER_LABELS[provider] || provider.replace(/_/g, " ");
-}
 
 function formatMoney(cents: number | null, currency: string | null) {
   if (cents == null) return "—";
@@ -146,13 +119,8 @@ function formatDate(value: string | null) {
 export default function SettingsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
-  // TEMPORARY: integrations are locked for non-admins while setup is
-  // finished (see src/lib/admin.ts), so the integrations card shows a
-  // coming-soon note instead of probing the locked endpoints.
-  const isAdmin = isAdminEmail(user?.email);
 
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [notifications, setNotifications] = useState<Notifications>(DEFAULT_NOTIFICATIONS);
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
@@ -162,32 +130,14 @@ export default function SettingsPage() {
 
   const [subscription, setSubscription] = useState<Subscription>(null);
   const [billingHistory, setBillingHistory] = useState<BillingRow[]>([]);
-  const [integrations, setIntegrations] = useState<IntegrationRow[]>([]);
-  const [disconnecting, setDisconnecting] = useState<string | null>(null);
   const [checkoutPlan, setCheckoutPlan] = useState<PlanKey | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const [geminiKeyInput, setGeminiKeyInput] = useState("");
-  const [geminiStatus, setGeminiStatus] = useState<{ hasUserKey: boolean; hasPlatformKey: boolean; ready: boolean } | null>(null);
-  const [savingGemini, setSavingGemini] = useState(false);
 
   const load = useCallback(async () => {
     if (!user) return;
     setLoading(true);
-    setLoadError(null);
 
-    // Integrations are read via the server status endpoint (tokens/keys are
-    // server-only; the client has no direct table access). Locked for
-    // non-admins while setup is finished, so skip the call entirely.
-    const integrationsPromise = isAdmin
-      ? getAllIntegrationStatuses()
-          .then((rows) => ({ data: rows, error: null as null }))
-          .catch((err: any) => ({
-            data: [] as IntegrationRow[],
-            error: { message: err?.message || "Could not load integrations" },
-          }))
-      : Promise.resolve({ data: [] as IntegrationRow[], error: null as null });
-
-    const [settingsRes, subRes, billingRes, integrationsRes] = await Promise.all([
+    const [settingsRes, subRes, billingRes] = await Promise.all([
       supabase
         .from("user_settings")
         .select("notifications, preferences, privacy")
@@ -204,13 +154,7 @@ export default function SettingsPage() {
         .eq("user_id", user.id)
         .order("created_at", { ascending: false })
         .limit(10),
-      integrationsPromise,
     ]);
-
-    const firstError = settingsRes.error || subRes.error || billingRes.error || integrationsRes.error;
-    if (firstError) {
-      setLoadError(`Some settings could not be loaded: ${firstError.message}`);
-    }
 
     if (settingsRes.data) {
       setNotifications({ ...DEFAULT_NOTIFICATIONS, ...(settingsRes.data.notifications || {}) });
@@ -219,12 +163,6 @@ export default function SettingsPage() {
     }
     setSubscription((subRes.data as Subscription) || null);
     setBillingHistory((billingRes.data as BillingRow[]) || []);
-    setIntegrations(integrationsRes.data || []);
-    try {
-      setGeminiStatus(await getGeminiStatus());
-    } catch {
-      setGeminiStatus(null);
-    }
     setLoading(false);
   }, [user]);
 
@@ -284,63 +222,6 @@ export default function SettingsPage() {
     const next = { ...privacy, [key]: value };
     setPrivacy(next);
     saveSettings({ notifications, preferences, privacy: next }, "Privacy settings saved");
-  };
-
-  const handleDisconnect = async (row: IntegrationRow) => {
-    if (
-      !window.confirm(
-        `Disconnect ${providerLabel(row.provider)}? Ahbee AI will lose access to that account.`
-      )
-    ) {
-      return;
-    }
-    setDisconnecting(row.id);
-    let disconnectError: string | null = null;
-    try {
-      await disconnectIntegration(row.provider as any);
-    } catch (err: any) {
-      disconnectError = err?.message || "Could not disconnect";
-    }
-    setDisconnecting(null);
-    if (disconnectError) {
-      toast({
-        title: "Could not disconnect",
-        description: disconnectError,
-        variant: "destructive",
-      });
-      return;
-    }
-    toast({ title: `${providerLabel(row.provider)} disconnected` });
-    void load();
-  };
-
-  const handleSaveGeminiKey = async () => {
-    if (!geminiKeyInput.trim()) return;
-    setSavingGemini(true);
-    try {
-      await saveGeminiKey(geminiKeyInput.trim());
-      setGeminiKeyInput("");
-      setGeminiStatus(await getGeminiStatus());
-      toast({ title: "Gemini connected", description: "Your key is saved encrypted on the server and will power the assistant and content generator." });
-    } catch (err: any) {
-      toast({ title: "Could not save Gemini key", description: err?.message || "Please try again.", variant: "destructive" });
-    } finally {
-      setSavingGemini(false);
-    }
-  };
-
-  const handleRemoveGeminiKey = async () => {
-    if (!window.confirm("Remove your saved Gemini key? The assistant will fall back to the platform key if one is set.")) return;
-    setSavingGemini(true);
-    try {
-      await removeGeminiKey();
-      setGeminiStatus(await getGeminiStatus());
-      toast({ title: "Gemini key removed" });
-    } catch (err: any) {
-      toast({ title: "Could not remove key", description: err?.message || "Please try again.", variant: "destructive" });
-    } finally {
-      setSavingGemini(false);
-    }
   };
 
   // All customer-facing checkouts go to the Paystack hosted payment links.
@@ -415,16 +296,9 @@ export default function SettingsPage() {
       <div>
         <h1 className="text-2xl font-bold">Settings</h1>
         <p className="text-muted-foreground">
-          Subscription, billing, preferences, security and integrations
+          Subscription, billing, preferences and security
         </p>
       </div>
-
-      {loadError && (
-        <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-          <p className="text-destructive">{loadError}</p>
-        </div>
-      )}
 
       {loading ? (
         <div className="flex items-center justify-center py-16">
@@ -777,140 +651,6 @@ export default function SettingsPage() {
                   Profile page
                 </Link>{" "}
                 via Supabase Auth.
-              </p>
-            </CardContent>
-          </Card>
-
-          {/* ---------- Gemini ---------- */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <KeyRound className="h-5 w-5 text-orange-500" /> Gemini for AI tools
-              </CardTitle>
-              <CardDescription>
-                Gemini powers the AI Assistant, Content Generator, email drafts, reports and website
-                copy. Paste your own Google AI Studio key here and it will be used for your account.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                {geminiStatus?.hasUserKey ? (
-                  <Badge><CheckCircle2 className="mr-1 h-3 w-3" /> Your Gemini key is connected</Badge>
-                ) : geminiStatus?.hasPlatformKey ? (
-                  <Badge variant="secondary">Platform Gemini key is active</Badge>
-                ) : (
-                  <Badge variant="outline">No Gemini key connected yet</Badge>
-                )}
-                <span className="text-xs text-muted-foreground">
-                  {geminiStatus?.ready ? "The assistant and generator are ready to use." : "Add a key below to power the AI tools for your account."}
-                </span>
-              </div>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input
-                  type="password"
-                  value={geminiKeyInput}
-                  onChange={(e) => setGeminiKeyInput(e.target.value)}
-                  placeholder="Paste your Gemini API key"
-                  autoComplete="off"
-                  className="flex-1"
-                />
-                <Button onClick={handleSaveGeminiKey} disabled={savingGemini || !geminiKeyInput.trim()}>
-                  {savingGemini && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  Save Gemini key
-                </Button>
-                {geminiStatus?.hasUserKey && (
-                  <Button variant="outline" onClick={handleRemoveGeminiKey} disabled={savingGemini}>
-                    Remove key
-                  </Button>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Get a key free from Google AI Studio, then paste it here. We check it with Google,
-                store it encrypted on the server, and never show it back to the browser. Your key
-                is only used for your own AI requests.
-              </p>
-            </CardContent>
-          </Card>
-
-          {/* ---------- Integrations ---------- */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Plug className="h-5 w-5 text-orange-500" /> Integrations
-              </CardTitle>
-              <CardDescription>
-                Connected marketing accounts, their status and permissions. Manage the
-                full catalogue on the{" "}
-                <Link to="/integrations" className="text-orange-600 hover:underline">
-                  Integrations page
-                </Link>
-                .
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {!isAdmin ? (
-                <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
-                  Integrations are coming soon. We are still setting up connections to Google
-                  Analytics, Google Search Console, Facebook, Instagram, TikTok, LinkedIn and
-                  email providers — this section will list your connected accounts here as soon
-                  as setup is finished.
-                </p>
-              ) : integrations.length === 0 ? (
-                <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
-                  No marketing accounts connected yet. Visit{" "}
-                  <Link to="/integrations" className="text-orange-600 hover:underline">
-                    Integrations
-                  </Link>{" "}
-                  to connect Google Search Console and other tools.
-                </p>
-              ) : (
-                integrations.map((row) => (
-                  <div
-                    key={row.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border px-4 py-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-medium">{providerLabel(row.provider)}</p>
-                        {row.status === "connected" ? (
-                          <Badge>
-                            <CheckCircle2 className="mr-1 h-3 w-3" /> Connected
-                          </Badge>
-                        ) : row.status === "error" ? (
-                          <Badge variant="destructive">Connection error</Badge>
-                        ) : (
-                          <Badge variant="outline">Connecting…</Badge>
-                        )}
-                      </div>
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {row.property_name
-                          ? `Property: ${row.property_name}`
-                          : row.account_name
-                            ? row.account_name
-                            : row.google_email || "Read-only access"}
-                        {row.connected_at
-                          ? ` · since ${formatDate(row.connected_at)}`
-                          : ""}
-                      </p>
-                    </div>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => handleDisconnect(row)}
-                      disabled={disconnecting === row.id}
-                    >
-                      {disconnecting === row.id && (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      )}
-                      Disconnect
-                    </Button>
-                  </div>
-                ))
-              )}
-              <p className="text-xs text-muted-foreground">
-                Permissions are granted during each provider&apos;s OAuth sign-in (for
-                example, Google Search Console is read-only). Disconnecting revokes
-                Ahbee AI&apos;s stored access for that account.
               </p>
             </CardContent>
           </Card>

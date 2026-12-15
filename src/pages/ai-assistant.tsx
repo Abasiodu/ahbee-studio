@@ -21,7 +21,6 @@ import {
   Copy,
   Check,
   Trash2,
-  AlertTriangle,
   PanelLeftOpen,
   Search,
 } from "lucide-react";
@@ -47,7 +46,6 @@ export default function AIAssistant() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingConversations, setLoadingConversations] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [showListMobile, setShowListMobile] = useState(false);
   const [gscConnected, setGscConnected] = useState(false);
@@ -107,7 +105,8 @@ export default function AIAssistant() {
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false });
     if (loadError) {
-      setError(`Could not load your conversations: ${loadError.message}`);
+      // Conversations simply stay empty — no error shown to the user.
+      console.error("[ai-assistant] could not load conversations:", loadError.message);
     }
     setConversations(data || []);
     setLoadingConversations(false);
@@ -126,13 +125,11 @@ export default function AIAssistant() {
     setActiveConversation(null);
     setMessages([]);
     setInput("");
-    setError(null);
     setShowListMobile(false);
   };
 
   const selectConversation = (conv: any) => {
     setActiveConversation(conv);
-    setError(null);
     setShowListMobile(false);
     loadMessages(conv.id);
   };
@@ -170,7 +167,6 @@ export default function AIAssistant() {
       const text = (presetText ?? input).trim();
       if (!text || !user || loading) return;
 
-      setError(null);
       const userMessage: ChatMessage = { role: "user", content: text };
       const history = [...messages, userMessage];
       setMessages(history);
@@ -248,8 +244,14 @@ export default function AIAssistant() {
           loadConversations();
         }
       } catch (err: any) {
-        setError(toUserFacingAiMessage(err, "The AI request failed. Please try again."));
-        setMessages(history);
+        // No error banner — answer in the chat itself with the friendly
+        // message (free-limit/upgrade for free users, busy message for
+        // paid users). The user's question stays in the thread.
+        const friendly = toUserFacingAiMessage(
+          err,
+          "I'm having trouble answering right now. Please try again in a moment."
+        );
+        setMessages([...history, { role: "assistant", content: friendly }]);
       } finally {
         setLoading(false);
       }
@@ -286,7 +288,7 @@ export default function AIAssistant() {
         <Input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about marketing strategy, SEO, content, ads..."
+          placeholder="Ask anything..."
           disabled={loading}
           className="flex-1"
           aria-label="Message Ahbee AI"
@@ -415,13 +417,6 @@ export default function AIAssistant() {
             </div>
           )}
 
-          {error && (
-            <div className="mx-4 mt-4 flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
-              <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
-              <p className="text-destructive">{error}</p>
-            </div>
-          )}
-
           {!activeConversation && messages.length === 0 ? (
             <div className="flex-1 flex flex-col min-h-0">
               <div className="flex-1 overflow-y-auto flex flex-col items-center justify-center text-center p-8">
@@ -430,8 +425,8 @@ export default function AIAssistant() {
                 </div>
                 <h2 className="text-xl font-bold mb-2">Ask Ahbee AI</h2>
                 <p className="text-muted-foreground mb-6 max-w-md">
-                  Start a conversation to get AI-powered marketing advice, strategies, and
-                  recommendations. Your chats are saved to your account automatically.
+                  Ask anything at all — marketing, business, or everyday questions. Your chats
+                  are saved to your account automatically.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-2xl">
                   {suggestedPrompts.map((prompt) => (
