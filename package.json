@@ -9,10 +9,12 @@
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
-    "start": "node .output/server/index.mjs"
+    "start": "node .output/server/index.mjs",
+    "test": "playwright test --config playwright-dyad.config.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
+    "@playwright/test": "^1.66.0",
     "@radix-ui/react-accordion": "^1.2.0",
     "@radix-ui/react-alert-dialog": "^1.1.1",
     "@radix-ui/react-aspect-ratio": "^1.1.0",

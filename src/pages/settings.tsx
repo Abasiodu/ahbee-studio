@@ -10,6 +10,11 @@ import {
   cancelPaystackSubscription,
 } from "@/lib/paystack";
 import { PLAN_FEATURES, PLAN_LABELS, PLAN_PRICES_NGN, normalizePlan } from "@/lib/plans";
+import {
+  getAllIntegrationStatuses,
+  disconnectIntegration,
+  type IntegrationStatus,
+} from "@/lib/integrations";
 import { useToast } from "@/components/ui/use-toast";
 import {
   Card,
@@ -81,15 +86,7 @@ type BillingRow = {
   created_at: string;
 };
 
-type IntegrationRow = {
-  id: string;
-  provider: string;
-  status: string;
-  connected_at: string | null;
-  property_name: string | null;
-  google_email: string | null;
-  updated_at: string | null;
-};
+type IntegrationRow = IntegrationStatus;
 
 const DEFAULT_NOTIFICATIONS: Notifications = {
   email_notifications: true,
@@ -165,6 +162,15 @@ export default function SettingsPage() {
     setLoading(true);
     setLoadError(null);
 
+    // Integrations are read via the server status endpoint (tokens/keys are
+    // server-only; the client has no direct table access).
+    const integrationsPromise = getAllIntegrationStatuses()
+      .then((rows) => ({ data: rows, error: null as null }))
+      .catch((err: any) => ({
+        data: [] as IntegrationRow[],
+        error: { message: err?.message || "Could not load integrations" },
+      }));
+
     const [settingsRes, subRes, billingRes, integrationsRes] = await Promise.all([
       supabase
         .from("user_settings")
@@ -182,11 +188,7 @@ export default function SettingsPage() {
         .eq("user_id", user.id)
         .order("created_at", { ascending: false })
         .limit(10),
-      supabase
-        .from("integrations")
-        .select("id, provider, status, connected_at, property_name, google_email, updated_at")
-        .eq("user_id", user.id)
-        .order("provider", { ascending: true }),
+      integrationsPromise,
     ]);
 
     const firstError = settingsRes.error || subRes.error || billingRes.error || integrationsRes.error;
@@ -201,7 +203,7 @@ export default function SettingsPage() {
     }
     setSubscription((subRes.data as Subscription) || null);
     setBillingHistory((billingRes.data as BillingRow[]) || []);
-    setIntegrations((integrationsRes.data as IntegrationRow[]) || []);
+    setIntegrations(integrationsRes.data || []);
     setLoading(false);
   }, [user]);
 
@@ -272,16 +274,17 @@ export default function SettingsPage() {
       return;
     }
     setDisconnecting(row.id);
-    const { error } = await supabase
-      .from("integrations")
-      .delete()
-      .eq("id", row.id)
-      .eq("user_id", user!.id);
+    let disconnectError: string | null = null;
+    try {
+      await disconnectIntegration(row.provider as any);
+    } catch (err: any) {
+      disconnectError = err?.message || "Could not disconnect";
+    }
     setDisconnecting(null);
-    if (error) {
+    if (disconnectError) {
       toast({
         title: "Could not disconnect",
-        description: error.message,
+        description: disconnectError,
         variant: "destructive",
       });
       return;
@@ -768,13 +771,15 @@ export default function SettingsPage() {
                         ) : row.status === "error" ? (
                           <Badge variant="destructive">Connection error</Badge>
                         ) : (
-                          <Badge variant="outline">Pending setup</Badge>
+                          <Badge variant="outline">Connecting…</Badge>
                         )}
                       </div>
                       <p className="mt-0.5 truncate text-xs text-muted-foreground">
                         {row.property_name
                           ? `Property: ${row.property_name}`
-                          : row.google_email || "Read-only access"}
+                          : row.account_name
+                            ? row.account_name
+                            : row.google_email || "Read-only access"}
                         {row.connected_at
                           ? ` · since ${formatDate(row.connected_at)}`
                           : ""}

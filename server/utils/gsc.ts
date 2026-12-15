@@ -1,6 +1,9 @@
-import { createHash, randomBytes } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { createError, getRequestHeader, getRequestURL } from "nitro/h3";
+import {
+  consumeOAuthState as consumeSharedOAuthState,
+  createOAuthState as createSharedOAuthState,
+} from "./integrations";
 
 export const GSC_PROVIDER = "google_search_console";
 export const GSC_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
@@ -165,58 +168,16 @@ export function getAppOrigin(event: any): string {
   return getRequestURL(event).origin;
 }
 
-function hashState(state: string): string {
-  return createHash("sha256").update(state).digest("hex");
-}
-
 /**
- * Mint a random single-use OAuth `state` nonce for the GSC flow. Only the
- * SHA-256 hash is stored (service-role-only table), so a database leak does
- * not reveal usable state values. The raw nonce is sent to Google as
- * `state` and echoed back to the callback — no session token is ever put
- * in a URL.
+ * GSC OAuth state helpers — thin wrappers over the shared multi-provider
+ * implementation in ./integrations (state nonces are provider-bound).
  */
 export async function createOAuthState(userId: string): Promise<string> {
-  const state = randomBytes(32).toString("base64url");
-  const supabase = getServiceClient();
-  const { error } = await supabase.from("gsc_oauth_states").insert({
-    state_hash: hashState(state),
-    user_id: userId,
-    expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-  });
-  if (error) {
-    console.error("[createOAuthState] insert failed:", error.message);
-    throw createError({
-      statusCode: 500,
-      statusMessage: "Could not start Google sign-in. Please try again.",
-    });
-  }
-  return state;
+  return createSharedOAuthState(userId, GSC_PROVIDER);
 }
 
-/**
- * Validate and consume an OAuth `state` nonce (single-use, 10-minute
- * expiry). Returns the owning user_id, or null when the state is unknown,
- * expired, or already used.
- */
 export async function consumeOAuthState(state: string): Promise<string | null> {
-  if (!state) return null;
-  const supabase = getServiceClient();
-  const stateHash = hashState(state);
-  const { data, error } = await supabase
-    .from("gsc_oauth_states")
-    .select("user_id, expires_at")
-    .eq("state_hash", stateHash)
-    .maybeSingle();
-  if (error) {
-    console.error("[consumeOAuthState] lookup failed:", error.message);
-    return null;
-  }
-  if (!data) return null;
-  // Single-use: delete regardless of expiry outcome.
-  await supabase.from("gsc_oauth_states").delete().eq("state_hash", stateHash);
-  if (new Date(data.expires_at as string).getTime() < Date.now()) return null;
-  return data.user_id as string;
+  return consumeSharedOAuthState(state, GSC_PROVIDER);
 }
 
 export function toPublicStatus(row: any) {
