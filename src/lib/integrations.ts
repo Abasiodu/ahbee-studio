@@ -126,7 +126,7 @@ async function apiGet<T>(path: string): Promise<T> {
 }
 
 async function apiPost<T>(path: string, body?: unknown): Promise<T> {
-  const doFetch = (forceRefresh: boolean) =>
+  const doFetch = async (forceRefresh: boolean) =>
     fetch(path, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(await authHeaders(forceRefresh)) },

@@ -29,6 +29,7 @@ import PrivacyPolicyPage from "./pages/legal/privacy-policy";
 import RefundPolicyPage from "./pages/legal/refund-policy";
 import { useAuth } from "@/hooks/useAuth";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 import { FeatureGate } from "@/components/subscription/feature-gate";
 import type { FeatureKey } from "@/lib/plans";
 
@@ -76,6 +77,7 @@ const App = () => (
     <TooltipProvider>
       <Toaster />
       <Sonner />
+      <PwaInstallPrompt />
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Index />} />
