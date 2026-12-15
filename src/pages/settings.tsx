@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { cancelPaddleSubscription, type PlanKey } from "@/lib/paddle";
 import {
-  HOSTED_PAYSTACK_LINKS,
+  startPaystackCheckout,
   cancelPaystackSubscription,
 } from "@/lib/paystack";
 import { PLAN_FEATURES, PLAN_LABELS, PLAN_PRICES_NGN, normalizePlan } from "@/lib/plans";
@@ -224,9 +224,22 @@ export default function SettingsPage() {
     saveSettings({ notifications, preferences, privacy: next }, "Privacy settings saved");
   };
 
-  // All customer-facing checkouts go to the Paystack hosted payment links.
-  const handlePaystackCheckout = (plan: PlanKey) => {
-    window.location.href = HOSTED_PAYSTACK_LINKS[plan];
+  // Checkout is initialized on the server with ALL Paystack channels
+  // (every bank, card, USSD, QR, mobile money) — never the limited
+  // hosted payment links. The server returns the Paystack checkout URL.
+  const handlePaystackCheckout = async (plan: PlanKey) => {
+    setCheckoutPlan(plan);
+    try {
+      const authorizationUrl = await startPaystackCheckout(plan);
+      window.location.href = authorizationUrl;
+    } catch (err: any) {
+      toast({
+        title: "Could not start checkout",
+        description: err?.message || "Please try again in a moment.",
+        variant: "destructive",
+      });
+      setCheckoutPlan(null);
+    }
   };
 
   const handleCancelSubscription = async () => {
@@ -394,7 +407,13 @@ export default function SettingsPage() {
 
               <div className="flex flex-wrap gap-2">
                 {effectivePlan !== "growth" && (
-                  <Button onClick={() => handlePaystackCheckout("growth")}>
+                  <Button
+                    onClick={() => handlePaystackCheckout("growth")}
+                    disabled={checkoutPlan !== null}
+                  >
+                    {checkoutPlan === "growth" && (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    )}
                     {effectivePlan === "business_pro"
                       ? `Downgrade to Growth — ${PLAN_PRICES_NGN.growth}/mo`
                       : `Upgrade to Growth — ${PLAN_PRICES_NGN.growth}/mo`}
@@ -404,7 +423,11 @@ export default function SettingsPage() {
                   <Button
                     variant="outline"
                     onClick={() => handlePaystackCheckout("business_pro")}
+                    disabled={checkoutPlan !== null}
                   >
+                    {checkoutPlan === "business_pro" && (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    )}
                     {effectivePlan === "growth"
                       ? `Upgrade to Business Pro — ${PLAN_PRICES_NGN.business_pro}/mo`
                       : `Upgrade to Business Pro — ${PLAN_PRICES_NGN.business_pro}/mo`}

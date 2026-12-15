@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { getBillingStatus } from "@/lib/billing";
 import {
-  HOSTED_PAYSTACK_LINKS,
+  startPaystackCheckout,
   type PlanKey as PaystackPlanKey,
 } from "@/lib/paystack";
 import {
@@ -25,6 +25,7 @@ import {
   Rocket,
   AlertTriangle,
   CheckCircle2,
+  Loader2,
 } from "lucide-react";
 import { PLAN_FEATURES, PLAN_PRICES_NGN, FREE_AI_MONTHLY_LIMIT } from "@/lib/plans";
 
@@ -68,6 +69,8 @@ export default function PricingPage() {
   const [searchParams] = useSearchParams();
   const [currentPlan, setCurrentPlan] = useState<string | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
+  const [checkoutPlan, setCheckoutPlan] = useState<PaystackPlanKey | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   const checkoutResult = searchParams.get("checkout");
 
@@ -90,12 +93,25 @@ export default function PricingPage() {
     };
   }, [isAuthenticated]);
 
-  const handlePaystackCheckout = (plan: PaystackPlanKey) => {
+  // Checkout is initialized on the server with ALL Paystack channels
+  // (every bank, card, USSD, QR, mobile money) — never the limited
+  // hosted payment links. The server returns the Paystack checkout URL.
+  const handlePaystackCheckout = async (plan: PaystackPlanKey) => {
     if (!isAuthenticated) {
       navigate("/auth/login");
       return;
     }
-    window.location.href = HOSTED_PAYSTACK_LINKS[plan];
+    setCheckoutError(null);
+    setCheckoutPlan(plan);
+    try {
+      const authorizationUrl = await startPaystackCheckout(plan);
+      window.location.href = authorizationUrl;
+    } catch (err: any) {
+      setCheckoutError(
+        err?.message || "Could not start Paystack checkout. Please try again."
+      );
+      setCheckoutPlan(null);
+    }
   };
 
   return (
@@ -140,6 +156,12 @@ export default function PricingPage() {
             Checkout was cancelled before payment completed. No charge was made and your
             plan is unchanged. You can try again whenever you are ready.
           </p>
+        </div>
+      )}
+      {checkoutError && (
+        <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+          <p>{checkoutError}</p>
         </div>
       )}
 
@@ -230,12 +252,19 @@ export default function PricingPage() {
                 ) : (
                   <Button
                     className="w-full"
-                    disabled={authLoading || statusLoading}
+                    disabled={authLoading || statusLoading || checkoutPlan !== null}
                     onClick={() => handlePaystackCheckout(plan.key)}
                   >
-                    {isAuthenticated
-                      ? `Checkout with Paystack — ${plan.price}/mo`
-                      : "Sign in to upgrade"}
+                    {checkoutPlan === plan.key ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Opening Paystack checkout…
+                      </>
+                    ) : isAuthenticated ? (
+                      `Checkout with Paystack — ${plan.price}/mo`
+                    ) : (
+                      "Sign in to upgrade"
+                    )}
                   </Button>
                 )}
               </CardFooter>

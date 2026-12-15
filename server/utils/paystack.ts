@@ -5,6 +5,22 @@ import { getServiceClient } from "./gsc";
 export const PAYSTACK_PROVIDER = "paystack";
 export const PAYSTACK_API_BASE = "https://api.paystack.co";
 
+/**
+ * Every payment channel Paystack supports for NGN checkouts. Passing this
+ * list explicitly on transaction initialization makes the hosted checkout
+ * show ALL banks and methods (card, bank transfer, USSD, QR, mobile
+ * money) instead of whatever subset the dashboard defaults to. Channels
+ * Paystack has not enabled on the account are simply not shown.
+ */
+export const PAYSTACK_ALL_CHANNELS = [
+  "card",
+  "bank",
+  "ussd",
+  "qr",
+  "mobile_money",
+  "bank_transfer",
+] as const;
+
 // NGN amounts in kobo (100 kobo = ₦1).
 // Growth: ₦15,000/month (~$10) · Business Pro: ₦22,500/month (~$15)
 export const PLANS = {
