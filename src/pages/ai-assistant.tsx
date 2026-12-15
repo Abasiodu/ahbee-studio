@@ -215,6 +215,7 @@ export default function AIAssistant() {
         const aiResponse = await callAI(apiMessages, {
           temperature: 0.7,
           max_tokens: 1500,
+          mode: "assistant",
         });
 
         setMessages([...history, { role: "assistant", content: aiResponse }]);

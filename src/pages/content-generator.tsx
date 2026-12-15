@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { callAI } from "@/lib/api";
@@ -38,6 +38,10 @@ import {
   Loader2,
   AlertTriangle,
   X,
+  Send,
+  Scissors,
+  Expand,
+  MessageSquareText,
 } from "lucide-react";
 
 const platforms = [
@@ -69,6 +73,11 @@ const lengths = [
 const platformLabel = (value: string) =>
   platforms.find((p) => p.value === value)?.label || value;
 
+const toneLabel = (value: string) =>
+  tones.find((t) => t.value === value)?.label || value;
+
+type ChatMessage = { role: string; content: string };
+
 export default function ContentGenerator() {
   const { user } = useAuth();
   const [platform, setPlatform] = useState("instagram");
@@ -86,6 +95,16 @@ export default function ContentGenerator() {
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState("");
 
+  // Refinement chat. The thread is persisted in the existing
+  // ai_conversations / ai_messages tables (one conversation per content
+  // session) so follow-ups always modify the current draft in context.
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState("");
+  const [refining, setRefining] = useState(false);
+  const [toneAction, setToneAction] = useState("friendly");
+  const conversationIdRef = useRef<string | null>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
   // Saved library
   const [savedItems, setSavedItems] = useState<any[]>([]);
   const [loadingSaved, setLoadingSaved] = useState(true);
@@ -95,6 +114,10 @@ export default function ContentGenerator() {
     if (!user) return;
     loadSaved();
   }, [user]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [chatMessages, refining]);
 
   const loadSaved = async () => {
     if (!user) return;
@@ -109,6 +132,43 @@ export default function ContentGenerator() {
     setLoadingSaved(false);
   };
 
+  const resetThread = useCallback(() => {
+    conversationIdRef.current = null;
+    setChatMessages([]);
+    setChatInput("");
+  }, []);
+
+  const ensureConversation = async (title: string): Promise<string | null> => {
+    if (!user) return null;
+    if (conversationIdRef.current) return conversationIdRef.current;
+    const { data, error: insertError } = await supabase
+      .from("ai_conversations")
+      .insert({ user_id: user.id, title: title.slice(0, 60) || "Content draft" })
+      .select()
+      .single();
+    if (insertError || !data) return null;
+    conversationIdRef.current = data.id;
+    return data.id;
+  };
+
+  const persistMessage = async (conversationId: string | null, message: ChatMessage) => {
+    if (!conversationId) return;
+    await supabase.from("ai_messages").insert({
+      conversation_id: conversationId,
+      role: message.role,
+      content: message.content,
+    });
+    await supabase
+      .from("ai_conversations")
+      .update({ updated_at: new Date().toISOString() })
+      .eq("id", conversationId);
+  };
+
+  const aiError = (err: any, action: string) =>
+    err?.message
+      ? `${action} failed: ${err.message}. Check that the server has Gemini connected, then try again.`
+      : `${action} failed. Please try again.`;
+
   const generateContent = useCallback(async () => {
     if (!topic.trim() || !user) return;
     setLoading(true);
@@ -116,6 +176,7 @@ export default function ContentGenerator() {
     setSaved(false);
     setEditing(false);
     setSelectedSavedId(null);
+    resetThread();
 
     const prompt = `Generate ${length} ${platformLabel(platform)} content for the ${industry || "general"} industry.
 Topic: ${topic}
@@ -126,27 +187,95 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
 
     try {
       const response = await callAI(
-        [
-          {
-            role: "system",
-            content:
-              "You are an expert digital marketing copywriter. Create engaging, platform-optimized content.",
-          },
-          { role: "user", content: prompt },
-        ],
-        { temperature: 0.8, max_tokens: 1500 }
+        [{ role: "user", content: prompt }],
+        { temperature: 0.8, max_tokens: 1500, mode: "content" }
       );
       setGeneratedContent(response);
+      const thread: ChatMessage[] = [
+        { role: "user", content: prompt },
+        { role: "assistant", content: response },
+      ];
+      setChatMessages(thread);
+      const conversationId = await ensureConversation(topic);
+      if (conversationId) {
+        for (const message of thread) {
+          await persistMessage(conversationId, message);
+        }
+      }
     } catch (err: any) {
-      setError(
-        err?.message
-          ? `Content generation failed: ${err.message}. Check that the server has Gemini connected, then try again.`
-          : "Content generation failed. Please try again."
-      );
+      setError(aiError(err, "Content generation"));
     } finally {
       setLoading(false);
     }
-  }, [platform, industry, topic, tone, length, user]);
+  }, [platform, industry, topic, tone, length, user, resetThread]);
+
+  // Send a follow-up instruction through the existing thread. The server
+  // content-mode prompt makes the model return the full revised draft, so
+  // every reply becomes the new current content.
+  const refineWith = useCallback(
+    async (instruction: string) => {
+      if (!instruction.trim() || !user || refining || loading) return;
+      const userMessage: ChatMessage = { role: "user", content: instruction.trim() };
+      const history = [...chatMessages, userMessage];
+      setChatMessages(history);
+      setChatInput("");
+      setRefining(true);
+      setError(null);
+      setSaved(false);
+
+      const conversationId = conversationIdRef.current || (await ensureConversation(topic));
+      if (conversationId) {
+        await persistMessage(conversationId, userMessage);
+      }
+
+      try {
+        const response = await callAI(history, {
+          temperature: 0.7,
+          max_tokens: 1500,
+          mode: "content",
+        });
+        setGeneratedContent(response);
+        setChatMessages([...history, { role: "assistant", content: response }]);
+        if (conversationId) {
+          await persistMessage(conversationId, { role: "assistant", content: response });
+        }
+      } catch (err: any) {
+        setError(aiError(err, "Refinement"));
+        setChatMessages(history);
+      } finally {
+        setRefining(false);
+      }
+    },
+    [chatMessages, user, refining, loading, topic]
+  );
+
+  const regenerateContent = useCallback(async () => {
+    if (!generatedContent || refining || loading) return;
+    await refineWith(
+      "Give me a fresh alternative version of the current draft. Keep the same platform, topic, tone and length, but write it differently."
+    );
+  }, [generatedContent, refining, loading, refineWith]);
+
+  const shortenContent = useCallback(async () => {
+    if (!generatedContent || refining || loading) return;
+    await refineWith(
+      "Shorten the current draft. Keep the key message, offer and call to action, but make it noticeably more concise."
+    );
+  }, [generatedContent, refining, loading, refineWith]);
+
+  const expandContent = useCallback(async () => {
+    if (!generatedContent || refining || loading) return;
+    await refineWith(
+      "Expand the current draft with more detail, supporting points and examples. Keep the same message and call to action."
+    );
+  }, [generatedContent, refining, loading, refineWith]);
+
+  const changeTone = useCallback(async () => {
+    if (!generatedContent || refining || loading) return;
+    await refineWith(
+      `Rewrite the current draft in a ${toneLabel(toneAction).toLowerCase()} tone. Keep the same facts, offer and call to action.`
+    );
+  }, [generatedContent, refining, loading, refineWith, toneAction]);
 
   const saveContent = async () => {
     if (!generatedContent || !user) return;
@@ -227,6 +356,19 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
     setEditing(false);
     setSaved(false);
     setError(null);
+    // Start a fresh refinement thread seeded with the saved draft. Thread
+    // history is not stored on generated_content, so earlier refinement
+    // steps are not replayed for saved items.
+    resetThread();
+    if (item.content) {
+      setChatMessages([
+        {
+          role: "user",
+          content: `Saved ${platformLabel(item.platform || "instagram")} draft about "${item.topic || "this topic"}".`,
+        },
+        { role: "assistant", content: item.content },
+      ]);
+    }
   };
 
   const deleteSavedItem = async (item: any) => {
@@ -236,6 +378,7 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
     if (selectedSavedId === item.id) {
       setSelectedSavedId(null);
       setGeneratedContent("");
+      resetThread();
     }
   };
 
@@ -246,7 +389,10 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
     setEditing(false);
     setSaved(false);
     setError(null);
+    resetThread();
   };
+
+  const busy = loading || refining;
 
   return (
     <div className="space-y-6">
@@ -355,7 +501,7 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
 
               <Button
                 onClick={generateContent}
-                disabled={loading || !topic.trim()}
+                disabled={busy || !topic.trim()}
                 className="w-full py-3"
               >
                 {loading ? (
@@ -429,90 +575,202 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
         </div>
 
         {/* Content output panel */}
-        <div className="lg:col-span-8">
+        <div className="lg:col-span-8 space-y-6">
           {generatedContent ? (
-            <Card>
-              <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-2">
-                <div>
-                  <CardTitle>Generated Content</CardTitle>
-                  <CardDescription>
-                    {platformLabel(platform)}
-                    {industry ? ` · ${industry}` : ""} · {tone} · {length}
-                    {selectedSavedId ? " · saved item" : ""}
-                  </CardDescription>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={copyContent}
-                    disabled={!generatedContent}
-                  >
-                    {copied ? (
-                      <>
-                        <Check className="w-3 h-3 mr-1 text-green-500" /> Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3 h-3 mr-1" /> Copy
-                      </>
-                    )}
-                  </Button>
-                  {!editing ? (
-                    <Button variant="outline" size="sm" onClick={startEdit}>
-                      <Edit className="w-3 h-3 mr-1" /> Edit
+            <>
+              <Card>
+                <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-2">
+                  <div>
+                    <CardTitle>Generated Content</CardTitle>
+                    <CardDescription>
+                      {platformLabel(platform)}
+                      {industry ? ` · ${industry}` : ""} · {tone} · {length}
+                      {selectedSavedId ? " · saved item" : ""}
+                    </CardDescription>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={copyContent}
+                      disabled={!generatedContent}
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="w-3 h-3 mr-1 text-green-500" /> Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3 mr-1" /> Copy
+                        </>
+                      )}
                     </Button>
+                    {!editing ? (
+                      <Button variant="outline" size="sm" onClick={startEdit}>
+                        <Edit className="w-3 h-3 mr-1" /> Edit
+                      </Button>
+                    ) : (
+                      <Button variant="outline" size="sm" onClick={cancelEdit}>
+                        <X className="w-3 h-3 mr-1" /> Cancel edit
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={regenerateContent}
+                      disabled={busy || !generatedContent}
+                    >
+                      {refining ? (
+                        <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-3 h-3 mr-1" />
+                      )}{" "}
+                      Regenerate
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={saveContent}
+                      disabled={!generatedContent || saved}
+                    >
+                      {saved ? (
+                        <>
+                          <CheckCircle className="w-3 h-3 mr-1 text-green-500" /> Saved
+                        </>
+                      ) : (
+                        <>
+                          <Save className="w-3 h-3 mr-1" /> {selectedSavedId ? "Update" : "Save"}
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  {editing ? (
+                    <div className="space-y-3">
+                      <Textarea
+                        value={editText}
+                        onChange={(e) => setEditText(e.target.value)}
+                        className="min-h-[320px] whitespace-pre-wrap"
+                        aria-label="Edit generated content"
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Edit the text, then click Save to store your changes. Cancel discards them.
+                      </p>
+                    </div>
                   ) : (
-                    <Button variant="outline" size="sm" onClick={cancelEdit}>
-                      <X className="w-3 h-3 mr-1" /> Cancel edit
-                    </Button>
+                    <div className="prose prose-sm max-w-none text-foreground whitespace-pre-wrap">
+                      {generatedContent}
+                    </div>
                   )}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={generateContent}
-                    disabled={loading || !topic.trim()}
-                  >
-                    <RefreshCw className="w-3 h-3 mr-1" /> Regenerate
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={saveContent}
-                    disabled={!generatedContent || saved}
-                  >
-                    {saved ? (
-                      <>
-                        <CheckCircle className="w-3 h-3 mr-1 text-green-500" /> Saved
-                      </>
-                    ) : (
-                      <>
-                        <Save className="w-3 h-3 mr-1" /> {selectedSavedId ? "Update" : "Save"}
-                      </>
+
+                  {/* Quick refinement actions */}
+                  {!editing && (
+                    <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={shortenContent}
+                        disabled={busy}
+                      >
+                        <Scissors className="w-3 h-3 mr-1" /> Shorten
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={expandContent}
+                        disabled={busy}
+                      >
+                        <Expand className="w-3 h-3 mr-1" /> Expand
+                      </Button>
+                      <div className="flex items-center gap-2">
+                        <Select value={toneAction} onValueChange={setToneAction}>
+                          <SelectTrigger className="w-[150px]" aria-label="New tone">
+                            <SelectValue placeholder="New tone" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {tones.map((t) => (
+                              <SelectItem key={t.value} value={t.value}>
+                                {t.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={changeTone}
+                          disabled={busy}
+                        >
+                          Change tone
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Refinement chat */}
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <MessageSquareText className="h-4 w-4 text-orange-500" />
+                    Refine with Ahbee AI
+                  </CardTitle>
+                  <CardDescription>
+                    Ask for changes in your own words. Each reply updates the draft above and keeps
+                    the conversation context.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="max-h-[360px] space-y-3 overflow-y-auto pr-1">
+                    {chatMessages.map((msg, idx) => (
+                      <div
+                        key={idx}
+                        className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap break-words ${
+                          msg.role === "user"
+                            ? "ml-auto bg-orange-500 text-white rounded-br-md"
+                            : "mr-auto bg-muted text-foreground rounded-bl-md"
+                        }`}
+                      >
+                        {msg.content}
+                      </div>
+                    ))}
+                    {refining && (
+                      <div className="mr-auto flex items-center gap-2 rounded-2xl rounded-bl-md bg-muted px-4 py-3 text-sm text-muted-foreground">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Updating your draft…
+                      </div>
                     )}
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent>
-                {editing ? (
-                  <div className="space-y-3">
-                    <Textarea
-                      value={editText}
-                      onChange={(e) => setEditText(e.target.value)}
-                      className="min-h-[320px] whitespace-pre-wrap"
-                      aria-label="Edit generated content"
+                    <div ref={chatEndRef} />
+                  </div>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void refineWith(chatInput);
+                    }}
+                    className="flex gap-2"
+                  >
+                    <Input
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      placeholder="e.g. Make the hook punchier and add a price"
+                      disabled={busy}
+                      aria-label="Refinement instruction"
+                      className="flex-1"
                     />
-                    <p className="text-xs text-muted-foreground">
-                      Edit the text, then click Save to store your changes. Cancel discards them.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="prose prose-sm max-w-none text-foreground whitespace-pre-wrap">
-                    {generatedContent}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                    <Button type="submit" disabled={busy || !chatInput.trim()}>
+                      {refining ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Send className="w-4 h-4" />
+                      )}
+                      <span className="ml-2 hidden sm:inline">Refine</span>
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+            </>
           ) : (
             <Card>
               <CardContent className="text-center py-20">
@@ -520,7 +778,8 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
                 <h3 className="font-semibold mb-2">No content generated yet</h3>
                 <p className="text-muted-foreground max-w-md mx-auto">
                   Fill in the settings on the left and click "Generate Content" to create
-                  AI-powered marketing content. You can edit and save the result to your library.
+                  AI-powered marketing content. You can then refine it by chatting with Ahbee AI,
+                  edit it manually, and save the result to your library.
                 </p>
               </CardContent>
             </Card>

@@ -22,7 +22,14 @@ export function getPlatformGeminiKey(): string | null {
 }
 
 export function getGeminiModel(): string {
-  return process.env.GEMINI_MODEL || "gemini-2.0-flash";
+  const raw = (process.env.GEMINI_MODEL || "").trim();
+  // gemini-2.0-flash was retired by Google on June 1, 2026 (requests return
+  // 404). Default to the currently supported gemini-2.5-flash, which uses
+  // the same v1beta generateContent endpoint and free tier.
+  const model = raw || "gemini-2.5-flash";
+  // Guard against a duplicated path segment if the env value is ever set
+  // with a leading "models/" prefix.
+  return model.replace(/^models\//i, "");
 }
 
 export async function getUserGeminiKey(
@@ -128,8 +135,14 @@ export async function callGemini(
 
   if (!res.ok) {
     const errorText = await res.text();
+    // Log status and provider message only (never the key) so failures are
+    // diagnosable from server logs.
+    console.error(`[gemini] request failed model=${model} status=${res.status}:`, errorText.slice(0, 500));
     let hint = "";
-    if (res.status === 400 && /api key|api_key|invalid/i.test(errorText)) {
+    if (res.status === 404) {
+      hint =
+        " The configured Gemini model was not found. It may have been retired by Google. Set GEMINI_MODEL to a currently supported model such as gemini-2.5-flash.";
+    } else if (res.status === 400 && /api key|api_key|invalid/i.test(errorText)) {
       hint =
         " The Gemini key was rejected. Check the key in Settings and make sure it is a Google AI Studio Gemini key.";
     }
@@ -168,6 +181,14 @@ export async function verifyGeminiKey(apiKey: string): Promise<{ ok: boolean; me
       }
     );
     if (res.ok) return { ok: true, message: "Gemini key verified." };
+    if (res.status === 404) {
+      console.error(`[gemini] verify failed model=${model} status=404`);
+      return {
+        ok: false,
+        message:
+          "Google could not find the configured Gemini model (it may have been retired). Set GEMINI_MODEL to a supported model such as gemini-2.5-flash, then try again.",
+      };
+    }
     if (res.status === 400 || res.status === 401 || res.status === 403) {
       return {
         ok: false,

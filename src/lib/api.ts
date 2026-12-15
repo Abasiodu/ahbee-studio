@@ -5,9 +5,11 @@ import { supabase } from "@/lib/supabase";
  * the signed in user saved key when present, otherwise the platform key.
  * The browser never sees any API key.
  */
+export type AiMode = "assistant" | "content" | "email" | "report" | "website";
+
 export async function callAI(
   messages: Array<{ role: string; content: string }>,
-  options?: { temperature?: number; max_tokens?: number }
+  options?: { temperature?: number; max_tokens?: number; mode?: AiMode }
 ): Promise<string> {
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData.session?.access_token;
@@ -25,6 +27,7 @@ export async function callAI(
       messages,
       temperature: options?.temperature ?? 0.7,
       max_tokens: options?.max_tokens ?? 1200,
+      mode: options?.mode ?? "assistant",
     }),
   });
 
