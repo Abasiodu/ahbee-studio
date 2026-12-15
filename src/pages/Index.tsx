@@ -90,7 +90,9 @@ export default function Index() {
     (async () => {
       const { data } = await supabase
         .from("advertisements")
-        .select("id, title, kind, description, image_url, link_url, price_label, category")
+        .select(
+          "id, title, kind, description, image_url, link_url, price_label, category, whatsapp_url, instagram_url, facebook_url, tiktok_url, x_url, email, phone"
+        )
         .eq("status", "active")
         .order("created_at", { ascending: false })
         .limit(3);

@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import type { AdItem } from "@/components/ad-card";
+import type { AdContacts } from "@/lib/ad-contacts";
 
 export type AdKind = "product" | "service" | "brand" | "business" | "event" | "offer";
 export type AdStatus = "active" | "paused" | "draft";
@@ -33,7 +34,9 @@ export async function listMyAds(userId: string): Promise<Advertisement[]> {
 export async function listActiveAds(limit = 12): Promise<AdItem[]> {
   const { data, error } = await supabase
     .from("advertisements")
-    .select("id, title, kind, description, image_url, link_url, price_label, category")
+    .select(
+      "id, title, kind, description, image_url, link_url, price_label, category, whatsapp_url, instagram_url, facebook_url, tiktok_url, x_url, email, phone"
+    )
     .eq("status", "active")
     .order("created_at", { ascending: false })
     .limit(limit);
@@ -51,6 +54,7 @@ export async function createAd(input: {
   priceLabel?: string | null;
   category?: string | null;
   status: AdStatus;
+  contacts?: AdContacts;
 }): Promise<Advertisement> {
   const { data, error } = await supabase
     .from("advertisements")
@@ -64,6 +68,13 @@ export async function createAd(input: {
       price_label: input.priceLabel?.trim() || null,
       category: input.category?.trim() || null,
       status: input.status,
+      whatsapp_url: input.contacts?.whatsapp_url || null,
+      instagram_url: input.contacts?.instagram_url || null,
+      facebook_url: input.contacts?.facebook_url || null,
+      tiktok_url: input.contacts?.tiktok_url || null,
+      x_url: input.contacts?.x_url || null,
+      email: input.contacts?.email || null,
+      phone: input.contacts?.phone || null,
     })
     .select()
     .single();

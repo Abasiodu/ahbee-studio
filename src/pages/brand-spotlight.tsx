@@ -15,6 +15,14 @@ import {
   type Advertisement,
 } from "@/lib/advertisements";
 import { AdCard, type AdItem } from "@/components/ad-card";
+import { normalizeAdContacts } from "@/lib/ad-contacts";
+import {
+  WhatsAppIcon,
+  InstagramIcon,
+  FacebookIcon,
+  TikTokIcon,
+  XIcon,
+} from "@/components/brand-icons";
 import {
   Card,
   CardContent,
@@ -44,6 +52,8 @@ import {
   Pause,
   Play,
   ImagePlus,
+  Mail,
+  Phone,
 } from "lucide-react";
 
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
@@ -73,6 +83,15 @@ export default function BrandSpotlightPage() {
   const [priceLabel, setPriceLabel] = useState("");
   const [category, setCategory] = useState("");
   const [status, setStatus] = useState<AdStatus>("active");
+
+  // Contact details viewers can tap to message or follow the seller.
+  const [whatsapp, setWhatsapp] = useState("");
+  const [instagram, setInstagram] = useState("");
+  const [facebook, setFacebook] = useState("");
+  const [tiktok, setTiktok] = useState("");
+  const [xHandle, setXHandle] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
 
   const load = async () => {
     if (!user) return;
@@ -141,6 +160,15 @@ export default function BrandSpotlightPage() {
         priceLabel: priceLabel || null,
         category: category || null,
         status,
+        contacts: normalizeAdContacts({
+          whatsapp,
+          instagram,
+          facebook,
+          tiktok,
+          x: xHandle,
+          email,
+          phone,
+        }),
       });
       setTitle("");
       setDescription("");
@@ -148,6 +176,13 @@ export default function BrandSpotlightPage() {
       setLinkUrl("");
       setPriceLabel("");
       setCategory("");
+      setWhatsapp("");
+      setInstagram("");
+      setFacebook("");
+      setTiktok("");
+      setXHandle("");
+      setEmail("");
+      setPhone("");
       setNotice(
         status === "active"
           ? "Your ad is live. It can now appear as a sponsored card between text."
@@ -181,6 +216,16 @@ export default function BrandSpotlightPage() {
     }
   };
 
+  const previewContacts = normalizeAdContacts({
+    whatsapp,
+    instagram,
+    facebook,
+    tiktok,
+    x: xHandle,
+    email,
+    phone,
+  });
+
   const previewAd: AdItem = {
     id: "preview",
     title: title.trim() || "Your product or service name",
@@ -190,6 +235,7 @@ export default function BrandSpotlightPage() {
     link_url: linkUrl || null,
     price_label: priceLabel || null,
     category: category || null,
+    ...previewContacts,
   };
 
   const feedAds = activeAds.length > 0 ? activeAds : [previewAd];
@@ -280,6 +326,100 @@ export default function BrandSpotlightPage() {
                 <div className="space-y-2">
                   <Label htmlFor="ad-price">Price label (optional)</Label>
                   <Input id="ad-price" value={priceLabel} onChange={(e) => setPriceLabel(e.target.value)} placeholder="e.g. From ₦25,000" />
+                </div>
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-3">
+                <div>
+                  <p className="text-sm font-semibold">How people can reach you (optional)</p>
+                  <p className="text-xs text-muted-foreground">
+                    Add any of these and viewers will see tappable buttons on your ad to message
+                    or follow you. A WhatsApp number or @handle is enough, no full link needed.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="ad-whatsapp" className="flex items-center gap-1.5">
+                    <WhatsAppIcon className="h-4 w-4 text-[#25D366]" /> WhatsApp number or chat link
+                  </Label>
+                  <Input
+                    id="ad-whatsapp"
+                    value={whatsapp}
+                    onChange={(e) => setWhatsapp(e.target.value)}
+                    placeholder="e.g. 0803 123 4567 or https://wa.me/234..."
+                    inputMode="tel"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="ad-instagram" className="flex items-center gap-1.5">
+                      <InstagramIcon className="h-4 w-4" /> Instagram
+                    </Label>
+                    <Input
+                      id="ad-instagram"
+                      value={instagram}
+                      onChange={(e) => setInstagram(e.target.value)}
+                      placeholder="@yourhandle"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="ad-facebook" className="flex items-center gap-1.5">
+                      <FacebookIcon className="h-4 w-4" /> Facebook
+                    </Label>
+                    <Input
+                      id="ad-facebook"
+                      value={facebook}
+                      onChange={(e) => setFacebook(e.target.value)}
+                      placeholder="Page name or link"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="ad-tiktok" className="flex items-center gap-1.5">
+                      <TikTokIcon className="h-4 w-4" /> TikTok
+                    </Label>
+                    <Input
+                      id="ad-tiktok"
+                      value={tiktok}
+                      onChange={(e) => setTiktok(e.target.value)}
+                      placeholder="@yourhandle"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="ad-x" className="flex items-center gap-1.5">
+                      <XIcon className="h-4 w-4" /> X (Twitter)
+                    </Label>
+                    <Input
+                      id="ad-x"
+                      value={xHandle}
+                      onChange={(e) => setXHandle(e.target.value)}
+                      placeholder="@yourhandle"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="ad-email" className="flex items-center gap-1.5">
+                      <Mail className="h-4 w-4" /> Email
+                    </Label>
+                    <Input
+                      id="ad-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@business.com"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="ad-phone" className="flex items-center gap-1.5">
+                      <Phone className="h-4 w-4" /> Phone
+                    </Label>
+                    <Input
+                      id="ad-phone"
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="e.g. 0803 123 4567"
+                    />
+                  </div>
                 </div>
               </div>
 
