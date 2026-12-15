@@ -2,6 +2,16 @@ import { supabase } from "@/lib/supabase";
 
 export type PlanKey = "growth" | "business_pro";
 
+/**
+ * Paystack hosted payment links — the single source of truth for every
+ * customer-facing checkout button. Customers are redirected directly to
+ * Paystack; no transaction is initialized server-side for these links.
+ */
+export const HOSTED_PAYSTACK_LINKS: Record<PlanKey, string> = {
+  growth: "https://paystack.shop/pay/ldagtt20mb",
+  business_pro: "https://paystack.shop/pay/9jlzci12kd",
+};
+
 export type BillingStatus = {
   plan: string;
   status: string;

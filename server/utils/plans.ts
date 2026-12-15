@@ -33,8 +33,25 @@ export function isPlanActive(row: any): boolean {
   return new Date(row.current_period_end).getTime() > Date.now();
 }
 
+/**
+ * Temporary administrator testing mode (server-side only).
+ * Admins are listed in the service-role-only `admin_users` table — regular
+ * users cannot read or modify it, so nobody can self-promote. To disable
+ * testing mode, delete the row from `admin_users`; no code change needed.
+ */
+export async function isAdminUser(userId: string): Promise<boolean> {
+  const supabase = getServiceClient();
+  const { data } = await supabase
+    .from("admin_users")
+    .select("user_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  return Boolean(data?.user_id);
+}
+
 /** Effective plan for a user, derived only from the webhook-written subscriptions row. */
 export async function getUserPlan(userId: string): Promise<PlanTier> {
+  if (await isAdminUser(userId)) return "business_pro";
   const supabase = getServiceClient();
   const { data, error } = await supabase
     .from("subscriptions")
@@ -82,6 +99,7 @@ function currentMonthKey(): string {
  * Returns the usage count after incrementing (null for paid plans).
  */
 export async function consumeFreeAiUsage(userId: string, plan: PlanTier): Promise<number | null> {
+  if (await isAdminUser(userId)) return null;
   if (plan !== "free") return null;
   const supabase = getServiceClient();
   const month = currentMonthKey();

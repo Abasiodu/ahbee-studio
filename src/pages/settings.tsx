@@ -4,8 +4,11 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { startPaddleCheckout, cancelPaddleSubscription, type PlanKey } from "@/lib/paddle";
-import { startPaystackCheckout, cancelPaystackSubscription } from "@/lib/paystack";
+import { cancelPaddleSubscription, type PlanKey } from "@/lib/paddle";
+import {
+  HOSTED_PAYSTACK_LINKS,
+  cancelPaystackSubscription,
+} from "@/lib/paystack";
 import { PLAN_FEATURES, PLAN_LABELS, PLAN_PRICES_NGN, normalizePlan } from "@/lib/plans";
 import { useToast } from "@/components/ui/use-toast";
 import {
@@ -287,34 +290,9 @@ export default function SettingsPage() {
     void load();
   };
 
-  const handleCheckout = async (plan: PlanKey) => {
-    setCheckoutPlan(plan);
-    try {
-      const url = await startPaddleCheckout(plan);
-      window.location.href = url;
-    } catch (err: any) {
-      toast({
-        title: "Checkout could not start",
-        description: err?.message || "Please try again in a moment.",
-        variant: "destructive",
-      });
-      setCheckoutPlan(null);
-    }
-  };
-
-  const handlePaystackCheckout = async (plan: PlanKey) => {
-    setCheckoutPlan(plan);
-    try {
-      const url = await startPaystackCheckout(plan);
-      window.location.href = url;
-    } catch (err: any) {
-      toast({
-        title: "Checkout could not start",
-        description: err?.message || "Please try again in a moment.",
-        variant: "destructive",
-      });
-      setCheckoutPlan(null);
-    }
+  // All customer-facing checkouts go to the Paystack hosted payment links.
+  const handlePaystackCheckout = (plan: PlanKey) => {
+    window.location.href = HOSTED_PAYSTACK_LINKS[plan];
   };
 
   const handleCancelSubscription = async () => {
@@ -464,7 +442,7 @@ export default function SettingsPage() {
                   <p className="font-medium text-foreground">You are on the Free plan</p>
                   <p className="mt-1">
                     Upgrade to Growth ($10/month) or Business Pro ($15/month) with secure
-                    Paddle or Paystack checkout. Your plan activates only after payment
+                    Paystack checkout. Your plan activates only after payment
                     is confirmed — nothing is charged until you complete checkout.
                   </p>
                 </div>
@@ -489,64 +467,25 @@ export default function SettingsPage() {
 
               <div className="flex flex-wrap gap-2">
                 {effectivePlan !== "growth" && (
-                  <Button
-                    onClick={() => handleCheckout("growth")}
-                    disabled={checkoutPlan !== null}
-                  >
-                    {checkoutPlan === "growth" && (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    )}
+                  <Button onClick={() => handlePaystackCheckout("growth")}>
                     {effectivePlan === "business_pro"
-                      ? "Downgrade to Growth — $10/mo"
-                      : "Upgrade to Growth — $10/mo"}
+                      ? `Downgrade to Growth — ${PLAN_PRICES_NGN.growth}/mo`
+                      : `Upgrade to Growth — ${PLAN_PRICES_NGN.growth}/mo`}
                   </Button>
                 )}
                 {effectivePlan !== "business_pro" && (
                   <Button
                     variant="outline"
-                    onClick={() => handleCheckout("business_pro")}
-                    disabled={checkoutPlan !== null}
+                    onClick={() => handlePaystackCheckout("business_pro")}
                   >
-                    {checkoutPlan === "business_pro" && (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    )}
                     {effectivePlan === "growth"
-                      ? "Upgrade to Business Pro — $15/mo"
-                      : "Upgrade to Business Pro — $15/mo"}
+                      ? `Upgrade to Business Pro — ${PLAN_PRICES_NGN.business_pro}/mo`
+                      : `Upgrade to Business Pro — ${PLAN_PRICES_NGN.business_pro}/mo`}
                   </Button>
                 )}
                 <Button variant="outline" asChild>
                   <Link to="/pricing">Compare plans</Link>
                 </Button>
-                {effectivePlan !== "growth" && (
-                  <Button
-                    className="w-full mt-2"
-                    disabled={checkoutPlan !== null}
-                    onClick={() => handlePaystackCheckout("growth")}
-                  >
-                    {checkoutPlan === "growth" && (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    )}
-                    {effectivePlan === "business_pro"
-                      ? `Paystack: Downgrade to Growth — ${PLAN_PRICES_NGN.growth}/mo`
-                      : `Paystack: Upgrade to Growth — ${PLAN_PRICES_NGN.growth}/mo`}
-                  </Button>
-                )}
-                {effectivePlan !== "business_pro" && (
-                  <Button
-                    className="w-full mt-2"
-                    variant="outline"
-                    disabled={checkoutPlan !== null}
-                    onClick={() => handlePaystackCheckout("business_pro")}
-                  >
-                    {checkoutPlan === "business_pro" && (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    )}
-                    {effectivePlan === "growth"
-                      ? `Paystack: Upgrade to Business Pro — ${PLAN_PRICES_NGN.business_pro}/mo`
-                      : `Paystack: Upgrade to Business Pro — ${PLAN_PRICES_NGN.business_pro}/mo`}
-                  </Button>
-                )}
                 <Button
                   variant="destructive"
                   disabled={
@@ -573,7 +512,7 @@ export default function SettingsPage() {
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
-                Checkout is handled securely by Paddle or Paystack. Upgrades and
+                Checkout is handled securely by Paystack. Upgrades and
                 downgrades start a new checkout for the selected plan; your previous
                 subscription is replaced once the provider confirms the new payment.
               </p>

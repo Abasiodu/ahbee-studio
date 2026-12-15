@@ -4,7 +4,10 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { getBillingStatus } from "@/lib/billing";
-import { type PlanKey as PaystackPlanKey } from "@/lib/paystack";
+import {
+  HOSTED_PAYSTACK_LINKS,
+  type PlanKey as PaystackPlanKey,
+} from "@/lib/paystack";
 import {
   Card,
   CardContent,
@@ -58,13 +61,6 @@ const PLANS: PlanDef[] = [
     features: PLAN_FEATURES.business_pro,
   },
 ];
-
-// Paystack hosted payment links — customers are redirected directly to Paystack.
-// No transaction is initialized server-side; payment status is confirmed via webhook.
-const HOSTED_PAYSTACK_LINKS: Record<PaystackPlanKey, string> = {
-  growth: "https://paystack.shop/pay/ldagtt20mb",
-  business_pro: "https://paystack.shop/pay/9jlzci12kd",
-};
 
 export default function PricingPage() {
   const { isAuthenticated, loading: authLoading } = useAuth();

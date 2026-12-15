@@ -65,7 +65,7 @@ export function FeatureGate({ feature, title, description, children }: FeatureGa
             </Link>
           </Button>
           <p className="text-center text-xs text-muted-foreground">
-            Secure checkout by Paddle. Your plan activates only after Paddle confirms payment.
+            Secure checkout by Paystack. Your plan activates only after Paystack confirms payment.
           </p>
         </CardContent>
       </Card>

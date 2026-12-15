@@ -1,10 +1,28 @@
 import { defineHandler } from "nitro";
 import { verifyUser } from "../../../utils/gsc";
 import { getSubscriptionRow } from "../../../utils/paystack";
-import { isPlanActive, normalizePlan } from "../../../utils/plans";
+import { isAdminUser, isPlanActive, normalizePlan } from "../../../utils/plans";
 
 export default defineHandler(async (event) => {
   const userId = await verifyUser(event);
+
+  // Temporary administrator testing mode: admins report as Business Pro so
+  // the frontend unlocks every feature. The subscriptions row is untouched.
+  if (await isAdminUser(userId)) {
+    const now = new Date();
+    const end = new Date(now);
+    end.setFullYear(end.getFullYear() + 1);
+    return {
+      plan: "business_pro",
+      status: "active",
+      provider: "admin",
+      currentPeriodStart: now.toISOString(),
+      currentPeriodEnd: end.toISOString(),
+      cancelAtPeriodEnd: false,
+      isPremium: true,
+    };
+  }
+
   const row = await getSubscriptionRow(userId);
 
   if (!row) {
