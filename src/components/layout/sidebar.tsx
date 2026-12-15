@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
+import { isAdminEmail } from "@/lib/admin";
 import { useSubscription } from "@/hooks/useSubscription";
 import {
   FEATURE_MIN_PLAN,
@@ -68,7 +69,11 @@ function requiredPlanLabel(feature?: FeatureKey): string | null {
 export function SidebarNav() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { signOut } = useAuth();
+  const { signOut, user } = useAuth();
+  // TEMPORARY: integrations are locked for non-admins while setup is
+  // finished (see src/lib/admin.ts). The nav item shows "Soon" instead
+  // of the plan lock for regular users.
+  const isAdmin = isAdminEmail(user?.email);
   const { plan, loading: planLoading, hasFeature } = useSubscription();
 
   const handleSignOut = async () => {
@@ -94,8 +99,12 @@ export function SidebarNav() {
           <SidebarMenu>
             {navigation.map((item) => {
               const isActive = location.pathname === item.url;
+              const integrationsLocked = item.url === "/integrations" && !isAdmin;
               const locked =
-                !planLoading && !!item.feature && !hasFeature(item.feature);
+                !integrationsLocked &&
+                !planLoading &&
+                !!item.feature &&
+                !hasFeature(item.feature);
               const requiredLabel = locked ? requiredPlanLabel(item.feature) : null;
               return (
                 <SidebarMenuItem key={item.title}>
@@ -103,9 +112,11 @@ export function SidebarNav() {
                     asChild
                     isActive={isActive}
                     tooltip={
-                      locked && requiredLabel
-                        ? `${item.title} — ${requiredLabel} plan`
-                        : item.title
+                      integrationsLocked
+                        ? `${item.title} — coming soon`
+                        : locked && requiredLabel
+                          ? `${item.title} — ${requiredLabel} plan`
+                          : item.title
                     }
                   >
                     <Link
@@ -116,11 +127,18 @@ export function SidebarNav() {
                       <span className="group-data-[collapsible=icon]:hidden flex-1">
                         {item.title}
                       </span>
-                      {locked && (
+                      {integrationsLocked ? (
                         <span className="group-data-[collapsible=icon]:hidden flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-orange-500">
                           <Lock className="w-3 h-3" />
-                          {requiredLabel}
+                          Soon
                         </span>
+                      ) : (
+                        locked && (
+                          <span className="group-data-[collapsible=icon]:hidden flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-orange-500">
+                            <Lock className="w-3 h-3" />
+                            {requiredLabel}
+                          </span>
+                        )
                       )}
                     </Link>
                   </SidebarMenuButton>

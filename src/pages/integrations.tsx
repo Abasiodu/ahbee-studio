@@ -37,6 +37,7 @@ import {
   type EmailProviderKey,
 } from "@/lib/integrations";
 import { ConnectDialog, type ConnectChoice } from "@/components/connect-dialog";
+import { isAdminEmail } from "@/lib/admin";
 import { useSubscription } from "@/hooks/useSubscription";
 import { PLAN_LABELS, PLAN_PRICES } from "@/lib/plans";
 import {
@@ -74,6 +75,8 @@ import {
   RefreshCw,
   KeyRound,
   ShieldCheck,
+  Lock,
+  Sparkles,
 } from "lucide-react";
 
 const GA_ID = "google_analytics";
@@ -155,8 +158,12 @@ function AccountLine({ row, label }: { row: IntegrationStatus | null | undefined
 }
 
 export default function IntegrationsPage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { plan, loading: planLoading, hasFeature } = useSubscription();
+  // TEMPORARY: integrations are locked for everyone except the admin
+  // account while setup is finished (see src/lib/admin.ts). The server
+  // enforces the same rule on /api/integrations/*.
+  const isAdmin = isAdminEmail(user?.email);
   const canUseVisibility = hasFeature("website_visibility");
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -202,7 +209,7 @@ export default function IntegrationsPage() {
   const [linkedinUsername, setLinkedinUsername] = useState("");
 
   const loadIntegrations = useCallback(async () => {
-    if (!user) return;
+    if (!user || !isAdmin) return;
     setLoading(true);
     try {
       const rows = await getAllIntegrationStatuses();
@@ -212,10 +219,10 @@ export default function IntegrationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, isAdmin]);
 
   const loadGscStatus = useCallback(async () => {
-    if (!canUseVisibility) return null;
+    if (!canUseVisibility || !isAdmin) return null;
     try {
       const status = await getGscStatus();
       setGscStatus(status);
@@ -223,10 +230,10 @@ export default function IntegrationsPage() {
     } catch {
       return null;
     }
-  }, [canUseVisibility]);
+  }, [canUseVisibility, isAdmin]);
 
   useEffect(() => {
-    if (!user || planLoading) return;
+    if (!user || planLoading || !isAdmin) return;
     loadIntegrations();
     loadGscStatus();
   }, [user, planLoading, loadIntegrations, loadGscStatus]);
@@ -509,6 +516,39 @@ export default function IntegrationsPage() {
   const emailRow = rowFor(EMAIL_ID);
 
   const fmtNum = (n: number) => new Intl.NumberFormat("en-US").format(Math.round(n));
+
+  // TEMPORARY lock: while integrations are being set up, non-admin users
+  // see a "coming soon" screen instead of the connect catalogue. The
+  // admin account (info@ahbeeagency.com) keeps full access so setup and
+  // testing can continue. Remove this block to unlock for everyone.
+  if (!authLoading && !isAdmin) {
+    return (
+      <div className="mx-auto max-w-xl py-10">
+        <Card className="border-orange-500/40">
+          <CardHeader className="text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-orange-500/10">
+              <Lock className="h-6 w-6 text-orange-500" />
+            </div>
+            <CardTitle>Integrations are coming soon</CardTitle>
+            <CardDescription>
+              We are still setting up connections to Google Analytics, Google Search Console,
+              Facebook, Instagram, TikTok, LinkedIn and email providers. This page will open up
+              here as soon as setup is finished — no action needed from you.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col items-center gap-3">
+            <Badge variant="secondary" className="gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-orange-500" />
+              Coming soon
+            </Badge>
+            <p className="text-center text-xs text-muted-foreground">
+              Everything else in Ahbee AI works as normal in the meantime.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

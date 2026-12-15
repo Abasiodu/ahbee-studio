@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/password-input";
 import { Label } from "@/components/ui/label";
 import { Mail, Lock, ArrowRight, MailOpen } from "lucide-react";
 
@@ -72,13 +73,13 @@ export default function LoginPage() {
               <Label htmlFor="password">Password</Label>
               <div className="flex items-center gap-2">
                 <Lock className="w-4 h-4 text-muted-foreground shrink-0" />
-                <Input
+                <PasswordInput
                   id="password"
-                  type="password"
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="pl-8"
+                  autoComplete="current-password"
                   required
                 />
               </div>

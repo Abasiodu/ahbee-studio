@@ -12,7 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/password-input";
 import { Label } from "@/components/ui/label";
 import { Lock } from "lucide-react";
 
@@ -64,13 +64,13 @@ export default function UpdatePasswordPage() {
               <Label htmlFor="password">New password</Label>
               <div className="flex items-center gap-2">
                 <Lock className="w-4 h-4 text-muted-foreground shrink-0" />
-                <Input
+                <PasswordInput
                   id="password"
-                  type="password"
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="pl-8"
+                  autoComplete="new-password"
                   required
                 />
               </div>
@@ -79,13 +79,13 @@ export default function UpdatePasswordPage() {
               <Label htmlFor="confirmPassword">Confirm new password</Label>
               <div className="flex items-center gap-2">
                 <Lock className="w-4 h-4 text-muted-foreground shrink-0" />
-                <Input
+                <PasswordInput
                   id="confirmPassword"
-                  type="password"
                   placeholder="••••••••"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   className="pl-8"
+                  autoComplete="new-password"
                   required
                 />
               </div>

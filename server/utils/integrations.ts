@@ -143,6 +143,72 @@ function bearerToken(event: any): string {
   return authHeader.replace(/^Bearer\s+/i, "").trim();
 }
 
+/**
+ * TEMPORARY admin lock for integrations. Integrations are still being set
+ * up by the owner, so every /api/integrations/* route is restricted to
+ * the admin account until setup is finished. The gate lives in
+ * server/middleware/integrations-admin.ts; this constant is the single
+ * place the admin email is defined on the server. To unlock integrations
+ * for everyone, delete that middleware file.
+ */
+export const ADMIN_EMAIL = "info@ahbeeagency.com";
+
+export function isAdminEmail(email: string | null | undefined): boolean {
+  return Boolean(email) && email!.trim().toLowerCase() === ADMIN_EMAIL;
+}
+
+/** Verified user id plus email, used by the integrations admin gate. */
+export async function verifyUserIdentity(
+  event: any
+): Promise<{ userId: string; email: string | null }> {
+  const token = bearerToken(event);
+  if (!token) {
+    throw createError({ statusCode: 401, statusMessage: "Authentication required" });
+  }
+  const url = supabaseUrl();
+  if (!url) {
+    throw createError({
+      statusCode: 503,
+      statusMessage: "Server database credentials are not configured.",
+    });
+  }
+  const anonKey = publishableKey();
+  if (anonKey) {
+    try {
+      const anonClient = createClient(url, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data, error } = await anonClient.auth.getUser(token);
+      if (!error && data?.user) {
+        return { userId: data.user.id, email: data.user.email ?? null };
+      }
+    } catch {
+      // Fall through to the service key check below.
+    }
+  }
+  const serviceKey = serviceRoleKey();
+  if (serviceKey) {
+    try {
+      const supabase = createClient(url, serviceKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data, error } = await supabase.auth.getUser(token);
+      if (!error && data?.user) {
+        return { userId: data.user.id, email: data.user.email ?? null };
+      }
+    } catch {
+      // Fall through to the error below.
+    }
+  }
+  if (anonKey || serviceKey) {
+    throw createError({ statusCode: 401, statusMessage: "Invalid or expired session" });
+  }
+  throw createError({
+    statusCode: 503,
+    statusMessage: "Server authentication is misconfigured. Please contact support.",
+  });
+}
+
 export async function verifyUser(event: any): Promise<string> {
   const token = bearerToken(event);
   if (!token) {

@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { getGscStatus, getGscData, type GscData, type GscRow } from "@/lib/gsc";
+import { useAuth } from "@/hooks/useAuth";
+import { isAdminEmail } from "@/lib/admin";
 import { useSubscription } from "@/hooks/useSubscription";
 import {
   Card,
@@ -66,7 +68,12 @@ function fmtPos(p: number): string {
 }
 
 export function GscPanel() {
+  const { user } = useAuth();
   const { plan, loading: planLoading, hasFeature } = useSubscription();
+  // TEMPORARY: integrations are locked for non-admins while setup is
+  // finished (see src/lib/admin.ts), so the panel shows a coming-soon
+  // note instead of probing the locked endpoints.
+  const isAdmin = isAdminEmail(user?.email);
   const canUseVisibility = hasFeature("website_visibility");
   const [status, setStatus] = useState<string | null>(null);
   const [propertyName, setPropertyName] = useState<string | null>(null);
@@ -80,7 +87,7 @@ export function GscPanel() {
 
   const loadData = useCallback(
     async (start?: string, end?: string) => {
-      if (!canUseVisibility) return;
+      if (!canUseVisibility || !isAdmin) return;
       setLoading(true);
       setError(null);
       try {
@@ -92,14 +99,14 @@ export function GscPanel() {
         setLoading(false);
       }
     },
-    [canUseVisibility]
+    [canUseVisibility, isAdmin]
   );
 
   useEffect(() => {
     // Website visibility analysis is Business Pro only — don't even
     // probe the GSC endpoints for lower plans.
     if (planLoading) return;
-    if (!canUseVisibility) {
+    if (!canUseVisibility || !isAdmin) {
       setChecking(false);
       return;
     }
@@ -122,7 +129,7 @@ export function GscPanel() {
     return () => {
       cancelled = true;
     };
-  }, [loadData, planLoading, canUseVisibility]);
+  }, [loadData, planLoading, canUseVisibility, isAdmin]);
 
   const applyPreset = (days: number) => {
     setRangeDays(days);
@@ -147,6 +154,24 @@ export function GscPanel() {
         <CardContent className="flex items-center justify-center py-10">
           <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
         </CardContent>
+      </Card>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Search className="w-5 h-5 text-orange-500" />
+            Website Visibility Analysis
+          </CardTitle>
+          <CardDescription>
+            Google Search Console connections are coming soon. We are still setting them up —
+            this panel will show your clicks, impressions, CTR and rankings here as soon as
+            setup is finished.
+          </CardDescription>
+        </CardHeader>
       </Card>
     );
   }

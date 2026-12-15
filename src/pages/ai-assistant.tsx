@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { callAIStream } from "@/lib/api";
 import { AiText } from "@/components/ai-text";
 import { getGscStatus, getGscData } from "@/lib/gsc";
+import { isAdminEmail } from "@/lib/admin";
 import { listActiveAds } from "@/lib/advertisements";
 import { AdCard, type AdItem } from "@/components/ad-card";
 import { useSubscription } from "@/hooks/useSubscription";
@@ -81,8 +82,9 @@ export default function AIAssistant() {
     if (!user || planLoading) return;
     loadConversations();
     (async () => {
-      // Search Console visibility context is Business Pro only.
-      if (!canUseVisibility) return;
+      // Search Console visibility context is Business Pro only, and
+      // integrations are locked for non-admins while setup is finished.
+      if (!canUseVisibility || !isAdminEmail(user?.email)) return;
       try {
         const s = await getGscStatus();
         if (s?.status === "connected" && s?.property_id) {

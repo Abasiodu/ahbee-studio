@@ -15,6 +15,7 @@ import {
   disconnectIntegration,
   type IntegrationStatus,
 } from "@/lib/integrations";
+import { isAdminEmail } from "@/lib/admin";
 import { getGeminiStatus, saveGeminiKey, removeGeminiKey } from "@/lib/api";
 import { useToast } from "@/components/ui/use-toast";
 import {
@@ -145,6 +146,10 @@ function formatDate(value: string | null) {
 export default function SettingsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  // TEMPORARY: integrations are locked for non-admins while setup is
+  // finished (see src/lib/admin.ts), so the integrations card shows a
+  // coming-soon note instead of probing the locked endpoints.
+  const isAdmin = isAdminEmail(user?.email);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -171,13 +176,16 @@ export default function SettingsPage() {
     setLoadError(null);
 
     // Integrations are read via the server status endpoint (tokens/keys are
-    // server-only; the client has no direct table access).
-    const integrationsPromise = getAllIntegrationStatuses()
-      .then((rows) => ({ data: rows, error: null as null }))
-      .catch((err: any) => ({
-        data: [] as IntegrationRow[],
-        error: { message: err?.message || "Could not load integrations" },
-      }));
+    // server-only; the client has no direct table access). Locked for
+    // non-admins while setup is finished, so skip the call entirely.
+    const integrationsPromise = isAdmin
+      ? getAllIntegrationStatuses()
+          .then((rows) => ({ data: rows, error: null as null }))
+          .catch((err: any) => ({
+            data: [] as IntegrationRow[],
+            error: { message: err?.message || "Could not load integrations" },
+          }))
+      : Promise.resolve({ data: [] as IntegrationRow[], error: null as null });
 
     const [settingsRes, subRes, billingRes, integrationsRes] = await Promise.all([
       supabase
@@ -840,7 +848,14 @@ export default function SettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              {integrations.length === 0 ? (
+              {!isAdmin ? (
+                <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
+                  Integrations are coming soon. We are still setting up connections to Google
+                  Analytics, Google Search Console, Facebook, Instagram, TikTok, LinkedIn and
+                  email providers — this section will list your connected accounts here as soon
+                  as setup is finished.
+                </p>
+              ) : integrations.length === 0 ? (
                 <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
                   No marketing accounts connected yet. Visit{" "}
                   <Link to="/integrations" className="text-orange-600 hover:underline">
