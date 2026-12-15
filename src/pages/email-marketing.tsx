@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callAI } from "@/lib/api";
+import { callAIStream } from "@/lib/api";
 import {
   Card,
   CardContent,
@@ -110,7 +110,7 @@ export default function EmailMarketing() {
     setGeneratingSubject(true);
     setError(null);
     try {
-      const response = await callAI(
+      const response = await callAIStream(
         [
           {
             role: "system",
@@ -121,7 +121,7 @@ export default function EmailMarketing() {
             content: `Write 5 email subject lines for a ${form.campaignType} campaign called "${form.name}". Tone: ${form.tone}. Make them engaging and click-worthy.`,
           },
         ],
-        { temperature: 0.8, max_tokens: 500 }
+        { temperature: 0.8, max_tokens: 500, onChunk: () => undefined }
       );
       const firstLine = response
         .split("\n")
@@ -140,7 +140,10 @@ export default function EmailMarketing() {
     setGeneratingContent(true);
     setError(null);
     try {
-      const response = await callAI(
+      // Stream the email body into the editor as it is written.
+      setForm((prev) => ({ ...prev, content: "" }));
+      let streamed = "";
+      const response = await callAIStream(
         [
           {
             role: "system",
@@ -151,7 +154,15 @@ export default function EmailMarketing() {
             content: `Write a ${form.campaignType} email campaign called "${form.name}". Tone: ${form.tone}. Include a greeting, body content, call to action, and signature. Make it engaging and professional.`,
           },
         ],
-        { temperature: 0.7, max_tokens: 1500 }
+        {
+          temperature: 0.7,
+          max_tokens: 1500,
+          onChunk: (chunk) => {
+            streamed += chunk;
+            const snapshot = streamed;
+            setForm((prev) => ({ ...prev, content: snapshot }));
+          },
+        }
       );
       setForm((prev) => ({ ...prev, content: response }));
     } catch (err: any) {

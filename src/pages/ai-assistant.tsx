@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callAI } from "@/lib/api";
+import { callAIStream } from "@/lib/api";
+import { AiText } from "@/components/ai-text";
 import { getGscStatus, getGscData } from "@/lib/gsc";
 import { listActiveAds } from "@/lib/advertisements";
 import { AdCard, type AdItem } from "@/components/ad-card";
@@ -212,10 +213,22 @@ export default function AIAssistant() {
           }
         }
 
-        const aiResponse = await callAI(apiMessages, {
+        // Stream the reply so it appears instantly, word by word.
+        setMessages([...history, { role: "assistant", content: "" }]);
+        let streamed = "";
+        const aiResponse = await callAIStream(apiMessages, {
           temperature: 0.7,
           max_tokens: 1500,
           mode: "assistant",
+          onChunk: (chunk) => {
+            streamed += chunk;
+            const snapshot = streamed;
+            setMessages((prev) => {
+              const next = [...prev];
+              next[next.length - 1] = { role: "assistant", content: snapshot };
+              return next;
+            });
+          },
         });
 
         setMessages([...history, { role: "assistant", content: aiResponse }]);
@@ -462,13 +475,17 @@ export default function AIAssistant() {
                   >
                     <div
                       className={cn(
-                        "p-3 rounded-lg shadow-sm whitespace-pre-wrap break-words",
+                        "p-3 rounded-lg shadow-sm break-words",
                         msg.role === "user"
-                          ? "bg-orange-500 text-white rounded-tr-none"
+                          ? "bg-orange-500 text-white rounded-tr-none whitespace-pre-wrap"
                           : "bg-muted text-foreground rounded-tl-none"
                       )}
                     >
-                      {msg.content}
+                      {msg.role === "assistant" ? (
+                        <AiText text={msg.content} />
+                      ) : (
+                        msg.content
+                      )}
                     </div>
                     {msg.role === "assistant" && (
                       <button

@@ -3,7 +3,8 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callAI } from "@/lib/api";
+import { callAIStream } from "@/lib/api";
+import { AiText } from "@/components/ai-text";
 import { formatRelativeDate } from "@/lib/utils";
 import { UpgradeBanner } from "@/components/subscription/upgrade-banner";
 import { FREE_AI_MONTHLY_LIMIT } from "@/lib/plans";
@@ -183,12 +184,23 @@ Topic: ${topic}
 Tone: ${tone}
 Length: ${length}
 
-Please provide engaging, platform-appropriate content with relevant hashtags where applicable.`;
+Please provide engaging, platform-appropriate content. Do not add hashtags unless I explicitly ask for them.`;
 
     try {
-      const response = await callAI(
+      // Stream the draft so it appears instantly as it is written.
+      setGeneratedContent("");
+      let streamed = "";
+      const response = await callAIStream(
         [{ role: "user", content: prompt }],
-        { temperature: 0.8, max_tokens: 1500, mode: "content" }
+        {
+          temperature: 0.8,
+          max_tokens: 1500,
+          mode: "content",
+          onChunk: (chunk) => {
+            streamed += chunk;
+            setGeneratedContent(streamed);
+          },
+        }
       );
       setGeneratedContent(response);
       const thread: ChatMessage[] = [
@@ -229,10 +241,23 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
       }
 
       try {
-        const response = await callAI(history, {
+        // Stream the revised draft into the preview as it arrives.
+        setChatMessages([...history, { role: "assistant", content: "" }]);
+        let streamed = "";
+        const response = await callAIStream(history, {
           temperature: 0.7,
           max_tokens: 1500,
           mode: "content",
+          onChunk: (chunk) => {
+            streamed += chunk;
+            const snapshot = streamed;
+            setGeneratedContent(snapshot);
+            setChatMessages((prev) => {
+              const next = [...prev];
+              next[next.length - 1] = { role: "assistant", content: snapshot };
+              return next;
+            });
+          },
         });
         setGeneratedContent(response);
         setChatMessages([...history, { role: "assistant", content: response }]);
@@ -659,8 +684,8 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
                       </p>
                     </div>
                   ) : (
-                    <div className="prose prose-sm max-w-none text-foreground whitespace-pre-wrap">
-                      {generatedContent}
+                    <div className="prose prose-sm max-w-none text-foreground">
+                      <AiText text={generatedContent} />
                     </div>
                   )}
 
@@ -727,13 +752,17 @@ Please provide engaging, platform-appropriate content with relevant hashtags whe
                     {chatMessages.map((msg, idx) => (
                       <div
                         key={idx}
-                        className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap break-words ${
+                        className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed break-words ${
                           msg.role === "user"
-                            ? "ml-auto bg-orange-500 text-white rounded-br-md"
+                            ? "ml-auto bg-orange-500 text-white rounded-br-md whitespace-pre-wrap"
                             : "mr-auto bg-muted text-foreground rounded-bl-md"
                         }`}
                       >
-                        {msg.content}
+                        {msg.role === "assistant" ? (
+                          <AiText text={msg.content} />
+                        ) : (
+                          msg.content
+                        )}
                       </div>
                     ))}
                     {refining && (

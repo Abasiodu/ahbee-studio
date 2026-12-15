@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callAI } from "@/lib/api";
+import { callAIStream } from "@/lib/api";
+import { AiText } from "@/components/ai-text";
 import { formatDate } from "@/lib/utils";
 import {
   Card,
@@ -96,7 +97,10 @@ export default function ReportsPage() {
     setGenerating(true);
     setError(null);
     try {
-      const response = await callAI(
+      // Stream the explanation so it appears instantly as it is written.
+      setAiExplanation("");
+      let streamed = "";
+      const response = await callAIStream(
         [
           {
             role: "system",
@@ -108,7 +112,14 @@ export default function ReportsPage() {
             content: `Explain this marketing report data: Title: ${form.title}. Campaign Performance: ${form.campaignPerformance || "Not provided"}. Website Traffic: ${form.websiteTraffic || "Not provided"}. Leads: ${form.leads || "Not provided"}. Data Source: ${form.dataSource}. Provide insights and recommendations.`,
           },
         ],
-        { temperature: 0.7, max_tokens: 1000 }
+        {
+          temperature: 0.7,
+          max_tokens: 1000,
+          onChunk: (chunk) => {
+            streamed += chunk;
+            setAiExplanation(streamed);
+          },
+        }
       );
       setAiExplanation(response);
     } catch (err: any) {
@@ -317,8 +328,8 @@ export default function ReportsPage() {
                   </Button>
                 </div>
                 {aiExplanation ? (
-                  <div className="rounded-lg border border-border bg-muted/50 p-3 text-sm whitespace-pre-wrap max-h-64 overflow-y-auto">
-                    {aiExplanation}
+                  <div className="rounded-lg border border-border bg-muted/50 p-3 text-sm max-h-64 overflow-y-auto">
+                    <AiText text={aiExplanation} />
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">
@@ -512,7 +523,9 @@ export default function ReportsPage() {
                 <Info className="w-3.5 h-3.5" /> AI Explanation
               </p>
               {selectedReport.ai_explanation ? (
-                <p className="text-sm whitespace-pre-wrap">{selectedReport.ai_explanation}</p>
+                <div className="text-sm">
+                  <AiText text={selectedReport.ai_explanation} />
+                </div>
               ) : (
                 <p className="text-sm text-muted-foreground">
                   No AI explanation saved for this report. Click Edit, then Generate, then Update

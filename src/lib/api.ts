@@ -49,6 +49,114 @@ export async function callAI(
 /** Backwards compatible name used across pages. */
 export const callOpenRouter = callAI;
 
+/**
+ * Streaming version of callAI. Requests the server AI endpoint with
+ * stream: true and invokes onChunk with each piece of the reply as it
+ * arrives, so the UI can render the answer instantly. Resolves with the
+ * complete reply text. Falls back to the regular callAI if the server
+ * responds with plain JSON instead of a stream.
+ */
+export async function callAIStream(
+  messages: Array<{ role: string; content: string }>,
+  options: {
+    temperature?: number;
+    max_tokens?: number;
+    mode?: AiMode;
+    onChunk: (text: string) => void;
+  }
+): Promise<string> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  if (!token) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
+  const response = await fetch("/api/ai", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      messages,
+      temperature: options.temperature ?? 0.7,
+      max_tokens: options.max_tokens ?? 1200,
+      mode: options.mode ?? "assistant",
+      stream: true,
+    }),
+  });
+
+  if (!response.ok) {
+    const data: any = await response.json().catch(() => ({}));
+    let message =
+      data?.statusMessage || data?.message || `AI request failed (${response.status})`;
+    if (/HTTPError|Internal Server Error/i.test(message)) {
+      message =
+        "The AI service hit a server problem. If this keeps happening, add your Gemini API key in Settings (or ask the site owner to set GEMINI_API_KEY), then try again.";
+    }
+    throw new Error(message);
+  }
+
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.includes("text/event-stream") || !response.body) {
+    // Server answered with regular JSON — treat it as a complete reply.
+    const data: any = await response.json().catch(() => ({}));
+    const text =
+      data.content ||
+      data.choices?.[0]?.message?.content ||
+      "No response from Gemini yet. Please try again.";
+    options.onChunk(text);
+    return text;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let fullText = "";
+  let streamError: string | null = null;
+
+  const handleLine = (line: string) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("data:")) return;
+    const payload = trimmed.slice(5).trim();
+    if (!payload || payload === "[DONE]") return;
+    try {
+      const parsed = JSON.parse(payload);
+      if (parsed.error) {
+        streamError = String(parsed.error);
+        return;
+      }
+      if (parsed.done) {
+        if (typeof parsed.content === "string" && parsed.content) {
+          fullText = parsed.content;
+        }
+        return;
+      }
+      if (typeof parsed.content === "string" && parsed.content) {
+        fullText += parsed.content;
+        options.onChunk(parsed.content);
+      }
+    } catch {
+      // Partial JSON split across packets — the next complete line follows.
+    }
+  };
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() || "";
+    for (const line of lines) handleLine(line);
+  }
+  if (buffer) handleLine(buffer);
+
+  if (streamError) {
+    throw new Error(streamError);
+  }
+  return fullText || "No response from Gemini yet. Please try again.";
+}
+
 export async function getGeminiStatus(): Promise<{
   hasUserKey: boolean;
   hasPlatformKey: boolean;

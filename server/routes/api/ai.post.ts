@@ -1,8 +1,8 @@
 import { defineHandler } from "nitro";
-import { readBody, createError } from "nitro/h3";
+import { readBody, createError, setResponseHeader, setResponseStatus } from "nitro/h3";
 import { verifyUserWithClient } from "../../utils/integrations";
 import { consumeFreeAiUsage, getUserPlan } from "../../utils/plans";
-import { callGemini } from "../../utils/gemini";
+import { callGemini, callGeminiStream } from "../../utils/gemini";
 import { callOpenRouter, getOpenRouterKey } from "../../utils/openrouter";
 
 export type AiMode = "assistant" | "content" | "email" | "report" | "website";
@@ -12,17 +12,25 @@ export type AiMode = "assistant" | "content" | "email" | "report" | "website";
  * system messages (for example Search Console context in the assistant);
  * those are kept after the mode prompt.
  */
+const FORMATTING_RULES =
+  "Formatting rules (always follow): Write in clean professional plain text. Never use asterisks, hashtags, markdown symbols, or hyphen bullet lists. Never use hyphens as separators or dashes in place of punctuation; write complete sentences instead. For emphasis, wrap the important words in double asterisks like **this** so the app can render them in bold. For lists, use short numbered lines such as 1. 2. 3. or separate points with line breaks. Keep the tone polished, confident and easy to read.";
+
 const MODE_SYSTEM_PROMPTS: Record<AiMode, string> = {
   assistant:
-    "You are Ahbee AI, a helpful marketing assistant for small agencies and business owners. Answer questions about marketing strategy, SEO, content, advertising, email and social media in clear, practical language. Be concise unless the user asks for detail. Use the conversation history to stay consistent with earlier answers.",
+    "You are Ahbee AI, a helpful marketing assistant for small agencies and business owners. Answer questions about marketing strategy, SEO, content, advertising, email and social media in clear, practical language. Be concise unless the user asks for detail. Use the conversation history to stay consistent with earlier answers. " +
+    FORMATTING_RULES,
   content:
-    "You are an expert digital marketing copywriter inside Ahbee AI. When the user asks you to create content, return only the finished content for the requested platform, in the requested tone and length, with relevant hashtags where appropriate. When the user asks you to refine, shorten, expand, rewrite or change the tone of earlier content, treat the most recent content in this conversation as the current draft and return the full revised draft only, without commentary, explanations or preamble. Preserve the facts, offer and call to action unless the user asks to change them.",
+    "You are an expert digital marketing copywriter inside Ahbee AI. When the user asks you to create content, return only the finished content for the requested platform, in the requested tone and length. Do not add hashtags unless the user explicitly asks for them. When the user asks you to refine, shorten, expand, rewrite or change the tone of earlier content, treat the most recent content in this conversation as the current draft and return the full revised draft only, without commentary, explanations or preamble. Preserve the facts, offer and call to action unless the user asks to change them. " +
+    FORMATTING_RULES,
   email:
-    "You are an expert email copywriter. Write clear, engaging email content with a greeting, body and call to action, matched to the requested tone.",
+    "You are an expert email copywriter. Write clear, engaging email content with a greeting, body and call to action, matched to the requested tone. " +
+    FORMATTING_RULES,
   report:
-    "You are a marketing analyst. Explain performance data in clear, actionable terms based only on the figures provided.",
+    "You are a marketing analyst. Explain performance data in clear, actionable terms based only on the figures provided. " +
+    FORMATTING_RULES,
   website:
-    "You are an expert website copywriter. Create compelling, conversion-focused website copy that is short and clear.",
+    "You are an expert website copywriter. Create compelling, conversion-focused website copy that is short and clear. " +
+    FORMATTING_RULES,
 };
 
 function normalizeMode(value: unknown): AiMode {
@@ -55,6 +63,7 @@ export default defineHandler(async (event) => {
     temperature?: number;
     max_tokens?: number;
     mode?: string;
+    stream?: boolean;
   }>(event);
 
   if (!body?.messages || !Array.isArray(body.messages) || body.messages.length === 0) {
@@ -92,6 +101,65 @@ export default defineHandler(async (event) => {
     typeof body.max_tokens === "number" && Number.isFinite(body.max_tokens)
       ? Math.min(4096, Math.max(64, Math.floor(body.max_tokens)))
       : 1200;
+
+  // Streaming mode: reply tokens are forwarded to the browser as SSE so the
+  // answer appears instantly, word by word. Falls back to a normal JSON
+  // response if streaming is unavailable or fails before the first chunk.
+  if (body.stream) {
+    const encoder = new TextEncoder();
+    let started = false;
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (payload: Record<string, unknown>) => {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+        };
+        try {
+          const fullText = await callGeminiStream(
+            userId,
+            messages,
+            { temperature, max_tokens: maxTokens },
+            supabase,
+            (chunk) => {
+              started = true;
+              send({ content: chunk });
+            }
+          );
+          send({ done: true, provider: "gemini", content: fullText });
+          controller.close();
+        } catch (streamError: any) {
+          if (!started && getOpenRouterKey()) {
+            // Nothing reached the browser yet, so the OpenRouter fallback
+            // can still deliver the full reply in one chunk.
+            try {
+              const fallbackText = await callOpenRouter(messages, {
+                temperature,
+                max_tokens: maxTokens,
+              });
+              send({ content: fallbackText });
+              send({ done: true, provider: "openrouter", content: fallbackText });
+              controller.close();
+              return;
+            } catch {
+              // Fall through and surface the original Gemini error.
+            }
+          }
+          send({
+            error:
+              streamError?.statusMessage ||
+              streamError?.message ||
+              "Gemini request failed. Please try again in a moment.",
+          });
+          controller.close();
+        }
+      },
+    });
+
+    setResponseHeader(event, "Content-Type", "text/event-stream");
+    setResponseHeader(event, "Cache-Control", "no-cache, no-transform");
+    setResponseHeader(event, "Connection", "keep-alive");
+    setResponseStatus(event, 200);
+    return stream;
+  }
 
   let text: string;
   let provider: "gemini" | "openrouter" = "gemini";

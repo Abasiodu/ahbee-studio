@@ -216,6 +216,162 @@ export async function callGemini(
   });
 }
 
+/**
+ * Streaming variant of callGemini. Uses Gemini's streamGenerateContent
+ * endpoint with alt=sse so the browser can render the reply token by token
+ * for an instant feel. Retries transient failures (503 overload, 5xx,
+ * network errors) with the same backoff as callGemini, but only before the
+ * first chunk has been emitted — once streaming starts, a mid-stream
+ * failure is surfaced to the caller instead of restarting the reply.
+ */
+export async function callGeminiStream(
+  userId: string,
+  messages: Array<{ role: string; content: string }>,
+  options: { temperature?: number; max_tokens?: number },
+  client: any,
+  onChunk: (text: string) => void
+): Promise<string> {
+  const apiKey = await resolveGeminiKey(userId, client);
+  const model = getGeminiModel();
+  const contents = toGeminiContents(messages);
+
+  const generationConfig: Record<string, any> = {};
+  if (options?.temperature !== undefined) {
+    generationConfig.temperature = options.temperature;
+  }
+  if (options?.max_tokens !== undefined) {
+    generationConfig.maxOutputTokens = options.max_tokens;
+  }
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${apiKey}`;
+  const init: RequestInit = {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents,
+      ...(Object.keys(generationConfig).length > 0 ? { generationConfig } : {}),
+    }),
+  };
+
+  for (let attempt = 1; attempt <= GEMINI_MAX_ATTEMPTS; attempt++) {
+    let res: Response;
+    try {
+      res = await fetch(url, init);
+    } catch (networkError: any) {
+      if (attempt < GEMINI_MAX_ATTEMPTS) {
+        const delay = retryDelayMs(attempt, null);
+        console.error(`[gemini-stream] attempt ${attempt} network error model=${model}:`, networkError?.message || String(networkError), `retrying in ${delay}ms`);
+        await sleep(delay);
+        continue;
+      }
+      throw createError({
+        statusCode: 502,
+        statusMessage: "Gemini request failed (network). Please try again in a moment.",
+      });
+    }
+
+    if (!res.ok) {
+      const errorText = await res.text();
+
+      if (res.status === 429) {
+        throw createError({
+          statusCode: 429,
+          statusMessage:
+            "Gemini quota is full for this key right now. Please wait a moment and try again, or add a different Gemini key in Settings.",
+        });
+      }
+
+      if (GEMINI_RETRYABLE_STATUSES.has(res.status) && attempt < GEMINI_MAX_ATTEMPTS) {
+        const delay = retryDelayMs(attempt, res.headers.get("retry-after"));
+        console.error(`[gemini-stream] attempt ${attempt} failed model=${model} status=${res.status}:`, errorText.slice(0, 500), `retrying in ${delay}ms`);
+        await sleep(delay);
+        continue;
+      }
+
+      console.error(`[gemini-stream] request failed model=${model} status=${res.status}:`, errorText.slice(0, 500));
+      let hint = "";
+      if (res.status === 404) {
+        hint =
+          " The configured Gemini model was not found. It may have been retired by Google. Set GEMINI_MODEL to a currently supported model such as gemini-3.5-flash-lite.";
+      } else if (res.status === 503) {
+        hint =
+          " Google's AI service is temporarily busy. Please try again in a moment.";
+      } else if (res.status === 400 && /api key|api_key|invalid/i.test(errorText)) {
+        hint =
+          " The Gemini key was rejected. Check the key in Settings and make sure it is a Google AI Studio Gemini key.";
+      }
+      throw createError({
+        statusCode: res.status >= 400 && res.status < 600 ? res.status : 502,
+        statusMessage: `Gemini request failed (${res.status}).${hint}`,
+      });
+    }
+
+    // Stream SSE chunks: each "data: {...}" line carries candidate text.
+    const reader = res.body?.getReader();
+    if (!reader) {
+      throw createError({
+        statusCode: 502,
+        statusMessage: "Gemini returned an empty response. Please try again.",
+      });
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let fullText = "";
+
+    const handleLine = (line: string) => {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data:")) return;
+      const payload = trimmed.slice(5).trim();
+      if (!payload || payload === "[DONE]") return;
+      try {
+        const parsed = JSON.parse(payload);
+        const chunkText = parsed?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        if (chunkText) {
+          fullText += chunkText;
+          onChunk(chunkText);
+        }
+      } catch {
+        // Partial JSON split across network packets — ignore this line;
+        // the next complete line carries the next chunk.
+      }
+    };
+
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) handleLine(line);
+      }
+      if (buffer) handleLine(buffer);
+    } catch (streamError: any) {
+      if (fullText) {
+        // Already delivered a partial reply — return what we have rather
+        // than discarding it or restarting the stream.
+        console.error(`[gemini-stream] stream interrupted model=${model}:`, streamError?.message || String(streamError));
+        return fullText;
+      }
+      throw streamError;
+    }
+
+    if (!fullText) {
+      throw createError({
+        statusCode: 502,
+        statusMessage: "Gemini returned an empty response. Please try again.",
+      });
+    }
+    return fullText;
+  }
+
+  throw createError({
+    statusCode: 502,
+    statusMessage: "Gemini request failed. Please try again in a moment.",
+  });
+}
+
 /** Lightweight check used when a user saves a new Gemini key. */
 export async function verifyGeminiKey(apiKey: string): Promise<{ ok: boolean; message: string }> {
   const key = (apiKey || "").trim();
