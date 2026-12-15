@@ -498,18 +498,30 @@ export async function getIntegrationRow(userId: string, provider: string, client
   return data;
 }
 
-export async function upsertIntegrationPending(userId: string, provider: string, client?: any) {
+export async function upsertIntegrationPending(
+  userId: string,
+  provider: string,
+  client?: any,
+  expectedUsername?: string | null
+) {
   const supabase = client || getServiceClient();
-  const { error } = await supabase.from("integrations").upsert(
-    {
-      user_id: userId,
-      provider,
-      status: "pending",
-      last_error: null,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id,provider" }
-  );
+  const row: Record<string, unknown> = {
+    user_id: userId,
+    provider,
+    status: "pending",
+    last_error: null,
+    updated_at: new Date().toISOString(),
+  };
+  // Username-first linking: remember the handle the user typed so the
+  // callback can verify the OAuth profile really belongs to that handle
+  // before anything is linked. Stored in the existing config column as
+  // JSON — no schema change needed.
+  if (expectedUsername) {
+    row.config = JSON.stringify({ expectedUsername });
+  }
+  const { error } = await supabase.from("integrations").upsert(row, {
+    onConflict: "user_id,provider",
+  });
   if (error) {
     console.error("[upsertIntegrationPending] failed:", error.message);
     throw createError({
@@ -517,6 +529,57 @@ export async function upsertIntegrationPending(userId: string, provider: string,
       statusMessage: "Could not start sign in. Please try again.",
     });
   }
+}
+
+/**
+ * Normalize a user-entered social handle for comparison: trim, drop a
+ * leading "@", drop a pasted profile URL path, lowercase. Returns "" for
+ * empty/invalid input.
+ */
+export function normalizeUsername(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  let value = raw.trim();
+  if (!value) return "";
+  // Accept a pasted profile URL by keeping only the last path segment.
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      const url = new URL(value);
+      const segments = url.pathname.split("/").filter(Boolean);
+      value = segments[segments.length - 1] || "";
+    } catch {
+      return "";
+    }
+  }
+  value = value.replace(/^@+/, "").split(/[/?#\s]/)[0] || "";
+  return value.trim().toLowerCase();
+}
+
+/** Read the expected username stored on a pending integration row, if any. */
+export function getExpectedUsername(row: any): string {
+  if (!row?.config) return "";
+  try {
+    const parsed = JSON.parse(row.config);
+    return normalizeUsername(parsed?.expectedUsername || "");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Verify that a provider profile matches the username the user entered.
+ * Comparison is case-insensitive and ignores a leading "@". When no
+ * expected username was supplied, verification passes (legacy behavior).
+ */
+export function usernameMatches(
+  expected: string,
+  candidates: Array<string | null | undefined>
+): boolean {
+  const wanted = normalizeUsername(expected);
+  if (!wanted) return true;
+  return candidates.some((candidate) => {
+    if (!candidate) return false;
+    return normalizeUsername(candidate) === wanted;
+  });
 }
 
 export async function setIntegrationError(

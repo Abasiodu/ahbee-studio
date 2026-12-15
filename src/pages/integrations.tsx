@@ -194,6 +194,13 @@ export default function IntegrationsPage() {
   const [fromEmail, setFromEmail] = useState("");
   const [fromName, setFromName] = useState("");
 
+  // Username-first linking: the handle the user types before connecting.
+  // The server verifies the OAuth profile matches it before linking.
+  const [facebookUsername, setFacebookUsername] = useState("");
+  const [instagramUsername, setInstagramUsername] = useState("");
+  const [tiktokUsername, setTiktokUsername] = useState("");
+  const [linkedinUsername, setLinkedinUsername] = useState("");
+
   const loadIntegrations = useCallback(async () => {
     if (!user) return;
     setLoading(true);
@@ -302,11 +309,21 @@ export default function IntegrationsPage() {
     }
   };
 
-  const startOAuth = async (provider: string, starter: () => Promise<string>) => {
+  const startOAuth = async (provider: string, starter: (username?: string) => Promise<string>) => {
     setBusyId(provider);
     setError(null);
     try {
-      const url = await starter();
+      const username =
+        provider === FACEBOOK_ID
+          ? facebookUsername
+          : provider === INSTAGRAM_ID
+            ? instagramUsername
+            : provider === TIKTOK_ID
+              ? tiktokUsername
+              : provider === LINKEDIN_ID
+                ? linkedinUsername
+                : undefined;
+      const url = await starter(username?.trim() || undefined);
       window.location.href = url;
     } catch (err: any) {
       setError(err?.message || "Could not start sign in. Please try again.");
@@ -823,8 +840,18 @@ export default function IntegrationsPage() {
             </CardHeader>
             <CardContent className="flex-1 space-y-3">
               <p className="text-sm text-muted-foreground">
-                Sign in with Facebook to link your Facebook Page and read Page insights.
+                Type your Facebook Page name or username, then sign in with Facebook to verify it
+                is yours and link the Page for insights. No Google connection needed.
               </p>
+              {facebookRow?.status !== "connected" && (
+                <Input
+                  value={facebookUsername}
+                  onChange={(e) => setFacebookUsername(e.target.value)}
+                  placeholder="Your Facebook Page name or username"
+                  aria-label="Facebook username"
+                  autoComplete="off"
+                />
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge row={facebookRow} />
                 <ConnectedSince row={facebookRow} />
@@ -878,8 +905,18 @@ export default function IntegrationsPage() {
             </CardHeader>
             <CardContent className="flex-1 space-y-3">
               <p className="text-sm text-muted-foreground">
-                Sign in with Instagram to link your Instagram account and read profile insights.
+                Type your Instagram username, then sign in with Instagram to verify it is yours
+                and link the account for profile insights. No Google connection needed.
               </p>
+              {instagramRow?.status !== "connected" && (
+                <Input
+                  value={instagramUsername}
+                  onChange={(e) => setInstagramUsername(e.target.value)}
+                  placeholder="Your Instagram username (e.g. @yourbrand)"
+                  aria-label="Instagram username"
+                  autoComplete="off"
+                />
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge row={instagramRow} />
                 <ConnectedSince row={instagramRow} />
@@ -925,8 +962,18 @@ export default function IntegrationsPage() {
             </CardHeader>
             <CardContent className="flex-1 space-y-3">
               <p className="text-sm text-muted-foreground">
-                Sign in with TikTok to link your account and read profile stats.
+                Type your TikTok username, then sign in with TikTok to verify it is yours and link
+                the account for profile stats. No Google connection needed.
               </p>
+              {tiktokRow?.status !== "connected" && (
+                <Input
+                  value={tiktokUsername}
+                  onChange={(e) => setTiktokUsername(e.target.value)}
+                  placeholder="Your TikTok username (e.g. @yourbrand)"
+                  aria-label="TikTok username"
+                  autoComplete="off"
+                />
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge row={tiktokRow} />
                 <ConnectedSince row={tiktokRow} />
@@ -973,8 +1020,18 @@ export default function IntegrationsPage() {
             </CardHeader>
             <CardContent className="flex-1 space-y-3">
               <p className="text-sm text-muted-foreground">
-                Sign in with LinkedIn to link your profile for reporting and content work.
+                Type your LinkedIn username or public profile name, then sign in with LinkedIn to
+                verify it is yours and link the profile. No Google connection needed.
               </p>
+              {linkedinRow?.status !== "connected" && (
+                <Input
+                  value={linkedinUsername}
+                  onChange={(e) => setLinkedinUsername(e.target.value)}
+                  placeholder="Your LinkedIn username or profile name"
+                  aria-label="LinkedIn username"
+                  autoComplete="off"
+                />
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge row={linkedinRow} />
                 <ConnectedSince row={linkedinRow} />

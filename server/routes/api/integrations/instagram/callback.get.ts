@@ -6,11 +6,14 @@ import {
   exchangeInstagramCode,
   fetchInstagramProfile,
   getAppOrigin,
+  getExpectedUsername,
+  getIntegrationRow,
   getLongLivedInstagramToken,
   getServiceClient,
   hasServiceRoleKey,
   INSTAGRAM_PROVIDER,
   setIntegrationError,
+  usernameMatches,
 } from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
@@ -45,6 +48,16 @@ export default defineHandler(async (event) => {
     const accountId = String(profile?.id || exchanged.user_id || "");
     const username = profile?.username || "";
     const accountName = username ? `@${username}` : profile?.name || "Instagram account";
+
+    // Username-first verification: the verified Instagram handle must
+    // match the username the user entered before connecting.
+    const pendingRow = await getIntegrationRow(userId, INSTAGRAM_PROVIDER, db).catch(() => null);
+    const expectedUsername = getExpectedUsername(pendingRow);
+    if (expectedUsername && !usernameMatches(expectedUsername, [username, profile?.name])) {
+      const message = `That Instagram account does not match the username "@${expectedUsername}" you entered. Please sign in with the correct Instagram account and try again.`;
+      await setIntegrationError(userId, INSTAGRAM_PROVIDER, message, supabase || undefined);
+      return fail(message);
+    }
 
     const { error: igError } = await db.from("integrations").upsert(
       {

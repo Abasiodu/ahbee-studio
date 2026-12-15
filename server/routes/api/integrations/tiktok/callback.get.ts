@@ -6,10 +6,13 @@ import {
   exchangeTikTokCode,
   fetchTikTokProfile,
   getAppOrigin,
+  getExpectedUsername,
+  getIntegrationRow,
   getServiceClient,
   hasServiceRoleKey,
   setIntegrationError,
   TIKTOK_PROVIDER,
+  usernameMatches,
 } from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
@@ -39,6 +42,23 @@ export default defineHandler(async (event) => {
   try {
     const tokens = await exchangeTikTokCode(query.code, redirectUri);
     const profile = await fetchTikTokProfile(tokens.access_token).catch(() => ({}));
+
+    // Username-first verification: the verified TikTok handle must match
+    // the username the user entered before connecting.
+    const pendingRow = await getIntegrationRow(userId, TIKTOK_PROVIDER, db).catch(() => null);
+    const expectedUsername = getExpectedUsername(pendingRow);
+    if (
+      expectedUsername &&
+      !usernameMatches(expectedUsername, [
+        profile.unique_id,
+        profile.display_name,
+        profile.open_id,
+      ])
+    ) {
+      const message = `That TikTok account does not match the username "@${expectedUsername}" you entered. Please sign in with the correct TikTok account and try again.`;
+      await setIntegrationError(userId, TIKTOK_PROVIDER, message, supabase || undefined);
+      return fail(message);
+    }
 
     const { error: ttError } = await db.from("integrations").upsert(
       {

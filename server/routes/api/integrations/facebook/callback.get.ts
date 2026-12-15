@@ -7,10 +7,13 @@ import {
   FACEBOOK_PROVIDER,
   fetchFacebookPages,
   getAppOrigin,
+  getExpectedUsername,
+  getIntegrationRow,
   getLongLivedFacebookToken,
   getServiceClient,
   hasServiceRoleKey,
   setIntegrationError,
+  usernameMatches,
 } from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
@@ -41,6 +44,24 @@ export default defineHandler(async (event) => {
     const shortLived = await exchangeFacebookCode(query.code, redirectUri);
     const longLived = await getLongLivedFacebookToken(shortLived);
     const { userId: facebookUserId, userName, email, pages } = await fetchFacebookPages(longLived);
+
+    // Username-first verification: if the user typed a Page name or
+    // username before connecting, the verified profile must match it.
+    const pendingRow = await getIntegrationRow(userId, FACEBOOK_PROVIDER, db).catch(() => null);
+    const expectedUsername = getExpectedUsername(pendingRow);
+    if (
+      expectedUsername &&
+      !usernameMatches(expectedUsername, [
+        userName,
+        email,
+        ...pages.map((p) => p.name),
+        ...pages.map((p) => p.id),
+      ])
+    ) {
+      const message = `That Facebook account does not match the username "${expectedUsername}" you entered. Please sign in with the correct Facebook account and try again.`;
+      await setIntegrationError(userId, FACEBOOK_PROVIDER, message, supabase || undefined);
+      return fail(message);
+    }
 
     const firstPage = pages[0] || null;
     const pageToken = firstPage?.accessToken || longLived;

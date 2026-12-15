@@ -6,10 +6,13 @@ import {
   exchangeLinkedInCode,
   fetchLinkedInProfile,
   getAppOrigin,
+  getExpectedUsername,
+  getIntegrationRow,
   getServiceClient,
   hasServiceRoleKey,
   LINKEDIN_PROVIDER,
   setIntegrationError,
+  usernameMatches,
 } from "../../../../utils/integrations";
 
 export default defineHandler(async (event) => {
@@ -44,6 +47,26 @@ export default defineHandler(async (event) => {
       [profile.given_name, profile.family_name].filter(Boolean).join(" ").trim() ||
       profile.name ||
       "LinkedIn account";
+
+    // Username-first verification: the verified LinkedIn profile must
+    // match the username (public profile slug or name) entered before
+    // connecting.
+    const pendingRow = await getIntegrationRow(userId, LINKEDIN_PROVIDER, db).catch(() => null);
+    const expectedUsername = getExpectedUsername(pendingRow);
+    if (
+      expectedUsername &&
+      !usernameMatches(expectedUsername, [
+        profile.vanityName,
+        profile.publicProfileUrl,
+        displayName,
+        profile.email,
+        profile.sub,
+      ])
+    ) {
+      const message = `That LinkedIn profile does not match the username "${expectedUsername}" you entered. Please sign in with the correct LinkedIn account and try again.`;
+      await setIntegrationError(userId, LINKEDIN_PROVIDER, message, supabase || undefined);
+      return fail(message);
+    }
 
     const { error: liError } = await db.from("integrations").upsert(
       {

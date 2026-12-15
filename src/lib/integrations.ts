@@ -163,8 +163,10 @@ export async function getGaData(startDate?: string, endDate?: string): Promise<G
 
 // --- Facebook ---------------------------------------------------------------
 
-export async function startFacebookConnect(): Promise<string> {
-  const data = await apiPost<{ authUrl: string }>("/api/integrations/facebook/start");
+export async function startFacebookConnect(username?: string): Promise<string> {
+  const data = await apiPost<{ authUrl: string }>("/api/integrations/facebook/start", {
+    username: username?.trim() || undefined,
+  });
   return data.authUrl;
 }
 
@@ -174,8 +176,10 @@ export async function getFacebookData(): Promise<FacebookData> {
 
 // --- Instagram --------------------------------------------------------------
 
-export async function startInstagramConnect(): Promise<string> {
-  const data = await apiPost<{ authUrl: string }>("/api/integrations/instagram/start");
+export async function startInstagramConnect(username?: string): Promise<string> {
+  const data = await apiPost<{ authUrl: string }>("/api/integrations/instagram/start", {
+    username: username?.trim() || undefined,
+  });
   return data.authUrl;
 }
 
@@ -185,8 +189,10 @@ export async function getInstagramData(): Promise<InstagramData> {
 
 // --- TikTok -----------------------------------------------------------------
 
-export async function startTikTokConnect(): Promise<string> {
-  const data = await apiPost<{ authUrl: string }>("/api/integrations/tiktok/start");
+export async function startTikTokConnect(username?: string): Promise<string> {
+  const data = await apiPost<{ authUrl: string }>("/api/integrations/tiktok/start", {
+    username: username?.trim() || undefined,
+  });
   return data.authUrl;
 }
 
@@ -196,8 +202,10 @@ export async function getTikTokData(): Promise<TikTokData> {
 
 // --- LinkedIn ---------------------------------------------------------------
 
-export async function startLinkedInConnect(): Promise<string> {
-  const data = await apiPost<{ authUrl: string }>("/api/integrations/linkedin/start");
+export async function startLinkedInConnect(username?: string): Promise<string> {
+  const data = await apiPost<{ authUrl: string }>("/api/integrations/linkedin/start", {
+    username: username?.trim() || undefined,
+  });
   return data.authUrl;
 }
 
