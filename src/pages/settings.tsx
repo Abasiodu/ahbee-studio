@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { cancelPaddleSubscription, type PlanKey } from "@/lib/paddle";
 import {
-  HOSTED_PAYSTACK_LINKS,
+  startPaystackCheckout,
   cancelPaystackSubscription,
 } from "@/lib/paystack";
 import { PLAN_FEATURES, PLAN_LABELS, PLAN_PRICES_NGN, normalizePlan } from "@/lib/plans";
@@ -224,9 +224,22 @@ export default function SettingsPage() {
     saveSettings({ notifications, preferences, privacy: next }, "Privacy settings saved");
   };
 
-  // All customer-facing checkouts go to the Paystack hosted payment links.
-  const handlePaystackCheckout = (plan: PlanKey) => {
-    window.location.href = HOSTED_PAYSTACK_LINKS[plan];
+  // Server-initialized Paystack checkout with ALL banks/channels enabled
+  // (see PAYSTACK_ALL_CHANNELS on the server) — never the limited hosted
+  // payment-page links.
+  const handlePaystackCheckout = async (plan: PlanKey) => {
+    setCheckoutPlan(plan);
+    try {
+      const authorizationUrl = await startPaystackCheckout(plan);
+      window.location.href = authorizationUrl;
+    } catch (err: any) {
+      toast({
+        title: "Could not start checkout",
+        description: err?.message || "Please try again in a moment.",
+        variant: "destructive",
+      });
+      setCheckoutPlan(null);
+    }
   };
 
   const handleCancelSubscription = async () => {
@@ -394,20 +407,34 @@ export default function SettingsPage() {
 
               <div className="flex flex-wrap gap-2">
                 {effectivePlan !== "growth" && (
-                  <Button onClick={() => handlePaystackCheckout("growth")}>
-                    {effectivePlan === "business_pro"
-                      ? `Downgrade to Growth — ${PLAN_PRICES_NGN.growth}/mo`
-                      : `Upgrade to Growth — ${PLAN_PRICES_NGN.growth}/mo`}
+                  <Button
+                    onClick={() => handlePaystackCheckout("growth")}
+                    disabled={checkoutPlan !== null}
+                  >
+                    {checkoutPlan === "growth" && (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    )}
+                    {checkoutPlan === "growth"
+                      ? "Opening Paystack checkout..."
+                      : effectivePlan === "business_pro"
+                        ? `Downgrade to Growth — ${PLAN_PRICES_NGN.growth}/mo`
+                        : `Upgrade to Growth — ${PLAN_PRICES_NGN.growth}/mo`}
                   </Button>
                 )}
                 {effectivePlan !== "business_pro" && (
                   <Button
                     variant="outline"
                     onClick={() => handlePaystackCheckout("business_pro")}
+                    disabled={checkoutPlan !== null}
                   >
-                    {effectivePlan === "growth"
-                      ? `Upgrade to Business Pro — ${PLAN_PRICES_NGN.business_pro}/mo`
-                      : `Upgrade to Business Pro — ${PLAN_PRICES_NGN.business_pro}/mo`}
+                    {checkoutPlan === "business_pro" && (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    )}
+                    {checkoutPlan === "business_pro"
+                      ? "Opening Paystack checkout..."
+                      : effectivePlan === "growth"
+                        ? `Upgrade to Business Pro — ${PLAN_PRICES_NGN.business_pro}/mo`
+                        : `Upgrade to Business Pro — ${PLAN_PRICES_NGN.business_pro}/mo`}
                   </Button>
                 )}
                 <Button variant="outline" asChild>

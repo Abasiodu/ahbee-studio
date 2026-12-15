@@ -3,9 +3,16 @@ import { getFreshAccessToken } from "@/lib/supabase";
 export type PlanKey = "growth" | "business_pro";
 
 /**
- * Paystack hosted payment links — the single source of truth for every
- * customer-facing checkout button. Customers are redirected directly to
- * Paystack; no transaction is initialized server-side for these links.
+ * Paystack hosted payment links (legacy).
+ *
+ * Checkout no longer uses these: hosted payment pages only ever show the
+ * banks/channels configured on that page in the Paystack dashboard, which
+ * made checkout look limited to a few banks. All checkout buttons now go
+ * through startPaystackCheckout() below, which initializes the transaction
+ * on the server with EVERY Paystack channel (card, bank, USSD, QR, mobile
+ * money, bank transfer, EFT) so customers see all banks.
+ *
+ * Kept only as a fallback reference — do not wire new buttons to these.
  */
 export const HOSTED_PAYSTACK_LINKS: Record<PlanKey, string> = {
   growth: "https://paystack.shop/pay/ldagtt20mb",
