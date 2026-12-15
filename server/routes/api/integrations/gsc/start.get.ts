@@ -1,7 +1,6 @@
 import { defineHandler } from "nitro";
 import { createError, getQuery, sendRedirect } from "nitro/h3";
 import { getGoogleConfig, getServiceClient, GSC_PROVIDER, GSC_SCOPE } from "../../../../utils/gsc";
-import { requirePlan } from "../../../../utils/plans";
 
 export default defineHandler(async (event) => {
   const { clientId } = getGoogleConfig();
@@ -18,8 +17,8 @@ export default defineHandler(async (event) => {
   }
   const userId = data.user.id;
 
-  // Connecting Search Console for visibility analysis requires Business Pro.
-  await requirePlan(userId, "business_pro");
+  // TEMPORARY (pre-launch testing): visibility plan gate removed.
+  // Restore `await requirePlan(userId, "business_pro")` before launch.
 
   // Mark the integration as pending while the user completes OAuth.
   const { error: upsertError } = await supabase.from("integrations").upsert(

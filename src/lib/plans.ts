@@ -41,18 +41,22 @@ export type FeatureKey =
   | "seo_recommendations"
   | "brand_spotlight";
 
+// TEMPORARY (pre-launch testing): email_marketing, integrations, seo_audits,
+// website_visibility, seo_recommendations and brand_spotlight are unlocked
+// for every plan. Restore the original minimums (growth / business_pro)
+// before launch — see PLAN_FEATURES below for the intended tiers.
 export const FEATURE_MIN_PLAN: Record<FeatureKey, PlanTier> = {
   website_builder: "free",
   ai_usage: "free",
   ai_assistant: "free",
   unified_dashboard: "free",
   connected_accounts: "free",
-  email_marketing: "growth",
-  integrations: "growth",
-  seo_audits: "business_pro",
-  website_visibility: "business_pro",
-  seo_recommendations: "business_pro",
-  brand_spotlight: "business_pro",
+  email_marketing: "free",
+  integrations: "free",
+  seo_audits: "free",
+  website_visibility: "free",
+  seo_recommendations: "free",
+  brand_spotlight: "free",
 };
 
 export const FEATURE_LABELS: Record<FeatureKey, string> = {

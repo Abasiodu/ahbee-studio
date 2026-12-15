@@ -1,7 +1,6 @@
 import { defineHandler } from "nitro";
 import { createError, getQuery, getRequestURL, sendRedirect } from "nitro/h3";
 import { getGoogleConfig, getServiceClient, GSC_PROVIDER } from "../../../../utils/gsc";
-import { getUserPlan, hasPlanAtLeast } from "../../../../utils/plans";
 
 export default defineHandler(async (event) => {
   const query = getQuery(event) as { code?: string; state?: string; error?: string };
@@ -24,14 +23,8 @@ export default defineHandler(async (event) => {
   }
   const userId = userData.user.id;
 
-  // Visibility analysis is Business Pro only — refuse to store tokens for
-  // lower plans (e.g. if a subscription lapsed mid-OAuth).
-  const plan = await getUserPlan(userId);
-  if (!hasPlanAtLeast(plan, "business_pro")) {
-    return fail(
-      "Google Search Console visibility analysis requires the Business Pro plan ($15/month). Upgrade at /pricing, then connect again."
-    );
-  }
+  // TEMPORARY (pre-launch testing): visibility plan gate removed.
+  // Restore the getUserPlan/hasPlanAtLeast Business Pro check before launch.
 
   const { clientId, clientSecret } = getGoogleConfig();
   const redirectUri = `${origin}/api/integrations/gsc/callback`;
