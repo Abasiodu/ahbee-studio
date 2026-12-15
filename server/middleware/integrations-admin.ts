@@ -34,7 +34,7 @@ export default defineMiddleware(async (event, next) => {
     throw createError({
       statusCode: 403,
       statusMessage:
-        "Integrations are coming soon. We are still setting them up — please check back shortly.",
+        "Integrations are coming soon. We are still setting them up. Please check back shortly.",
     });
   }
   return next();

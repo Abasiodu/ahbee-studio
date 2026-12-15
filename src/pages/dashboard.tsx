@@ -397,7 +397,7 @@ export default function Dashboard() {
             <Link to="/pricing" className="font-medium text-orange-600 hover:underline">
               Upgrade to {PLAN_LABELS.business_pro}
             </Link>{" "}
-            — you are on the {PLAN_LABELS[plan]} plan.
+            You are on the {PLAN_LABELS[plan]} plan.
           </p>
         )}
         {plan === "free" && (

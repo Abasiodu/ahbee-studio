@@ -97,7 +97,7 @@ const DEFAULT_PRIVACY: Privacy = {
 };
 
 function formatMoney(cents: number | null, currency: string | null) {
-  if (cents == null) return "—";
+  if (cents == null) return "N/A";
   try {
     return new Intl.NumberFormat(undefined, {
       style: "currency",
@@ -109,10 +109,10 @@ function formatMoney(cents: number | null, currency: string | null) {
 }
 
 function formatDate(value: string | null) {
-  if (!value) return "—";
+  if (!value) return "N/A";
   const d = new Date(value);
   return Number.isNaN(d.getTime())
-    ? "—"
+    ? "N/A"
     : d.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
 }
 
@@ -383,7 +383,7 @@ export default function SettingsPage() {
                   <p className="mt-1">
                     Upgrade to Growth ($10/month) or Business Pro ($15/month) with secure
                     Paystack checkout. Your plan activates only after payment
-                    is confirmed — nothing is charged until you complete checkout.
+                    is confirmed. Nothing is charged until you complete checkout.
                   </p>
                 </div>
               ) : isPaddle ? (
@@ -415,8 +415,8 @@ export default function SettingsPage() {
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     )}
                     {effectivePlan === "business_pro"
-                      ? `Downgrade to Growth — ${PLAN_PRICES_NGN.growth}/mo`
-                      : `Upgrade to Growth — ${PLAN_PRICES_NGN.growth}/mo`}
+                      ? `Downgrade to Growth (${PLAN_PRICES_NGN.growth}/mo)`
+                      : `Upgrade to Growth (${PLAN_PRICES_NGN.growth}/mo)`}
                   </Button>
                 )}
                 {effectivePlan !== "business_pro" && (
@@ -429,8 +429,8 @@ export default function SettingsPage() {
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     )}
                     {effectivePlan === "growth"
-                      ? `Upgrade to Business Pro — ${PLAN_PRICES_NGN.business_pro}/mo`
-                      : `Upgrade to Business Pro — ${PLAN_PRICES_NGN.business_pro}/mo`}
+                      ? `Upgrade to Business Pro (${PLAN_PRICES_NGN.business_pro}/mo)`
+                      : `Upgrade to Business Pro (${PLAN_PRICES_NGN.business_pro}/mo)`}
                   </Button>
                 )}
                 <Button variant="outline" asChild>

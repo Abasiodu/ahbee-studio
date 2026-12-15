@@ -331,7 +331,7 @@ export default function ProfilePage() {
                       month: "long",
                       day: "numeric",
                     })
-                  : "—"}
+                  : "N/A"}
               </span>
             </div>
 

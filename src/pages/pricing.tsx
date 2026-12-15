@@ -120,7 +120,7 @@ export default function PricingPage() {
         <h1 className="text-3xl font-bold tracking-tight">Simple, agency-friendly pricing</h1>
         <p className="mx-auto mt-2 max-w-2xl text-muted-foreground">
           Start free. Upgrade when you need more power. Payments are processed securely
-          by Paystack — your plan activates only after Paystack confirms payment.
+          by Paystack. Your plan activates only after Paystack confirms payment.
         </p>
       </div>
 
@@ -128,7 +128,7 @@ export default function PricingPage() {
         <div className="flex items-start gap-3 rounded-lg border border-green-500/40 bg-green-500/10 p-4 text-sm text-green-700 dark:text-green-400">
           <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
           <div>
-            <p className="font-semibold">Payment received — thank you!</p>
+            <p className="font-semibold">Payment received. Thank you!</p>
             <p className="mt-0.5">
               Paystack is confirming your subscription now. Your plan will appear in{" "}
               <Link to="/settings" className="underline">
@@ -145,7 +145,7 @@ export default function PricingPage() {
           <p>
             We could not confirm that payment, so your plan has not changed and no
             subscription was activated. If you were charged, please contact support
-            with your Paystack receipt — we will reconcile it right away.
+            with your Paystack receipt and we will reconcile it right away.
           </p>
         </div>
       )}
@@ -261,7 +261,7 @@ export default function PricingPage() {
                         Opening Paystack checkout…
                       </>
                     ) : isAuthenticated ? (
-                      `Checkout with Paystack — ${plan.price}/mo`
+                      `Checkout with Paystack (${plan.price}/mo)`
                     ) : (
                       "Sign in to upgrade"
                     )}
@@ -275,7 +275,7 @@ export default function PricingPage() {
 
       <p className="text-center text-xs text-muted-foreground">
         Secure checkout by Paystack. Subscriptions renew monthly and can be cancelled any
-        time from Settings — access continues until the end of the paid period. By
+        time from Settings. Access continues until the end of the paid period. By
         subscribing you agree to our{" "}
         <Link to="/terms" className="text-orange-600 hover:text-orange-500 underline underline-offset-2">
           Terms of Service

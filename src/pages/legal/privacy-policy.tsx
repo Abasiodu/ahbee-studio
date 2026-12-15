@@ -16,7 +16,7 @@ export default function PrivacyPolicyPage() {
         </p>
         <p>
           <em>
-            [Placeholder — to be confirmed by Ahbee Agency: the full legal name of the data controller, its
+            [Placeholder: to be confirmed by Ahbee Agency: the full legal name of the data controller, its
             registration details (if any), and the data protection law(s) Ahbee Agency has confirmed apply to its
             processing.]
           </em>
@@ -71,7 +71,7 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section>
-        <h2>4. Data Storage — Supabase</h2>
+        <h2>4. Data Storage: Supabase</h2>
         <p>
           Account data, content you create, and subscription records are stored in our database hosted by Supabase.
           Access is protected by authentication and row-level security so that users can only access their own data.
@@ -80,7 +80,7 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section>
-        <h2>5. AI Processing — Google Gemini</h2>
+        <h2>5. AI Processing: Google Gemini</h2>
         <p>
           When you use AI features, the prompts and context you submit (for example your questions, content briefs
           or website text) are sent to Google Gemini, which routes them to third-party AI model providers to generate a
@@ -94,12 +94,12 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section>
-        <h2>6. Payment Processing — Paddle</h2>
+        <h2>6. Payment Processing: Paddle</h2>
         <p>
           Paddle acts as merchant of record for subscription payments. When you check out, you are redirected to
           Paddle&rsquo;s secure checkout where your payment details are collected and processed under Paddle&rsquo;s
           own privacy policy. We receive confirmation of payment, your plan and subscription identifiers, and billing
-          dates — not your full card number.
+          dates, not your full card number.
         </p>
       </section>
 
@@ -118,7 +118,7 @@ export default function PrivacyPolicyPage() {
         </p>
         <p>
           <em>
-            [Placeholder — to be confirmed: whether any analytics cookies are used, and if so, which provider and
+            [Placeholder: to be confirmed: whether any analytics cookies are used, and if so, which provider and
             how users can opt out.]
           </em>
         </p>
@@ -129,19 +129,19 @@ export default function PrivacyPolicyPage() {
         <p>We rely on the following categories of third-party providers to operate the Service:</p>
         <ul>
           <li>
-            <strong>Supabase</strong> — authentication, database hosting and data storage.
+            <strong>Supabase</strong>: authentication, database hosting and data storage.
           </li>
           <li>
-            <strong>Paddle</strong> — payment processing and subscription management (merchant of record).
+            <strong>Paddle</strong>: payment processing and subscription management (merchant of record).
           </li>
           <li>
-            <strong>Google Gemini and underlying AI model providers</strong> — AI content generation.
+            <strong>Google Gemini and underlying AI model providers</strong>: AI content generation.
           </li>
           <li>
-            <strong>Google</strong> — optional Google Search Console integration, only if you connect it.
+            <strong>Google</strong>: optional Google Search Console integration, only if you connect it.
           </li>
           <li>
-            <strong>Vercel</strong> — application hosting and delivery.
+            <strong>Vercel</strong>: application hosting and delivery.
           </li>
         </ul>
         <p>
@@ -170,7 +170,7 @@ export default function PrivacyPolicyPage() {
         </p>
         <p>
           <em>
-            [Placeholder — to be confirmed: specific retention periods Ahbee Agency wishes to publish for account
+            [Placeholder: to be confirmed: specific retention periods Ahbee Agency wishes to publish for account
             data, logs and backups.]
           </em>
         </p>
@@ -220,7 +220,7 @@ export default function PrivacyPolicyPage() {
       <section>
         <h2>15. Contact Us</h2>
         <p>
-          Ahbee Agency — operator of Ahbee AI
+          Ahbee Agency, operator of Ahbee AI
           <br />
           Website: <a href="https://ai.ahbeeagency.com">https://ai.ahbeeagency.com</a>
           <br />
@@ -230,7 +230,7 @@ export default function PrivacyPolicyPage() {
         </p>
         <p>
           <em>
-            [Placeholder — to be confirmed: registered business address and, if applicable, a designated privacy
+            [Placeholder: to be confirmed: registered business address and, if applicable, a designated privacy
             contact.]
           </em>
         </p>

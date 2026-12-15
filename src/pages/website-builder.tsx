@@ -422,7 +422,7 @@ export default function WebsiteBuilder() {
         <div>
           <h1 className="text-2xl font-bold">Website Builder</h1>
           <p className="text-muted-foreground">
-            Create beautiful websites from templates — no code needed
+            Create beautiful websites from templates. No code needed.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

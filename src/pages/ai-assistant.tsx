@@ -192,10 +192,10 @@ export default function AIAssistant() {
           try {
             const gsc = await getGscData();
             const fmtRow = (r: any) =>
-              `${r.key} — clicks: ${r.clicks}, impressions: ${r.impressions}, CTR: ${(r.ctr * 100).toFixed(2)}%, avg position: ${r.position ? r.position.toFixed(1) : "n/a"}`;
+              `${r.key}: clicks ${r.clicks}, impressions ${r.impressions}, CTR ${(r.ctr * 100).toFixed(2)}%, avg position ${r.position ? r.position.toFixed(1) : "n/a"}`;
             const context = [
               `Real Google Search Console data for property "${gsc.property}" (${gsc.startDate} to ${gsc.endDate}):`,
-              `Totals — clicks: ${gsc.totals.clicks}, impressions: ${gsc.totals.impressions}, CTR: ${(gsc.totals.ctr * 100).toFixed(2)}%, average position: ${gsc.totals.position ? gsc.totals.position.toFixed(1) : "n/a"}.`,
+              `Totals: clicks ${gsc.totals.clicks}, impressions ${gsc.totals.impressions}, CTR ${(gsc.totals.ctr * 100).toFixed(2)}%, average position ${gsc.totals.position ? gsc.totals.position.toFixed(1) : "n/a"}.`,
               "Top queries:",
               ...gsc.topQueries.slice(0, 15).map(fmtRow),
               "Top pages:",
@@ -425,7 +425,7 @@ export default function AIAssistant() {
                 </div>
                 <h2 className="text-xl font-bold mb-2">Ask Ahbee AI</h2>
                 <p className="text-muted-foreground mb-6 max-w-md">
-                  Ask anything at all — marketing, business, or everyday questions. Your chats
+                  Ask anything at all: marketing, business, or everyday questions. Your chats
                   are saved to your account automatically.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-2xl">

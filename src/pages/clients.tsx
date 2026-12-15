@@ -292,12 +292,12 @@ export default function ClientsPage() {
                             </TableCell>
                             <TableCell className="text-center">
                               {client.business_name || (
-                                <span className="text-muted-foreground text-xs">—</span>
+                                <span className="text-muted-foreground text-xs">N/A</span>
                               )}
                             </TableCell>
                             <TableCell className="text-center">
                               {client.email || client.phone || (
-                                <span className="text-muted-foreground text-xs">—</span>
+                                <span className="text-muted-foreground text-xs">N/A</span>
                               )}
                             </TableCell>
                             <TableCell className="text-center">

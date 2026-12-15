@@ -61,7 +61,7 @@ export function FeatureGate({ feature, title, description, children }: FeatureGa
           <Button asChild className="w-full sm:w-auto">
             <Link to="/pricing">
               <Sparkles className="mr-2 h-4 w-4" />
-              Upgrade to {PLAN_LABELS[required]} — {PLAN_PRICES[required]}/month
+              Upgrade to {PLAN_LABELS[required]} ({PLAN_PRICES[required]}/month)
             </Link>
           </Button>
           <p className="text-center text-xs text-muted-foreground">

@@ -64,7 +64,7 @@ function fmtCtr(ctr: number): string {
 }
 
 function fmtPos(p: number): string {
-  return p ? p.toFixed(1) : "—";
+  return p ? p.toFixed(1) : "N/A";
 }
 
 export function GscPanel() {
@@ -167,7 +167,7 @@ export function GscPanel() {
             Website Visibility Analysis
           </CardTitle>
           <CardDescription>
-            Google Search Console connections are coming soon. We are still setting them up —
+            Google Search Console connections are coming soon. We are still setting them up.
             this panel will show your clicks, impressions, CTR and rankings here as soon as
             setup is finished.
           </CardDescription>

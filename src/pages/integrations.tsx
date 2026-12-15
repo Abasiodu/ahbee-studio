@@ -533,7 +533,7 @@ export default function IntegrationsPage() {
             <CardDescription>
               We are still setting up connections to Google Analytics, Google Search Console,
               Facebook, Instagram, TikTok, LinkedIn and email providers. This page will open up
-              here as soon as setup is finished — no action needed from you.
+              here as soon as setup is finished. No action needed from you.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col items-center gap-3">

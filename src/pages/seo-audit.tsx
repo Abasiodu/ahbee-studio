@@ -411,9 +411,9 @@ export default function SEOAudit() {
                     <p className="text-xs text-muted-foreground mt-2">
                       Length: {audit.title.length} characters
                       {audit.title.length > 60 &&
-                        " - Consider shortening (under 60 chars recommended)"}
+                        " Consider shortening (under 60 chars recommended)"}
                       {audit.title.length <= 60 && audit.title.length >= 30 &&
-                        " - Good length"}
+                        " Good length"}
                     </p>
                   )}
                 </CardContent>
@@ -429,10 +429,10 @@ export default function SEOAudit() {
                     <p className="text-xs text-muted-foreground mt-2">
                       Length: {audit.meta_description.length} characters
                       {audit.meta_description.length > 160 &&
-                        " - Consider shortening (under 160 chars recommended)"}
+                        " Consider shortening (under 160 chars recommended)"}
                       {audit.meta_description.length <= 160 &&
                         audit.meta_description.length >= 120 &&
-                        " - Good length"}
+                        " Good length"}
                     </p>
                   )}
                 </CardContent>

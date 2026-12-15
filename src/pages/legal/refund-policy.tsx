@@ -27,7 +27,7 @@ export default function RefundPolicyPage() {
       </section>
 
       <section>
-        <h2>3. Cancellation vs. Refund — An Important Distinction</h2>
+        <h2>3. Cancellation vs. Refund: An Important Distinction</h2>
         <ul>
           <li>
             <strong>Cancelling</strong> stops future recurring charges. Your paid access continues until the end of
@@ -51,15 +51,15 @@ export default function RefundPolicyPage() {
         <p>We may issue a refund in the following circumstances:</p>
         <ul>
           <li>
-            <strong>Duplicate or accidental charges</strong> — for example, the same subscription charged twice for
+            <strong>Duplicate or accidental charges</strong>: for example, the same subscription charged twice for
             the same period, or a charge made after you had already cancelled and the cancellation was confirmed.
           </li>
           <li>
-            <strong>Charges caused by a billing error on our side</strong> — for example, being charged for a plan
+            <strong>Charges caused by a billing error on our side</strong>: for example, being charged for a plan
             you did not select, or charged after a failed payment had already been resolved.
           </li>
           <li>
-            <strong>Extended service interruptions</strong> — if the Service is unavailable for a prolonged period
+            <strong>Extended service interruptions</strong>: if the Service is unavailable for a prolonged period
             due to a fault on our side, we may issue a partial credit or refund for the affected period at our
             discretion.
           </li>
@@ -70,12 +70,12 @@ export default function RefundPolicyPage() {
         <p>
           Except as described above, payments for a billing period that has already been provided are generally not
           refundable. In particular, we do not refund subscription fees solely because you changed your mind after
-          using the Service during a paid period, or because you forgot to cancel before renewal — although you may
+          using the Service during a paid period, or because you forgot to cancel before renewal. Although you may
           still cancel to prevent future charges.
         </p>
         <p>
           <em>
-            [Placeholder — to be confirmed by Ahbee Agency: whether a short cooling-off window (for example, a
+            [Placeholder: to be confirmed by Ahbee Agency: whether a short cooling-off window (for example, a
             defined number of days after a first paid subscription, subject to usage conditions) should be offered,
             and its exact terms.]
           </em>
@@ -128,7 +128,7 @@ export default function RefundPolicyPage() {
         </p>
         <p>
           <em>
-            [Placeholder — to be confirmed: the maximum timeframe within which refund requests must be submitted, if
+            [Placeholder: to be confirmed: the maximum timeframe within which refund requests must be submitted, if
             Ahbee Agency wishes to publish one.]
           </em>
         </p>
@@ -137,7 +137,7 @@ export default function RefundPolicyPage() {
       <section>
         <h2>8. Chargebacks</h2>
         <p>
-          If you dispute a charge with your bank, please contact us first using section 7 — we can usually resolve
+          If you dispute a charge with your bank, please contact us first using section 7. We can usually resolve
           billing errors faster directly. A chargeback does not cancel your subscription; if a chargeback occurs, we
           may suspend paid features until the matter is resolved.
         </p>
@@ -154,7 +154,7 @@ export default function RefundPolicyPage() {
       <section>
         <h2>10. Contact Us</h2>
         <p>
-          Ahbee Agency — operator of Ahbee AI
+          Ahbee Agency, operator of Ahbee AI
           <br />
           Website: <a href="https://ai.ahbeeagency.com">https://ai.ahbeeagency.com</a>
           <br />

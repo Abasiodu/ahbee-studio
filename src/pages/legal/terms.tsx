@@ -19,7 +19,7 @@ export default function TermsPage() {
         </p>
         <p>
           <em>
-            [Placeholder — to be confirmed by Ahbee Agency: the full legal name of the operating entity, its
+            [Placeholder: to be confirmed by Ahbee Agency: the full legal name of the operating entity, its
             registration details (if any), and the governing law and jurisdiction applicable to these Terms.]
           </em>
         </p>
@@ -68,7 +68,7 @@ export default function TermsPage() {
         </p>
         <p>
           <em>
-            [Placeholder — to be confirmed: any minimum age requirement or other eligibility conditions Ahbee Agency
+            [Placeholder: to be confirmed: any minimum age requirement or other eligibility conditions Ahbee Agency
             wishes to impose.]
           </em>
         </p>
@@ -222,7 +222,7 @@ export default function TermsPage() {
       <section>
         <h2>15. Contact Information</h2>
         <p>
-          Ahbee Agency — operator of Ahbee AI
+          Ahbee Agency, operator of Ahbee AI
           <br />
           Website: <a href="https://ai.ahbeeagency.com">https://ai.ahbeeagency.com</a>
           <br />
@@ -232,7 +232,7 @@ export default function TermsPage() {
         </p>
         <p>
           <em>
-            [Placeholder — to be confirmed: registered business address and any additional contact channels Ahbee
+            [Placeholder: to be confirmed: registered business address and any additional contact channels Ahbee
             Agency wishes to publish.]
           </em>
         </p>

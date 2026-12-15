@@ -26,7 +26,7 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
             <h1 className="mb-2 text-xl font-bold">Something went wrong</h1>
             <p className="mb-6 text-sm text-muted-foreground">
-              Ahbee AI hit an unexpected error. Your data is safe — try reloading the page.
+              Ahbee AI hit an unexpected error. Your data is safe. Try reloading the page.
             </p>
             {this.state.message && (
               <p className="mb-6 break-words rounded-lg bg-muted p-3 text-left font-mono text-xs text-muted-foreground">
