@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { getFreshAccessToken } from "@/lib/supabase";
 
 /**
  * Calls the server AI endpoint. Gemini does the work on the server using
@@ -11,25 +11,30 @@ export async function callAI(
   messages: Array<{ role: string; content: string }>,
   options?: { temperature?: number; max_tokens?: number; mode?: AiMode }
 ): Promise<string> {
-  const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData.session?.access_token;
-  if (!token) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
+  const doFetch = async (forceRefresh: boolean) => {
+    const token = await getFreshAccessToken(forceRefresh);
+    if (!token) {
+      throw new Error("Your session has expired. Please sign in again.");
+    }
+    return fetch("/api/ai", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        messages,
+        temperature: options?.temperature ?? 0.7,
+        max_tokens: options?.max_tokens ?? 1200,
+        mode: options?.mode ?? "assistant",
+      }),
+    });
+  };
 
-  const response = await fetch("/api/ai", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      messages,
-      temperature: options?.temperature ?? 0.7,
-      max_tokens: options?.max_tokens ?? 1200,
-      mode: options?.mode ?? "assistant",
-    }),
-  });
+  let response = await doFetch(false);
+  if (response.status === 401) {
+    response = await doFetch(true);
+  }
 
   if (!response.ok) {
     const data: any = await response.json().catch(() => ({}));
@@ -65,26 +70,31 @@ export async function callAIStream(
     onChunk: (text: string) => void;
   }
 ): Promise<string> {
-  const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData.session?.access_token;
-  if (!token) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
+  const doFetch = async (forceRefresh: boolean) => {
+    const token = await getFreshAccessToken(forceRefresh);
+    if (!token) {
+      throw new Error("Your session has expired. Please sign in again.");
+    }
+    return fetch("/api/ai", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        messages,
+        temperature: options.temperature ?? 0.7,
+        max_tokens: options.max_tokens ?? 1200,
+        mode: options.mode ?? "assistant",
+        stream: true,
+      }),
+    });
+  };
 
-  const response = await fetch("/api/ai", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      messages,
-      temperature: options.temperature ?? 0.7,
-      max_tokens: options.max_tokens ?? 1200,
-      mode: options.mode ?? "assistant",
-      stream: true,
-    }),
-  });
+  let response = await doFetch(false);
+  if (response.status === 401) {
+    response = await doFetch(true);
+  }
 
   if (!response.ok) {
     const data: any = await response.json().catch(() => ({}));
@@ -162,8 +172,7 @@ export async function getGeminiStatus(): Promise<{
   hasPlatformKey: boolean;
   ready: boolean;
 }> {
-  const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData.session?.access_token;
+  const token = await getFreshAccessToken();
   if (!token) return { hasUserKey: false, hasPlatformKey: false, ready: false };
   const res = await fetch("/api/gemini-status", {
     headers: { Authorization: `Bearer ${token}` },
@@ -173,14 +182,17 @@ export async function getGeminiStatus(): Promise<{
 }
 
 export async function saveGeminiKey(apiKey: string): Promise<void> {
-  const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData.session?.access_token;
-  if (!token) throw new Error("Your session has expired. Please sign in again.");
-  const res = await fetch("/api/gemini-key", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ apiKey }),
-  });
+  const doFetch = async (forceRefresh: boolean) => {
+    const token = await getFreshAccessToken(forceRefresh);
+    if (!token) throw new Error("Your session has expired. Please sign in again.");
+    return fetch("/api/gemini-key", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ apiKey }),
+    });
+  };
+  let res = await doFetch(false);
+  if (res.status === 401) res = await doFetch(true);
   if (!res.ok) {
     const data: any = await res.json().catch(() => ({}));
     throw new Error(data?.statusMessage || data?.message || "Could not save the Gemini key.");
@@ -188,14 +200,17 @@ export async function saveGeminiKey(apiKey: string): Promise<void> {
 }
 
 export async function removeGeminiKey(): Promise<void> {
-  const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData.session?.access_token;
-  if (!token) throw new Error("Your session has expired. Please sign in again.");
-  const res = await fetch("/api/gemini-key", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ remove: true }),
-  });
+  const doFetch = async (forceRefresh: boolean) => {
+    const token = await getFreshAccessToken(forceRefresh);
+    if (!token) throw new Error("Your session has expired. Please sign in again.");
+    return fetch("/api/gemini-key", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ remove: true }),
+    });
+  };
+  let res = await doFetch(false);
+  if (res.status === 401) res = await doFetch(true);
   if (!res.ok) {
     const data: any = await res.json().catch(() => ({}));
     throw new Error(data?.statusMessage || data?.message || "Could not remove the Gemini key.");

@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { getFreshAccessToken } from "@/lib/supabase";
 
 /**
  * Client helpers for account linking (Google Analytics, Google Search
@@ -98,9 +98,8 @@ export interface LinkedInData {
   } | null;
 }
 
-async function authHeaders(): Promise<Record<string, string>> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
+async function authHeaders(forceRefresh = false): Promise<Record<string, string>> {
+  const token = await getFreshAccessToken(forceRefresh);
   if (!token) throw new Error("You need to sign in first.");
   return { Authorization: `Bearer ${token}` };
 }
@@ -116,17 +115,27 @@ async function parseError(res: Response): Promise<never> {
 }
 
 async function apiGet<T>(path: string): Promise<T> {
-  const res = await fetch(path, { headers: await authHeaders() });
+  let res = await fetch(path, { headers: await authHeaders() });
+  if (res.status === 401) {
+    // Token may have expired between retrieval and the server check.
+    // Refresh once and retry with a fresh token before giving up.
+    res = await fetch(path, { headers: await authHeaders(true) });
+  }
   if (!res.ok) await parseError(res);
   return res.json();
 }
 
 async function apiPost<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(await authHeaders()) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  const doFetch = (forceRefresh: boolean) =>
+    fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(await authHeaders(forceRefresh)) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  let res = await doFetch(false);
+  if (res.status === 401) {
+    res = await doFetch(true);
+  }
   if (!res.ok) await parseError(res);
   return res.json();
 }

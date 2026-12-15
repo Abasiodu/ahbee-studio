@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { getFreshAccessToken } from "@/lib/supabase";
 
 export type BillingStatus = {
   plan: string;
@@ -10,9 +10,8 @@ export type BillingStatus = {
   isPremium: boolean;
 };
 
-async function authHeaders(): Promise<Record<string, string>> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
+async function authHeaders(forceRefresh = false): Promise<Record<string, string>> {
+  const token = await getFreshAccessToken(forceRefresh);
   if (!token) {
     throw new Error("Your session has expired. Please sign in again.");
   }
@@ -23,9 +22,14 @@ async function authHeaders(): Promise<Record<string, string>> {
 }
 
 export async function getBillingStatus(): Promise<BillingStatus> {
-  const res = await fetch("/api/billing/status", {
+  let res = await fetch("/api/billing/status", {
     headers: await authHeaders(),
   });
+  if (res.status === 401) {
+    res = await fetch("/api/billing/status", {
+      headers: await authHeaders(true),
+    });
+  }
   if (!res.ok) {
     const data: any = await res.json().catch(() => null);
     throw new Error(

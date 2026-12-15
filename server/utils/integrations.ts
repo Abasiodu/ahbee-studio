@@ -160,6 +160,11 @@ export async function verifyUser(event: any): Promise<string> {
   // valid user session verifies even when the service role key in .env is a
   // placeholder or belongs to another project. The service role key is only
   // needed for privileged writes, which fall back to user scoped access.
+  //
+  // Important: a failure here must NOT immediately reject the session. If
+  // the publishable key is misconfigured (wrong project, stale value), the
+  // service-role check below may still succeed — and vice versa. Only when
+  // every available check fails do we return 401.
   const anonKey = publishableKey();
   if (anonKey) {
     try {
@@ -170,26 +175,31 @@ export async function verifyUser(event: any): Promise<string> {
       if (!error && data?.user) {
         return data.user.id;
       }
-      if (error && !/api key|apikey/i.test(error.message || "")) {
-        throw createError({ statusCode: 401, statusMessage: "Invalid or expired session" });
-      }
       console.error("[verifyUser] publishable key check failed:", error?.message || "no user");
     } catch (err: any) {
-      if (err?.statusCode === 401) throw err;
       console.error("[verifyUser] publishable key check error:", err?.message || String(err));
     }
   }
 
   const serviceKey = serviceRoleKey();
   if (serviceKey) {
-    const supabase = createClient(url, serviceKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data, error } = await supabase.auth.getUser(token);
-    if (!error && data?.user) {
-      return data.user.id;
+    try {
+      const supabase = createClient(url, serviceKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data, error } = await supabase.auth.getUser(token);
+      if (!error && data?.user) {
+        return data.user.id;
+      }
+      console.error("[verifyUser] Supabase getUser failed:", error?.message || "no user returned");
+    } catch (err: any) {
+      console.error("[verifyUser] service key check error:", err?.message || String(err));
     }
-    console.error("[verifyUser] Supabase getUser failed:", error?.message || "no user returned");
+  }
+
+  // Every configured check failed: the token is genuinely invalid/expired,
+  // or no usable server key is configured (handled below as 503).
+  if (anonKey || serviceKey) {
     throw createError({ statusCode: 401, statusMessage: "Invalid or expired session" });
   }
 

@@ -10,7 +10,40 @@ const supabaseAnonKey =
   import.meta.env.VITE_SUPABASE_ANON_KEY ??
   "sb_publishable_dzY9tahuip82T-VObt1FCA_RLLozKcq";
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+  },
+});
+
+/**
+ * Always return a fresh access token for server calls.
+ *
+ * getSession() can hand back a token that is about to expire (or has just
+ * expired) if the background refresh has not run yet, which makes the
+ * server reject it with "Invalid or expired session". This helper refreshes
+ * proactively when the token is close to expiry and falls back to an
+ * explicit refreshSession() call, so callers never send a stale token.
+ */
+export async function getFreshAccessToken(forceRefresh = false): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  const session = data.session;
+  if (!session?.access_token) return null;
+
+  const expiresAtMs = session.expires_at ? session.expires_at * 1000 : 0;
+  const needsRefresh = forceRefresh || !expiresAtMs || expiresAtMs - Date.now() < 60_000;
+  if (!needsRefresh) return session.access_token;
+
+  const { data: refreshed, error } = await supabase.auth.refreshSession();
+  if (!error && refreshed.session?.access_token) {
+    return refreshed.session.access_token;
+  }
+  // Refresh failed (e.g. offline): fall back to the stored token rather
+  // than failing outright — the server makes the final call.
+  return session.access_token;
+}
 
 export type Database = {
   public: {

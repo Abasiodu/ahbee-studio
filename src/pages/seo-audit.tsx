@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
-import { supabase } from "@/lib/supabase";
+import { supabase, getFreshAccessToken } from "@/lib/supabase";
 import { useSubscription } from "@/hooks/useSubscription";
 import { formatRelativeDate } from "@/lib/utils";
 import {
@@ -76,16 +76,21 @@ export default function SEOAudit() {
     setAudit(null);
 
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData.session?.access_token;
-      const response = await fetch("/api/seo-audit", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ url: url.trim() }),
-      });
+      const doFetch = async (forceRefresh: boolean) => {
+        const token = await getFreshAccessToken(forceRefresh);
+        return fetch("/api/seo-audit", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ url: url.trim() }),
+        });
+      };
+      let response = await doFetch(false);
+      if (response.status === 401) {
+        response = await doFetch(true);
+      }
 
       const data = await response.json().catch(() => null);
 

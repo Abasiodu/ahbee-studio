@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { getFreshAccessToken } from "@/lib/supabase";
 
 export type GscStatus = {
   id: string;
@@ -36,9 +36,8 @@ export type GscData = {
   daily: GscRow[];
 };
 
-async function authHeaders(): Promise<Record<string, string>> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
+async function authHeaders(forceRefresh = false): Promise<Record<string, string>> {
+  const token = await getFreshAccessToken(forceRefresh);
   if (!token) {
     throw new Error("Your session has expired. Please sign in again.");
   }
@@ -46,6 +45,20 @@ async function authHeaders(): Promise<Record<string, string>> {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
   };
+}
+
+/** Fetch with one automatic retry using a refreshed token on a 401. */
+async function authedFetch(path: string, init?: RequestInit): Promise<Response> {
+  const doFetch = async (forceRefresh: boolean) =>
+    fetch(path, {
+      ...init,
+      headers: { ...(init?.headers || {}), ...(await authHeaders(forceRefresh)) },
+    });
+  let res = await doFetch(false);
+  if (res.status === 401) {
+    res = await doFetch(true);
+  }
+  return res;
 }
 
 async function parseError(res: Response): Promise<never> {
@@ -60,36 +73,30 @@ async function parseError(res: Response): Promise<never> {
 }
 
 export async function getGscStatus(): Promise<GscStatus> {
-  const res = await fetch("/api/integrations/gsc/status", {
-    headers: await authHeaders(),
-  });
+  const res = await authedFetch("/api/integrations/gsc/status");
   if (!res.ok) await parseError(res);
   const data = await res.json();
   return data.integration as GscStatus;
 }
 
 export async function getGscProperties(): Promise<GscProperty[]> {
-  const res = await fetch("/api/integrations/gsc/properties", {
-    headers: await authHeaders(),
-  });
+  const res = await authedFetch("/api/integrations/gsc/properties");
   if (!res.ok) await parseError(res);
   const data = await res.json();
   return data.sites || [];
 }
 
 export async function selectGscProperty(propertyId: string): Promise<void> {
-  const res = await fetch("/api/integrations/gsc/select-property", {
+  const res = await authedFetch("/api/integrations/gsc/select-property", {
     method: "POST",
-    headers: await authHeaders(),
     body: JSON.stringify({ propertyId, propertyName: propertyId }),
   });
   if (!res.ok) await parseError(res);
 }
 
 export async function getGscData(startDate?: string, endDate?: string): Promise<GscData> {
-  const res = await fetch("/api/integrations/gsc/data", {
+  const res = await authedFetch("/api/integrations/gsc/data", {
     method: "POST",
-    headers: await authHeaders(),
     body: JSON.stringify({ startDate, endDate }),
   });
   if (!res.ok) await parseError(res);
@@ -97,9 +104,8 @@ export async function getGscData(startDate?: string, endDate?: string): Promise<
 }
 
 export async function disconnectGsc(): Promise<void> {
-  const res = await fetch("/api/integrations/gsc/disconnect", {
+  const res = await authedFetch("/api/integrations/gsc/disconnect", {
     method: "POST",
-    headers: await authHeaders(),
     body: JSON.stringify({}),
   });
   if (!res.ok) await parseError(res);
@@ -111,9 +117,8 @@ export async function disconnectGsc(): Promise<void> {
  * Google consent URL with a random single-use state nonce.
  */
 export async function startGscConnect(): Promise<string> {
-  const res = await fetch("/api/integrations/gsc/start", {
+  const res = await authedFetch("/api/integrations/gsc/start", {
     method: "POST",
-    headers: await authHeaders(),
     body: JSON.stringify({}),
   });
   if (!res.ok) await parseError(res);

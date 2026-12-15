@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { getFreshAccessToken } from "@/lib/supabase";
 
 export type PlanKey = "growth" | "business_pro";
 
@@ -12,9 +12,8 @@ export type BillingStatus = {
   isPremium: boolean;
 };
 
-async function authHeaders(): Promise<Record<string, string>> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
+async function authHeaders(forceRefresh = false): Promise<Record<string, string>> {
+  const token = await getFreshAccessToken(forceRefresh);
   if (!token) {
     throw new Error("Your session has expired. Please sign in again.");
   }
@@ -32,11 +31,14 @@ async function parseError(res: Response): Promise<never> {
 }
 
 export async function startPaddleCheckout(plan: PlanKey): Promise<string> {
-  const res = await fetch("/api/billing/paddle/checkout", {
-    method: "POST",
-    headers: await authHeaders(),
-    body: JSON.stringify({ plan }),
-  });
+  const doFetch = async (forceRefresh: boolean) =>
+    fetch("/api/billing/paddle/checkout", {
+      method: "POST",
+      headers: await authHeaders(forceRefresh),
+      body: JSON.stringify({ plan }),
+    });
+  let res = await doFetch(false);
+  if (res.status === 401) res = await doFetch(true);
   if (!res.ok) await parseError(res);
   const data = await res.json();
   if (!data.checkoutUrl) {
@@ -46,18 +48,24 @@ export async function startPaddleCheckout(plan: PlanKey): Promise<string> {
 }
 
 export async function getBillingStatus(): Promise<BillingStatus> {
-  const res = await fetch("/api/billing/paddle/status", {
-    headers: await authHeaders(),
-  });
+  const doFetch = async (forceRefresh: boolean) =>
+    fetch("/api/billing/paddle/status", {
+      headers: await authHeaders(forceRefresh),
+    });
+  let res = await doFetch(false);
+  if (res.status === 401) res = await doFetch(true);
   if (!res.ok) await parseError(res);
   return res.json();
 }
 
 export async function cancelPaddleSubscription(): Promise<void> {
-  const res = await fetch("/api/billing/paddle/cancel", {
-    method: "POST",
-    headers: await authHeaders(),
-    body: JSON.stringify({}),
-  });
+  const doFetch = async (forceRefresh: boolean) =>
+    fetch("/api/billing/paddle/cancel", {
+      method: "POST",
+      headers: await authHeaders(forceRefresh),
+      body: JSON.stringify({}),
+    });
+  let res = await doFetch(false);
+  if (res.status === 401) res = await doFetch(true);
   if (!res.ok) await parseError(res);
 }
