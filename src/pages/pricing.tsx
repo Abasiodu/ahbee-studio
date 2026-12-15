@@ -4,8 +4,7 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { getBillingStatus } from "@/lib/billing";
-import { startPaystackCheckout, type PlanKey as PaystackPlanKey } from "@/lib/paystack";
-import { useToast } from "@/components/ui/use-toast";
+import { type PlanKey as PaystackPlanKey } from "@/lib/paystack";
 import {
   Card,
   CardContent,
@@ -18,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   Check,
-  Loader2,
   Sparkles,
   Building2,
   Rocket,
@@ -61,13 +59,17 @@ const PLANS: PlanDef[] = [
   },
 ];
 
+// Paystack hosted payment links — customers are redirected directly to Paystack.
+// No transaction is initialized server-side; payment status is confirmed via webhook.
+const HOSTED_PAYSTACK_LINKS: Record<PaystackPlanKey, string> = {
+  growth: "https://paystack.shop/pay/ldagtt20mb",
+  business_pro: "https://paystack.shop/pay/9jlzci12kd",
+};
+
 export default function PricingPage() {
   const { isAuthenticated, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { toast } = useToast();
-
-  const [checkoutPlan, setCheckoutPlan] = useState<PaystackPlanKey | null>(null);
   const [currentPlan, setCurrentPlan] = useState<string | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
 
@@ -92,23 +94,12 @@ export default function PricingPage() {
     };
   }, [isAuthenticated]);
 
-  const handlePaystackCheckout = async (plan: PaystackPlanKey) => {
+  const handlePaystackCheckout = (plan: PaystackPlanKey) => {
     if (!isAuthenticated) {
       navigate("/auth/login");
       return;
     }
-    setCheckoutPlan(plan);
-    try {
-      const url = await startPaystackCheckout(plan);
-      window.location.href = url;
-    } catch (err: any) {
-      toast({
-        title: "Checkout could not start",
-        description: err?.message || "Please try again in a moment.",
-        variant: "destructive",
-      });
-      setCheckoutPlan(null);
-    }
+    window.location.href = HOSTED_PAYSTACK_LINKS[plan];
   };
 
   return (
@@ -198,7 +189,6 @@ export default function PricingPage() {
 
         {PLANS.map((plan) => {
           const isCurrent = currentPlan === plan.key;
-          const busy = checkoutPlan === plan.key;
           return (
             <Card
               key={plan.key}
@@ -244,15 +234,12 @@ export default function PricingPage() {
                 ) : (
                   <Button
                     className="w-full"
-                    disabled={busy || authLoading || statusLoading}
+                    disabled={authLoading || statusLoading}
                     onClick={() => handlePaystackCheckout(plan.key)}
                   >
-                    {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    {busy
-                      ? "Opening secure checkout…"
-                      : isAuthenticated
-                        ? `Checkout with Paystack — ${plan.price}/mo`
-                        : "Sign in to upgrade"}
+                    {isAuthenticated
+                      ? `Checkout with Paystack — ${plan.price}/mo`
+                      : "Sign in to upgrade"}
                   </Button>
                 )}
               </CardFooter>
