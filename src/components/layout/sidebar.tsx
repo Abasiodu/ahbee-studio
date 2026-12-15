@@ -128,9 +128,9 @@ export function SidebarNav() {
                         {item.title}
                       </span>
                       {integrationsLocked ? (
-                        <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-orange-500">
-                          <Lock className="w-3.5 h-3.5 shrink-0" />
-                          <span className="group-data-[collapsible=icon]:hidden">Soon</span>
+                        <span className="group-data-[collapsible=icon]:hidden flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-orange-500">
+                          <Lock className="w-3 h-3" />
+                          Soon
                         </span>
                       ) : (
                         locked && (
