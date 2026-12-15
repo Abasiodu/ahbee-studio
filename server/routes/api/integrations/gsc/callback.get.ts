@@ -1,10 +1,16 @@
 import { defineHandler } from "nitro";
-import { createError, getQuery, getRequestURL, sendRedirect } from "nitro/h3";
-import { getGoogleConfig, getServiceClient, GSC_PROVIDER } from "../../../../utils/gsc";
+import { getQuery, sendRedirect } from "nitro/h3";
+import {
+  consumeOAuthState,
+  getAppOrigin,
+  getGoogleConfig,
+  getServiceClient,
+  GSC_PROVIDER,
+} from "../../../../utils/gsc";
 
 export default defineHandler(async (event) => {
   const query = getQuery(event) as { code?: string; state?: string; error?: string };
-  const origin = getRequestURL(event).origin;
+  const origin = getAppOrigin(event);
 
   const fail = (message: string) =>
     sendRedirect(event, `${origin}/integrations?gsc_error=${encodeURIComponent(message)}`, 302);
@@ -16,12 +22,15 @@ export default defineHandler(async (event) => {
     return fail("Missing authorization code from Google. Please try connecting again.");
   }
 
-  const supabase = getServiceClient();
-  const { data: userData, error: userError } = await supabase.auth.getUser(query.state);
-  if (userError || !userData?.user) {
-    return fail("Your session expired during Google sign-in. Please sign in and try again.");
+  // The state is a random single-use nonce minted by /gsc/start — never a
+  // session token. Consuming it binds this callback to the user who
+  // initiated the flow and prevents replay/CSRF.
+  const userId = await consumeOAuthState(query.state);
+  if (!userId) {
+    return fail("Your Google sign-in session expired. Please sign in and try again.");
   }
-  const userId = userData.user.id;
+
+  const supabase = getServiceClient();
 
   // TEMPORARY (pre-launch testing): visibility plan gate removed.
   // Restore the getUserPlan/hasPlanAtLeast Business Pro check before launch.

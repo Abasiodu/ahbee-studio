@@ -101,12 +101,21 @@ export async function disconnectGsc(): Promise<void> {
   if (!res.ok) await parseError(res);
 }
 
-export async function gscConnectUrl(): Promise<string> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token || "";
-  const params = new URLSearchParams({
-    origin: window.location.origin,
-    token,
+/**
+ * Start the Google Search Console OAuth flow. The session token is sent
+ * in the Authorization header (never in a URL); the server returns the
+ * Google consent URL with a random single-use state nonce.
+ */
+export async function startGscConnect(): Promise<string> {
+  const res = await fetch("/api/integrations/gsc/start", {
+    method: "POST",
+    headers: await authHeaders(),
+    body: JSON.stringify({}),
   });
-  return `/api/integrations/gsc/start?${params.toString()}`;
+  if (!res.ok) await parseError(res);
+  const data = await res.json();
+  if (!data.authUrl) {
+    throw new Error("Could not start Google sign-in. Please try again.");
+  }
+  return data.authUrl as string;
 }

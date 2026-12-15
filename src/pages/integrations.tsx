@@ -9,7 +9,7 @@ import {
   getGscProperties,
   selectGscProperty,
   disconnectGsc,
-  gscConnectUrl,
+  startGscConnect,
   type GscProperty,
   type GscStatus,
 } from "@/lib/gsc";
@@ -492,7 +492,7 @@ export default function IntegrationsPage() {
             {!row || isError ? (
               <Button
                 onClick={async () => {
-                  window.location.href = await gscConnectUrl();
+                  window.location.href = await startGscConnect();
                 }}
                 className="flex-1"
               >
@@ -501,7 +501,7 @@ export default function IntegrationsPage() {
             ) : isPending ? (
               <Button
                 onClick={async () => {
-                  window.location.href = await gscConnectUrl();
+                  window.location.href = await startGscConnect();
                 }}
                 className="flex-1"
               >
