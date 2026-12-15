@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callAIStream } from "@/lib/api";
+import { callAIStream, toUserFacingAiMessage } from "@/lib/api";
 import { AiText } from "@/components/ai-text";
 import { formatRelativeDate } from "@/lib/utils";
 import { UpgradeBanner } from "@/components/subscription/upgrade-banner";
@@ -166,9 +166,7 @@ export default function ContentGenerator() {
   };
 
   const aiError = (err: any, action: string) =>
-    err?.message
-      ? `${action} failed: ${err.message}. Check that the server has Gemini connected, then try again.`
-      : `${action} failed. Please try again.`;
+    `${action} failed. ${toUserFacingAiMessage(err, "Please try again.")}`;
 
   const generateContent = useCallback(async () => {
     if (!topic.trim() || !user) return;

@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callAIStream } from "@/lib/api";
+import { callAIStream, toUserFacingAiMessage } from "@/lib/api";
 import { AiText } from "@/components/ai-text";
 import { formatDate } from "@/lib/utils";
 import {
@@ -124,9 +124,7 @@ export default function ReportsPage() {
       setAiExplanation(response);
     } catch (err: any) {
       setError(
-        err?.message
-          ? `AI explanation failed: ${err.message}. Check that the server has Gemini connected, then try again.`
-          : "AI explanation failed. Please try again."
+        `AI explanation failed. ${toUserFacingAiMessage(err, "Please try again.")}`
       );
     } finally {
       setGenerating(false);

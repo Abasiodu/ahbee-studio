@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callAIStream } from "@/lib/api";
+import { callAIStream, toUserFacingAiMessage } from "@/lib/api";
 import { cn, formatRelativeDate } from "@/lib/utils";
 import {
   websiteTemplates,
@@ -372,9 +372,7 @@ export default function WebsiteBuilder() {
       setDesign(next);
     } catch (err: any) {
       setError(
-        err?.message
-          ? `AI copy generation failed: ${err.message}. Check that the server has Gemini connected, then try again.`
-          : "AI copy generation failed. Please try again."
+        `AI copy generation failed. ${toUserFacingAiMessage(err, "Please try again.")}`
       );
     } finally {
       setGenerating(false);

@@ -1,7 +1,12 @@
 import { defineHandler } from "nitro";
 import { readBody, createError, setResponseHeader, setResponseStatus } from "nitro/h3";
 import { verifyUserWithClient } from "../../utils/integrations";
-import { consumeFreeAiUsage, getUserPlan } from "../../utils/plans";
+import {
+  aiUnavailableMessage,
+  consumeFreeAiUsage,
+  freeAiLimitMessage,
+  getUserPlan,
+} from "../../utils/plans";
 import { callGemini, callGeminiStream } from "../../utils/gemini";
 import { callOpenRouter, getOpenRouterKey } from "../../utils/openrouter";
 
@@ -32,6 +37,24 @@ const MODE_SYSTEM_PROMPTS: Record<AiMode, string> = {
     "You are an expert website copywriter. Create compelling, conversion-focused website copy that is short and clear. " +
     FORMATTING_RULES,
 };
+
+/**
+ * Maps any AI provider failure to a user-safe message. Provider details
+ * (Gemini quota, model, key problems) are logged server-side only and
+ * never sent to the browser. Free users always see the friendly
+ * free-generations message with the Growth upgrade; paid users see a
+ * generic "AI is busy" message.
+ */
+function toUserFacingAiError(err: any, plan: string): any {
+  console.error(
+    "[ai] provider failed:",
+    err?.statusMessage || err?.message || String(err)
+  );
+  return createError({
+    statusCode: 502,
+    statusMessage: plan === "free" ? freeAiLimitMessage() : aiUnavailableMessage(),
+  });
+}
 
 function normalizeMode(value: unknown): AiMode {
   if (
@@ -145,9 +168,9 @@ export default defineHandler(async (event) => {
           }
           send({
             error:
-              streamError?.statusMessage ||
-              streamError?.message ||
-              "Gemini request failed. Please try again in a moment.",
+              plan === "free"
+                ? freeAiLimitMessage()
+                : aiUnavailableMessage(),
           });
           controller.close();
         }
@@ -167,7 +190,7 @@ export default defineHandler(async (event) => {
     text = await callGemini(userId, messages, { temperature, max_tokens: maxTokens }, supabase);
   } catch (geminiError: any) {
     if (!getOpenRouterKey()) {
-      throw geminiError;
+      throw toUserFacingAiError(geminiError, plan);
     }
     console.error(
       "[ai] Gemini failed, falling back to OpenRouter:",
@@ -176,10 +199,14 @@ export default defineHandler(async (event) => {
     try {
       text = await callOpenRouter(messages, { temperature, max_tokens: maxTokens });
       provider = "openrouter";
-    } catch {
-      // Surface the original Gemini error so the user sees the primary
-      // provider problem rather than a secondary fallback failure.
-      throw geminiError;
+    } catch (fallbackError: any) {
+      // Both providers failed. Log both server-side and show the user a
+      // friendly message — provider details never reach the browser.
+      console.error(
+        "[ai] OpenRouter fallback also failed:",
+        fallbackError?.statusMessage || fallbackError?.message || String(fallbackError)
+      );
+      throw toUserFacingAiError(geminiError, plan);
     }
   }
 

@@ -16,7 +16,7 @@ export const PLAN_LABELS: Record<PlanTier, string> = {
 };
 
 /** Free-plan AI generations allowed per calendar month. */
-export const FREE_AI_MONTHLY_LIMIT = 20;
+export const FREE_AI_MONTHLY_LIMIT = 50;
 
 export function normalizePlan(plan: string | null | undefined): PlanTier {
   if (plan === "growth" || plan === "business_pro") return plan;
@@ -98,6 +98,21 @@ export async function requirePlan(userId: string, minimum: PlanTier): Promise<Pl
   return plan;
 }
 
+/**
+ * Friendly message shown when a Free user runs out of AI generations —
+ * and, by design, also when the AI provider fails for a Free user, so
+ * provider errors (Gemini quota, model, key problems) never reach users.
+ * The real provider error is logged server-side only.
+ */
+export function freeAiLimitMessage(): string {
+  return `Your free AI generations have been used up for this month (${FREE_AI_MONTHLY_LIMIT} included on the Free plan). Upgrade to Growth ($10/month) for unlimited AI usage.`;
+}
+
+/** Generic AI failure message for paid users (provider details stay in server logs). */
+export function aiUnavailableMessage(): string {
+  return "The AI service is busy right now. Please try again in a moment.";
+}
+
 function currentMonthKey(): string {
   const now = new Date();
   return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
@@ -129,7 +144,7 @@ export async function consumeFreeAiUsage(
     if (currentCount >= FREE_AI_MONTHLY_LIMIT) {
       throw createError({
         statusCode: 403,
-        statusMessage: `You have used your Free plan's ${FREE_AI_MONTHLY_LIMIT} AI generations for this month. Upgrade to Growth ($10/month) for unlimited AI usage.`,
+        statusMessage: freeAiLimitMessage(),
       });
     }
 

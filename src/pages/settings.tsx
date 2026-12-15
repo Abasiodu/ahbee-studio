@@ -802,7 +802,7 @@ export default function SettingsPage() {
                   <Badge variant="outline">No Gemini key connected yet</Badge>
                 )}
                 <span className="text-xs text-muted-foreground">
-                  {geminiStatus?.ready ? "The assistant and generator are ready to use." : "Add a key below, or ask the site owner to set GEMINI_API_KEY on the server."}
+                  {geminiStatus?.ready ? "The assistant and generator are ready to use." : "Add a key below to power the AI tools for your account."}
                 </span>
               </div>
               <div className="flex flex-col gap-2 sm:flex-row">

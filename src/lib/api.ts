@@ -1,4 +1,43 @@
 import { getFreshAccessToken } from "@/lib/supabase";
+import { FREE_AI_MONTHLY_LIMIT } from "@/lib/plans";
+
+/**
+ * User-safe AI error messages. Provider details (Gemini quota, model or
+ * key problems) are logged on the server only and never shown to users.
+ * Free users always see the friendly free-generations message with the
+ * Growth upgrade; paid users see a generic "AI is busy" message.
+ */
+export const FREE_AI_LIMIT_MESSAGE = `Your free AI generations have been used up for this month (${FREE_AI_MONTHLY_LIMIT} included on the Free plan). Upgrade to Growth ($10/month) for unlimited AI usage.`;
+export const AI_UNAVAILABLE_MESSAGE =
+  "The AI service is busy right now. Please try again in a moment.";
+
+/** True when an error message looks like a raw provider/server detail. */
+export function isProviderErrorMessage(message: string): boolean {
+  return /gemini|openrouter|api key|quota|model|HTTPError|Internal Server Error|request failed \(\d+\)|provider/i.test(
+    message
+  );
+}
+
+/**
+ * Converts any AI error into a message that is safe to show the user.
+ * Keeps our own friendly server messages (free-limit / busy) and session
+ * messages; replaces anything that looks like a provider detail.
+ */
+export function toUserFacingAiMessage(err: any, fallback?: string): string {
+  const raw = String(err?.message || err || "").trim();
+  if (!raw) return fallback || AI_UNAVAILABLE_MESSAGE;
+  if (
+    raw.includes("free AI generations have been used up") ||
+    raw === AI_UNAVAILABLE_MESSAGE ||
+    /session has expired/i.test(raw)
+  ) {
+    return raw;
+  }
+  if (isProviderErrorMessage(raw)) {
+    return FREE_AI_LIMIT_MESSAGE;
+  }
+  return raw;
+}
 
 /**
  * Calls the server AI endpoint. Gemini does the work on the server using
@@ -38,17 +77,13 @@ export async function callAI(
 
   if (!response.ok) {
     const data: any = await response.json().catch(() => ({}));
-    let message =
+    const raw =
       data?.statusMessage || data?.message || `AI request failed (${response.status})`;
-    if (/HTTPError|Internal Server Error/i.test(message)) {
-      message =
-        "The AI service hit a server problem. If this keeps happening, add your Gemini API key in Settings (or ask the site owner to set GEMINI_API_KEY), then try again.";
-    }
-    throw new Error(message);
+    throw new Error(toUserFacingAiMessage(new Error(raw)));
   }
 
   const data = await response.json();
-  return data.content || data.choices?.[0]?.message?.content || "No response from Gemini yet. Please try again.";
+  return data.content || data.choices?.[0]?.message?.content || "No response yet. Please try again.";
 }
 
 /** Backwards compatible name used across pages. */
@@ -98,13 +133,9 @@ export async function callAIStream(
 
   if (!response.ok) {
     const data: any = await response.json().catch(() => ({}));
-    let message =
+    const raw =
       data?.statusMessage || data?.message || `AI request failed (${response.status})`;
-    if (/HTTPError|Internal Server Error/i.test(message)) {
-      message =
-        "The AI service hit a server problem. If this keeps happening, add your Gemini API key in Settings (or ask the site owner to set GEMINI_API_KEY), then try again.";
-    }
-    throw new Error(message);
+    throw new Error(toUserFacingAiMessage(new Error(raw)));
   }
 
   const contentType = response.headers.get("content-type") || "";
@@ -114,7 +145,7 @@ export async function callAIStream(
     const text =
       data.content ||
       data.choices?.[0]?.message?.content ||
-      "No response from Gemini yet. Please try again.";
+      "No response yet. Please try again.";
     options.onChunk(text);
     return text;
   }
@@ -162,9 +193,9 @@ export async function callAIStream(
   if (buffer) handleLine(buffer);
 
   if (streamError) {
-    throw new Error(streamError);
+    throw new Error(toUserFacingAiMessage(new Error(streamError)));
   }
-  return fullText || "No response from Gemini yet. Please try again.";
+  return fullText || "No response yet. Please try again.";
 }
 
 export async function getGeminiStatus(): Promise<{

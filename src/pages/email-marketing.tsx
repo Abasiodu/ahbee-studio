@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callAIStream } from "@/lib/api";
+import { callAIStream, toUserFacingAiMessage } from "@/lib/api";
 import {
   Card,
   CardContent,
@@ -101,9 +101,7 @@ export default function EmailMarketing() {
   };
 
   const aiErrorMessage = (err: any, action: string) =>
-    err?.message
-      ? `${action} failed: ${err.message}. Check that the server has Gemini connected, then try again.`
-      : `${action} failed. Please try again.`;
+    `${action} failed. ${toUserFacingAiMessage(err, "Please try again.")}`;
 
   const generateSubjectLine = async () => {
     if (!form.name.trim()) return;

@@ -26,7 +26,7 @@ export const PLAN_PRICES_NGN: Record<PlanTier, string> = {
 };
 
 /** Free-plan AI generations allowed per calendar month (enforced server-side). */
-export const FREE_AI_MONTHLY_LIMIT = 20;
+export const FREE_AI_MONTHLY_LIMIT = 50;
 
 export type FeatureKey =
   | "website_builder"

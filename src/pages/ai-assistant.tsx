@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callAIStream } from "@/lib/api";
+import { callAIStream, toUserFacingAiMessage } from "@/lib/api";
 import { AiText } from "@/components/ai-text";
 import { getGscStatus, getGscData } from "@/lib/gsc";
 import { isAdminEmail } from "@/lib/admin";
@@ -248,11 +248,7 @@ export default function AIAssistant() {
           loadConversations();
         }
       } catch (err: any) {
-        setError(
-          err?.message
-            ? `The AI request failed: ${err.message}. Check that the server has Gemini connected, then try again.`
-            : "The AI request failed. Please try again."
-        );
+        setError(toUserFacingAiMessage(err, "The AI request failed. Please try again."));
         setMessages(history);
       } finally {
         setLoading(false);
