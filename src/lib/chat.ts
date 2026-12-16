@@ -481,3 +481,200 @@ export async function uploadChatFile(
   const { data } = supabase.storage.from("chat-attachments").getPublicUrl(path);
   return data.publicUrl;
 }
+
+// ---------------------------------------------------------------------------
+// Admin channel management
+// ---------------------------------------------------------------------------
+
+export type ChannelMember = {
+  id: string;
+  room_id: string;
+  user_id: string;
+  joined_at: string;
+  username: string | null;
+  avatar_url: string | null;
+};
+
+export type ChannelJoinRequest = {
+  id: string;
+  room_id: string;
+  user_id: string;
+  status: "pending" | "approved" | "rejected";
+  requested_at: string;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+  username: string | null;
+  avatar_url: string | null;
+};
+
+export async function isChatAdmin(): Promise<boolean> {
+  const { data, error } = await supabase.rpc("is_chat_admin");
+  if (error) throw error;
+  return Boolean(data);
+}
+
+export async function createChatRoom(
+  name: string,
+  description: string | null,
+  imageUrl: string | null,
+  visibility: "public" | "private",
+  membershipPolicy: "open" | "approval_required"
+): Promise<ChatRoom> {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+
+  const { data, error } = await supabase
+    .from("chat_rooms")
+    .insert({
+      name,
+      slug,
+      description,
+      image_url: imageUrl,
+      is_default: false,
+      visibility,
+      membership_policy: membershipPolicy,
+    })
+    .select("*")
+    .single();
+
+  if (error) throw error;
+  return data as ChatRoom;
+}
+
+export async function updateChatRoom(
+  roomId: string,
+  updates: {
+    name?: string;
+    description?: string | null;
+    image_url?: string | null;
+    visibility?: "public" | "private";
+    membership_policy?: "open" | "approval_required";
+  }
+): Promise<ChatRoom> {
+  const { data, error } = await supabase
+    .from("chat_rooms")
+    .update(updates)
+    .eq("id", roomId)
+    .select("*")
+    .single();
+
+  if (error) throw error;
+  return data as ChatRoom;
+}
+
+export async function deleteChatRoom(roomId: string): Promise<void> {
+  const { error } = await supabase.from("chat_rooms").delete().eq("id", roomId);
+  if (error) throw error;
+}
+
+export async function uploadChannelImage(file: File, roomId: string): Promise<string> {
+  const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
+  const path = `channel-images/${roomId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from("chat-attachments")
+    .upload(path, file, { upsert: false, cacheControl: "3600" });
+
+  if (uploadError) throw uploadError;
+
+  const { data } = supabase.storage.from("chat-attachments").getPublicUrl(path);
+  return data.publicUrl;
+}
+
+export async function fetchChannelMembers(roomId: string): Promise<ChannelMember[]> {
+  const { data, error } = await supabase
+    .from("chat_room_members")
+    .select(
+      `*,
+      profiles!inner (
+        username,
+        avatar_url
+      )`
+    )
+    .eq("room_id", roomId)
+    .order("joined_at", { ascending: true });
+
+  if (error) throw error;
+
+  const rows = (data || []) as any[];
+  return rows.map((row) => ({
+    id: row.id,
+    room_id: row.room_id,
+    user_id: row.user_id,
+    joined_at: row.joined_at,
+    username: row.profiles?.username || null,
+    avatar_url: row.profiles?.avatar_url || null,
+  }));
+}
+
+export async function fetchChannelJoinRequests(
+  roomId: string
+): Promise<ChannelJoinRequest[]> {
+  const { data, error } = await supabase
+    .from("chat_room_join_requests")
+    .select(
+      `*,
+      profiles!inner (
+        username,
+        avatar_url
+      )`
+    )
+    .eq("room_id", roomId)
+    .eq("status", "pending")
+    .order("requested_at", { ascending: true });
+
+  if (error) throw error;
+
+  const rows = (data || []) as any[];
+  return rows.map((row) => ({
+    id: row.id,
+    room_id: row.room_id,
+    user_id: row.user_id,
+    status: row.status,
+    requested_at: row.requested_at,
+    reviewed_at: row.reviewed_at,
+    reviewed_by: row.reviewed_by,
+    username: row.profiles?.username || null,
+    avatar_url: row.profiles?.avatar_url || null,
+  }));
+}
+
+export async function approveJoinRequest(requestId: string, adminId: string): Promise<void> {
+  const { error } = await supabase
+    .from("chat_room_join_requests")
+    .update({ status: "approved", reviewed_at: new Date().toISOString(), reviewed_by: adminId })
+    .eq("id", requestId);
+
+  if (error) throw error;
+}
+
+export async function rejectJoinRequest(requestId: string, adminId: string): Promise<void> {
+  const { error } = await supabase
+    .from("chat_room_join_requests")
+    .update({ status: "rejected", reviewed_at: new Date().toISOString(), reviewed_by: adminId })
+    .eq("id", requestId);
+
+  if (error) throw error;
+}
+
+export async function addChannelMember(roomId: string, userId: string): Promise<void> {
+  const { error } = await supabase.from("chat_room_members").insert({
+    room_id: roomId,
+    user_id: userId,
+  });
+
+  if (error) throw error;
+}
+
+export async function removeChannelMember(roomId: string, userId: string): Promise<void> {
+  const { error } = await supabase
+    .from("chat_room_members")
+    .delete()
+    .eq("room_id", roomId)
+    .eq("user_id", userId);
+
+  if (error) throw error;
+}
