@@ -642,7 +642,18 @@ export async function fetchChannelJoinRequests(
   }));
 }
 
-export async function approveJoinRequest(requestId: string, adminId: string): Promise<void> {
+export async function approveJoinRequest(
+  requestId: string,
+  roomId: string,
+  userId: string,
+  adminId: string
+): Promise<void> {
+  const { error: memberError } = await supabase
+    .from("chat_room_members")
+    .upsert({ room_id: roomId, user_id: userId }, { onConflict: "room_id,user_id" });
+
+  if (memberError) throw memberError;
+
   const { error } = await supabase
     .from("chat_room_join_requests")
     .update({ status: "approved", reviewed_at: new Date().toISOString(), reviewed_by: adminId })
@@ -658,6 +669,68 @@ export async function rejectJoinRequest(requestId: string, adminId: string): Pro
     .eq("id", requestId);
 
   if (error) throw error;
+}
+
+export async function requestToJoinChannel(roomId: string, userId: string): Promise<void> {
+  const { error } = await supabase
+    .from("chat_room_join_requests")
+    .upsert(
+      {
+        room_id: roomId,
+        user_id: userId,
+        status: "pending",
+        requested_at: new Date().toISOString(),
+      },
+      { onConflict: "room_id,user_id" }
+    );
+
+  if (error) throw error;
+}
+
+export async function joinOpenChannel(roomId: string, userId: string): Promise<void> {
+  const { error } = await supabase
+    .from("chat_room_members")
+    .upsert({ room_id: roomId, user_id: userId }, { onConflict: "room_id,user_id" });
+
+  if (error) throw error;
+}
+
+export async function fetchUserMemberships(userId: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("chat_room_members")
+    .select("room_id")
+    .eq("user_id", userId);
+
+  if (error) throw error;
+  return (data || []).map((row: any) => row.room_id);
+}
+
+export async function fetchUserJoinRequests(userId: string): Promise<Record<string, "pending" | "approved" | "rejected">> {
+  const { data, error } = await supabase
+    .from("chat_room_join_requests")
+    .select("room_id, status")
+    .eq("user_id", userId);
+
+  if (error) throw error;
+  const map: Record<string, "pending" | "approved" | "rejected"> = {};
+  for (const row of data || []) {
+    map[row.room_id] = row.status as "pending" | "approved" | "rejected";
+  }
+  return map;
+}
+
+export async function fetchPendingRequestCounts(): Promise<Record<string, number>> {
+  const { data, error } = await supabase
+    .from("chat_room_join_requests")
+    .select("room_id")
+    .eq("status", "pending");
+
+  if (error) return {};
+  const counts: Record<string, number> = {};
+  for (const row of data || []) {
+    counts[row.room_id] = (counts[row.room_id] || 0) + 1;
+  }
+  return counts;
 }
 
 export async function addChannelMember(roomId: string, userId: string): Promise<void> {
