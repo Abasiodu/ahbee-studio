@@ -43,10 +43,8 @@ export type FeatureKey =
   | "community_chat"
   | "referrals";
 
-// TEMPORARY (pre-launch testing): email_marketing, integrations, seo_audits,
-// website_visibility, seo_recommendations and brand_spotlight are unlocked
-// for every plan. Restore the original minimums (growth / business_pro)
-// before launch — see PLAN_FEATURES below for the intended tiers.
+// Temporary launch mode: all plan-gated features are open to every plan.
+// Integrations remain restricted to admins in the integrations page and sidebar.
 export const FEATURE_MIN_PLAN: Record<FeatureKey, PlanTier> = {
   website_builder: "free",
   ai_usage: "free",
@@ -59,8 +57,8 @@ export const FEATURE_MIN_PLAN: Record<FeatureKey, PlanTier> = {
   website_visibility: "free",
   seo_recommendations: "free",
   brand_spotlight: "free",
-  community_chat: "growth",
-  referrals: "growth",
+  community_chat: "free",
+  referrals: "free",
 };
 
 export const FEATURE_LABELS: Record<FeatureKey, string> = {
