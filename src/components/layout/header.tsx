@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Bell, User, LogOut, Settings, CreditCard } from "lucide-react";
+import { AhbeeLogo } from "@/components/ahbee-logo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useAuth } from "@/hooks/useAuth";
@@ -59,6 +60,7 @@ export function Header() {
       <div className="flex items-center justify-between px-4 sm:px-6 py-3">
         <div className="flex items-center gap-2">
           <SidebarTrigger className="text-foreground/70 hover:text-foreground" />
+          <AhbeeLogo className="h-8 w-auto" />
           <span className="text-sm font-semibold text-foreground">{title}</span>
         </div>
 
