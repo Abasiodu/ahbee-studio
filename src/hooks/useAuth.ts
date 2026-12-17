@@ -121,18 +121,66 @@ export function useAuth() {
   );
 
   const signInWithGoogle = useCallback(async () => {
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: new URL("/auth/callback", window.location.origin).href,
-        queryParams: { access_type: "offline", prompt: "consent" },
-      },
-    });
-    if (error) {
+    try {
+      const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+
+      // If no client ID is configured, fall back to standard redirect OAuth
+      if (!clientId) {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo: new URL("/auth/callback", window.location.origin).href,
+            queryParams: { access_type: "offline", prompt: "consent" },
+          },
+        });
+        if (error) {
+          toast({ title: "Google sign in failed", description: error.message, variant: "destructive" });
+          return { error };
+        }
+        return { error: null };
+      }
+
+      // ID Token Flow with Google Identity Services
+      return new Promise<{ error: any | null }>((resolve) => {
+        const google = (window as any).google;
+        if (!google) {
+          toast({
+            title: "Google Sign-In unavailable",
+            description: "The Google identity library did not load correctly.",
+            variant: "destructive",
+          });
+          return resolve({ error: new Error("GIS not loaded") });
+        }
+
+        google.accounts.id.initialize({
+          client_id: clientId,
+          ux_mode: "popup",
+          callback: async (response: any) => {
+            try {
+              const { error } = await supabase.auth.signInWithIdToken({
+                provider: "google",
+                token: response.credential,
+              });
+              if (error) throw error;
+              resolve({ error: null });
+            } catch (error: any) {
+              toast({ title: "Google sign in failed", description: error.message, variant: "destructive" });
+              resolve({ error });
+            }
+          },
+        });
+
+        google.accounts.id.prompt((notification: any) => {
+          if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+            // If One Tap can't be shown, we could fall back or just log it
+            console.warn("Google prompt not displayed:", notification.getNotDisplayedReason());
+          }
+        });
+      });
+    } catch (error: any) {
       toast({ title: "Google sign in failed", description: error.message, variant: "destructive" });
       return { error };
     }
-    return { error: null };
   }, [toast]);
 
   const signInWithOtp = useCallback(
