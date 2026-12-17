@@ -111,9 +111,9 @@ export default function PricingPage() {
       <div className="text-center">
         <h1 className="text-3xl font-bold tracking-tight">Simple, agency-friendly pricing</h1>
         <p className="mx-auto mt-2 max-w-2xl text-muted-foreground">
-          Start free. Upgrade when you need more power. Payments are processed securely
-          by Paystack. Your plan activates only after Paystack confirms payment.
+          Start free. Upgrade when you need more power. Use your confirmed Ahbee AI account email at Paystack checkout so we can match your payment. Your plan activates only after Paystack verifies it.
         </p>
+        <p className="mx-auto mt-2 max-w-2xl text-sm text-muted-foreground">Paystack shows the payment methods available for your account and transaction.</p>
       </div>
 
       {checkoutResult === "success" && (

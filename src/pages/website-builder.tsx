@@ -1,10 +1,13 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { callAIStream, toUserFacingAiMessage } from "@/lib/api";
 import { cn, formatRelativeDate } from "@/lib/utils";
+import { SitePublishing } from "@/components/website/site-publishing";
+import { SiteMediaLibrary } from "@/components/website/site-media-library";
+import { WEBSITE_MEDIA_GROUPS, WEBSITE_MEDIA_SLOTS, type WebsiteMediaUrls } from "@/lib/website-media";
 import {
   websiteTemplates,
   templateCategories,
@@ -93,6 +96,9 @@ export default function WebsiteBuilder() {
   const [activePageId, setActivePageId] = useState<string>("");
   const [newPageName, setNewPageName] = useState("");
   const [newSectionType, setNewSectionType] = useState<SiteSectionType>("about");
+  const [media, setMedia] = useState<{ projectId: string; urls: WebsiteMediaUrls }>();
+  const onMediaUrls = useCallback((projectId: string, urls: WebsiteMediaUrls) => setMedia({ projectId, urls }), []);
+  const mediaUrls = media?.projectId === activeProject?.id ? media?.urls : undefined;
 
   useEffect(() => {
     if (!user) return;
@@ -381,7 +387,17 @@ export default function WebsiteBuilder() {
 
   const deleteProject = async (project: any) => {
     if (!window.confirm(`Delete the website "${project.name}"? This cannot be undone.`)) return;
-    await supabase.from("website_projects").delete().eq("id", project.id);
+    setError(null);
+    const media = await Promise.all(WEBSITE_MEDIA_GROUPS.map(({ bucket, kind }) => supabase.storage.from(bucket).remove(WEBSITE_MEDIA_SLOTS.filter((slot) => slot.startsWith(kind)).map((slot) => `${project.id}/${slot}`))));
+    if (media.some((result) => result.error)) {
+      setError("Could not remove the website media. Please try again.");
+      return;
+    }
+    const { error } = await supabase.from("website_projects").delete().eq("id", project.id);
+    if (error) {
+      setError("Could not delete the website. Please try again.");
+      return;
+    }
     setProjects((prev) => prev.filter((p) => p.id !== project.id));
     if (activeProject?.id === project.id) {
       setActiveProject(null);
@@ -398,7 +414,7 @@ export default function WebsiteBuilder() {
       website_type: project.website_type,
       copy: project.copy,
       layout: project.layout,
-      design: project.design,
+      design: project.design ? { ...project.design, mediaSlots: [] } : project.design,
       template_id: project.template_id,
       status: "draft",
       published: false,
@@ -689,7 +705,19 @@ export default function WebsiteBuilder() {
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-            <div className="xl:col-span-4 space-y-4">
+            <div className="xl:col-span-4 min-w-0 space-y-4">
+              <SitePublishing key={activeProject.id} id={activeProject.id} name={siteName} description={siteDescription} design={design}
+                published={!!activeProject.published} slug={activeProject.public_slug}
+                onChange={(published, public_slug) => {
+                  setActiveProject({ ...activeProject, published, public_slug });
+                  void loadProjects();
+                }} />
+              <SiteMediaLibrary key={activeProject.id} projectId={activeProject.id} urls={mediaUrls || {}} onUrls={onMediaUrls}
+                selected={design.mediaSlots || []} isPublished={!!activeProject.published}
+                onSelect={(slot, checked) => updateDesign((draft) => {
+                  draft.mediaSlots = (draft.mediaSlots || []).filter((item) => item !== slot);
+                  if (checked) draft.mediaSlots.push(slot);
+                })} />
               <Card>
                 <CardHeader>
                   <CardTitle>Site Settings</CardTitle>
@@ -699,6 +727,7 @@ export default function WebsiteBuilder() {
                   <div className="space-y-2">
                     <Label>Site Name</Label>
                     <Input
+                      maxLength={200}
                       value={siteName}
                       onChange={(e) => setSiteName(e.target.value)}
                       placeholder="My Business"
@@ -935,6 +964,7 @@ export default function WebsiteBuilder() {
                     design={design}
                     siteName={siteName || "My Website"}
                     previewMode={previewMode}
+                    mediaUrls={mediaUrls}
                   />
                 </CardContent>
               </Card>
@@ -1000,6 +1030,7 @@ export default function WebsiteBuilder() {
               design={design}
               siteName={siteName || "My Website"}
               previewMode={previewMode}
+              mediaUrls={mediaUrls}
               interactive
             />
           </div>

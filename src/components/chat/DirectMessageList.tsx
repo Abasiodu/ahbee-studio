@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { searchUsersByUsername } from "@/lib/chat";
 import { useAuth } from "@/hooks/useAuth";
 import { useCreateDM } from "@/hooks/useDirectMessages";
 import { Button } from "@/components/ui/button";
@@ -38,19 +39,23 @@ export function DirectMessageList({ onSelect }: DirectMessageListProps) {
   });
 
   useEffect(() => {
-    loadConversations();
-  }, []);
+    if (!user?.id) return;
+    void loadConversations();
+    const updates = supabase.channel(`dm-list:${user.id}`).on("postgres_changes", { schema: "public", table: "notifications", event: "*", filter: `user_id=eq.${user.id}` }, () => { void loadConversations(false); }).subscribe();
+    return () => { void supabase.removeChannel(updates); };
+  }, [user?.id]);
 
-  async function loadConversations() {
-    setLoading(true);
+  async function loadConversations(spinner = true) {
+    if (spinner) setLoading(true);
     try {
-      const { data, error } = await supabase
+      const unreadRequest = supabase.from("notifications").select("entity_id").eq("entity_type", "conversation").eq("read", false);
+      const [conversationsResult, unread] = await Promise.all([supabase
         .from("direct_message_conversations")
         .select(`
           *,
           direct_message_participants (
             user_id,
-            profiles!inner (username, avatar_url)
+            profiles:community_person (username, avatar_url)
           ),
           direct_messages (
             content,
@@ -58,7 +63,10 @@ export function DirectMessageList({ onSelect }: DirectMessageListProps) {
             sender_id
           )
         `)
-        .order("updated_at", { ascending: false });
+        .order("updated_at", { ascending: false })
+        .order("created_at", { referencedTable: "direct_messages", ascending: false })
+        .limit(1, { referencedTable: "direct_messages" }), unreadRequest]);
+      const { data, error } = conversationsResult;
 
       if (error) throw error;
 
@@ -79,11 +87,11 @@ export function DirectMessageList({ onSelect }: DirectMessageListProps) {
           otherAvatarUrl: other?.profiles?.avatar_url || null,
           lastMessage: lastMsg?.content || null,
           lastMessageAt: lastMsg?.created_at || c.updated_at,
-          unreadCount: 0,
+          unreadCount: unread.data?.filter((item) => item.entity_id === c.id).length || 0,
         };
       });
 
-      setConversations(enriched);
+      setConversations(enriched.sort((a, b) => String(b.lastMessageAt).localeCompare(String(a.lastMessageAt))));
     } catch (err: any) {
       console.error(err);
     } finally {
@@ -94,16 +102,7 @@ export function DirectMessageList({ onSelect }: DirectMessageListProps) {
   const handleSearch = async (values: z.infer<typeof searchSchema>) => {
     setSearching(true);
     try {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("id, username, avatar_url, full_name")
-        .ilike("username", `%${values.username}%`)
-        .not("username", "is", null)
-        .neq("id", user?.id)
-        .limit(10);
-
-      if (error) throw error;
-      setSearchResults(data || []);
+      setSearchResults((await searchUsersByUsername(values.username)).filter((person) => person.id !== user?.id).slice(0, 10));
     } catch (err: any) {
       setSearchResults([]);
     } finally {
@@ -207,10 +206,7 @@ export function DirectMessageList({ onSelect }: DirectMessageListProps) {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Username</FormLabel>
-                    <FormControl
-                      {...field}
-                      placeholder="Enter username"
-                    />
+                    <FormControl><Input {...field} placeholder="Enter username" /></FormControl>
                     <FormMessage />
                   </FormItem>
                 )}

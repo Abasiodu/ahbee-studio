@@ -3,10 +3,10 @@ import { createClient } from "@supabase/supabase-js";
 // Public (publishable/anon) credentials for the connected Ahbee AI project.
 // These are safe to expose in the browser — access is controlled by Row Level
 // Security. Never put a service_role / secret key here.
-const supabaseUrl =
+export const supabaseUrl =
   import.meta.env.VITE_SUPABASE_URL ??
   "https://urkazogwcbpdolklwezk.supabase.co";
-const supabaseAnonKey =
+export const supabaseAnonKey =
   import.meta.env.VITE_SUPABASE_ANON_KEY ??
   "sb_publishable_dzY9tahuip82T-VObt1FCA_RLLozKcq";
 
@@ -55,6 +55,7 @@ export type Database = {
           first_name: string | null;
           last_name: string | null;
           full_name: string | null;
+          username: string | null;
           avatar_url: string | null;
           agency_name: string | null;
           role: string | null;

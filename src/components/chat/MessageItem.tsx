@@ -1,192 +1,67 @@
-"use client";
-
-import { useState } from "react";
-import { formatRelativeDate } from "@/lib/utils";
+import { useEffect, useState } from "react";
+import { MoreHorizontal, Paperclip, Reply } from "lucide-react";
 import { AvatarWithUsername } from "@/components/chat/AvatarWithUsername";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import {
-  MessageCircle2,
-  ThumbsUp,
-  Heart,
-  Fire,
-  Rocket,
-  Clock,
-  Image,
-  Paperclip,
-  MoreHorizontal,
-  Reply,
-} from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useChat } from "@/hooks/useChat";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { supabase } from "@/lib/supabase";
 import type { ChatMessage } from "@/lib/chat";
 
-type MessageItemProps = {
+function Attachment({ path, image }: { path: string; image: boolean }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    if (/^[a-f0-9-]{36}\/(room|dm)\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.(png|jpeg|webp|pdf)$/.test(path)) {
+      void supabase.storage.from("chat-attachments").createSignedUrl(path, 300).then(({ data }) => { if (active) setUrl(data?.signedUrl); });
+    }
+    return () => { active = false; };
+  }, [path]);
+  if (!url) return <p className="text-xs opacity-75">Attachment unavailable</p>;
+  return image ? <img src={url} alt="Message attachment" className="mt-2 max-h-48 max-w-full rounded-lg" loading="lazy" /> : <a href={url} target="_blank" rel="noopener noreferrer" className="mt-2 flex items-center gap-1 underline"><Paperclip className="size-4" /> Open attachment</a>;
+}
+
+export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, onDelete, reportScope }: {
   message: ChatMessage;
   currentUserId: string;
-  isOwn?: boolean;
   onReply?: (message: ChatMessage) => void;
-  onReport?: (message: ChatMessage) => void;
-};
-
-export function MessageItem({
-  message,
-  currentUserId,
-  isOwn = message.user_id === currentUserId,
-  onReply,
-  onReport,
-}: MessageItemProps) {
-  const [showMenu, setShowMenu] = useState(false);
-  const { toggleReaction } = useChat(message.room_id);
-
-  const reactions = [
-    { emoji: "👍", label: "Thumbs up", icon: ThumbsUp },
-    { emoji: "❤️", label: "Heart", icon: Heart },
-    { emoji: "🔥", label: "Fire", icon: Fire },
-    { emoji: "🚀", label: "Rocket", icon: Rocket },
-  ];
-
-  const isReply = !!message.parent_message_id;
-  const time = message.created_at
-    ? new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    : "";
-
-  const handleReaction = (emoji: string) => {
-    toggleReaction(message.id, emoji);
-  };
-
-  const handleDelete = () => {
-    if (window.confirm("Delete this message?")) {
-      // Deletion is handled via RLS - the message row is deleted from the DB
-      // and realtime propagates the removal. We need a delete function.
-      // For now, we'll just mark it visually.
-      setShowMenu(false);
-    }
-  };
-
-  return (
-    <div
-      className={`flex gap-3 ${
-        isOwn ? "flex-row-reverse" : ""
-      } mb-4`}
-    >
-      {!isOwn && (
-        <div className="shrink-0">
-          <AvatarWithUsername
-            username={message.username}
-            avatarUrl={message.avatar_url}
-            size="sm"
-          />
-        </div>
-      )}
-
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-1">
-          {!isOwn && (
-            <span className="text-xs font-semibold text-foreground">
-              {message.username || "User"}
-            </span>
-          )}
-          {isReply && (
-            <span className="text-xs text-muted-foreground">Replying</span>
-          )}
-          <span className="text-xs text-muted-foreground">{time}</span>
-          {isOwn && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 w-6 p-1 opacity-0 hover:opacity-100 group-hover:opacity-100"
-                  onClick={() => setShowMenu(!showMenu)}
-                >
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={handleDelete} className="text-destructive">
-                  Delete
-                </DropdownMenuItem>
-                {onReport && (
-                  <DropdownMenuItem onClick={() => { setShowMenu(false); onReport(message); }}>
-                    Report
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </div>
-
-        <div
-          className={`${
-            isOwn
-              ? "bg-orange-500 text-white rounded-2xl rounded-tl-none"
-              : "bg-muted rounded-2xl rounded-tr-none"
-          } p-3 max-w-[80%] break-words`}
-        >
-          {message.content}
-
-          {message.image_url && (
-            <div className="mt-2">
-              <img
-                src={message.image_url}
-                alt="Attachment"
-                className="max-w-xs max-h-48 rounded-lg object-cover cursor-pointer"
-              />
-            </div>
-          )}
-          {message.file_url && !message.image_url && (
-            <div className="mt-2 flex items-center gap-2 text-sm text-orange-600">
-              <Paperclip className="h-4 w-4" />
-              <span>Attachment</span>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-3 mt-2">
-          {reactions.map((r) => (
-            <Button
-              key={r.emoji}
-              variant="ghost"
-              size="sm"
-              className="h-8 w-8 rounded-full p-0"
-              onClick={() => handleReaction(r.emoji)}
-              aria-label={r.label}
-            >
-              <r.icon className="h-4 w-4" />
-              <span className="text-[10px]">
-                {message.reaction_count > 0 ? message.reaction_count : ""}
-              </span>
-            </Button>
-          ))}
-
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onReply?.(message)}
-            className="text-xs text-muted-foreground hover:text-foreground"
-          >
-            <MessageCircle2 className="h-3 w-3 mr-1" />
-            Reply
-          </Button>
-
-          {isOwn && (
-            <span className="text-[10px] text-muted-foreground">
-              {message.user_reaction ? "You reacted" : ""}
-            </span>
-          )}
-        </div>
+  onReact?: (message: ChatMessage, emoji: string) => void;
+  onEdit?: (message: ChatMessage) => void;
+  onDelete?: (message: ChatMessage) => void;
+  reportScope?: "room" | "dm";
+}) {
+  const own = message.user_id === currentUserId;
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportStatus, setReportStatus] = useState("");
+  const [reason, setReason] = useState("inappropriate");
+  return <article className={`flex gap-2 ${own ? "flex-row-reverse" : ""}`}>
+    <div className="shrink-0"><AvatarWithUsername username={message.username} avatarUrl={message.avatar_url} size="sm" /></div>
+    <div className={`min-w-0 ${own ? "text-right" : ""}`}>
+      <header className={`flex items-center gap-2 text-xs ${own ? "justify-end" : ""}`}>
+        <strong>{own ? "You" : message.username || "Member"}</strong>
+        <time className="text-muted-foreground" dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+        {((own && (onEdit || onDelete)) || (!own && reportScope)) && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-6" aria-label="Message options"><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent>
+          {own && onEdit && <DropdownMenuItem onClick={() => onEdit(message)}>Edit message</DropdownMenuItem>}
+          {own && onDelete && <DropdownMenuItem onClick={() => onDelete(message)}>Delete message</DropdownMenuItem>}
+          {!own && reportScope && <DropdownMenuItem onClick={() => { setReportStatus(""); setReportOpen(true); }}>Report message</DropdownMenuItem>}
+        </DropdownMenuContent></DropdownMenu>}
+      </header>
+      <div className={`rounded-xl px-3 py-2 text-left text-sm ${own ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
+        {(message.pinned || message.announcement) && <p className="mb-1 text-xs font-semibold">{message.announcement ? "Announcement" : "Pinned message"}</p>}
+        {message.parent_message_id && <p className="mb-1 flex items-center gap-1 text-xs opacity-75"><Reply className="size-3" /> Reply</p>}
+        <p className="whitespace-pre-wrap break-words">{message.content}</p>
+        {message.image_url && <Attachment path={message.image_url} image />}
+        {message.file_url && <Attachment path={message.file_url} image={false} />}
       </div>
-
-      {isOwn && (
-        <div className="shrink-0">
-          <AvatarWithUsername
-            username={message.username}
-            avatarUrl={message.avatar_url}
-            size="sm"
-          />
-        </div>
-      )}
+      {(onReply || onReact) && <div className={`flex flex-wrap items-center gap-1 ${own ? "justify-end" : ""}`}>
+        {onReact && <><Button variant={message.user_reaction ? "secondary" : "ghost"} size="sm" aria-label="Like message" onClick={() => onReact(message, "👍")}>👍 {message.reaction_count || ""}</Button></>}
+        {onReply && <Button variant="ghost" size="sm" onClick={() => onReply(message)}>Reply</Button>}
+      </div>}
     </div>
-  );
+    <Dialog open={reportOpen} onOpenChange={setReportOpen}><DialogContent><DialogHeader><DialogTitle>Report message</DialogTitle><DialogDescription>Only authorized moderators will receive the report and this message’s text.</DialogDescription></DialogHeader>
+      <form className="space-y-3" onSubmit={async (event) => { event.preventDefault(); if (!reportScope) return; const { error } = await supabase.rpc("report_community_message", { message: message.id, message_scope: reportScope, report_reason: reason }); setReportStatus(error ? "Could not submit this report." : "Reported to moderators."); }}>
+        <label className="block text-sm">Reason <select className="ml-2 rounded-md border bg-background p-2" value={reason} onChange={(event) => setReason(event.target.value)}><option value="inappropriate">Inappropriate message</option><option value="harassment">Harassment</option><option value="spam">Spam</option><option value="abuse">Abusive user</option><option value="attachment">Inappropriate attachment</option></select></label>
+        {reportStatus && <p role="status" className="text-sm">{reportStatus}</p>}<Button type="submit" disabled={reportStatus === "Reported to moderators."}>Submit report</Button>
+      </form>
+    </DialogContent></Dialog>
+  </article>;
 }

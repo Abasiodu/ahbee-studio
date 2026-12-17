@@ -52,6 +52,7 @@ export interface SiteDesign {
   plugins?: SitePlugin[];
   whatsapp?: string;
   contactEmail?: string;
+  mediaSlots?: import("./website-media").WebsiteMediaSlot[];
 }
 
 export interface WebsiteTemplate {

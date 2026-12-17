@@ -17,7 +17,6 @@ export function useChat(roomId: string | null) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
-  const channelRef = useRef<any>(null);
   const moreRef = useRef(true);
 
   const loadMessages = useCallback(async (before?: string) => {
@@ -42,104 +41,14 @@ export function useChat(roomId: string | null) {
 
   useEffect(() => {
     if (!roomId) return;
-    loadMessages();
-    return () => {
-      if (channelRef.current) {
-        supabase.removeChannel(channelRef.current);
-        channelRef.current = null;
-      }
-    };
-  }, [roomId, loadMessages]);
-
-  useEffect(() => {
-    if (!roomId) return;
-
-    const channel = supabase.channel(`room:${roomId}`);
-
-    channel
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "chat_messages",
-          filter: `room_id=eq.${roomId}`,
-        },
-        (payload: any) => {
-          const newMsg = payload.new as any;
-          setMessages((prev) => {
-            const exists = prev.some((m) => m.id === newMsg.id);
-            if (exists) return prev;
-            return [
-              ...prev,
-              {
-                ...newMsg,
-                username: newMsg.profiles?.username || null,
-                avatar_url: newMsg.profiles?.avatar_url || null,
-                reaction_count: 0,
-                user_reaction: null,
-              } as ChatMessage,
-            ];
-          });
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "chat_message_reactions",
-          filter: `message_id=eq.${roomId}`,
-        },
-        (payload: any) => {
-          const reaction = payload.new as any;
-          setMessages((prev) =>
-            prev.map((m) => {
-              if (m.id !== reaction.message_id) return m;
-              return {
-                ...m,
-                reaction_count: m.reaction_count + 1,
-                user_reaction:
-                  m.user_reaction === reaction.emoji
-                    ? reaction.emoji
-                    : m.user_reaction,
-              };
-            })
-          );
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "DELETE",
-          schema: "public",
-          table: "chat_message_reactions",
-          filter: `message_id=eq.${roomId}`,
-        },
-        (payload: any) => {
-          const reaction = payload.old as any;
-          setMessages((prev) =>
-            prev.map((m) => {
-              if (m.id !== reaction.message_id) return m;
-              return {
-                ...m,
-                reaction_count: Math.max(0, m.reaction_count - 1),
-                user_reaction:
-                  m.user_reaction === reaction.emoji ? null : m.user_reaction,
-              };
-            })
-          );
-        }
-      )
+    const refresh = () => { void loadMessages(); };
+    refresh();
+    const channel = supabase.channel(`room:${roomId}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages", filter: `room_id=eq.${roomId}` }, refresh)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_messages", filter: `room_id=eq.${roomId}` }, refresh)
       .subscribe();
-
-    channelRef.current = channel;
-
-    return () => {
-      supabase.removeChannel(channel);
-      channelRef.current = null;
-    };
-  }, [roomId]);
+    return () => { void supabase.removeChannel(channel); };
+  }, [roomId, loadMessages]);
 
   const sendMessage = useCallback(
     async (
@@ -163,7 +72,7 @@ export function useChat(roomId: string | null) {
           fileType,
           fileSize
         );
-        setMessages((prev) => [...prev, msg]);
+        setMessages((prev) => prev.some((item) => item.id === msg.id) ? prev : [...prev, msg]);
         return msg;
       } catch (err: any) {
         setError(err?.message || "Could not send message.");

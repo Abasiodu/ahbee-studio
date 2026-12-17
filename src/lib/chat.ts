@@ -11,6 +11,7 @@ export type ChatRoom = {
   created_by: string;
   visibility: "public" | "private";
   membership_policy: "open" | "approval_required";
+  member_posting: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -21,6 +22,8 @@ export type ChatMessage = {
   user_id: string;
   content: string;
   parent_message_id: string | null;
+  pinned?: boolean;
+  announcement?: boolean;
   image_url: string | null;
   file_url: string | null;
   file_type: string | null;
@@ -51,6 +54,9 @@ export type DirectMessage = {
   id: string;
   conversation_id: string;
   sender_id: string;
+  parent_message_id?: string | null;
+  reaction_count?: number;
+  user_reaction?: string | null;
   content: string;
   image_url: string | null;
   file_url: string | null;
@@ -138,10 +144,8 @@ export async function fetchChatMessages(
     .select(
       `
       *,
-      profiles!inner (
-        username,
-        avatar_url
-      )
+      profiles:community_person (username, avatar_url),
+      chat_message_reactions (user_id, emoji)
     `
     )
     .eq("room_id", roomId)
@@ -157,12 +161,13 @@ export async function fetchChatMessages(
   if (error) throw error;
 
   const rows = (data || []) as any[];
+  const { data: { session } } = await supabase.auth.getSession();
   return rows.map((row) => ({
     ...row,
     username: row.profiles?.username || null,
     avatar_url: row.profiles?.avatar_url || null,
-    reaction_count: 0,
-    user_reaction: null,
+    reaction_count: row.chat_message_reactions?.length ?? 0,
+    user_reaction: row.chat_message_reactions?.find((reaction: { user_id: string }) => reaction.user_id === session?.user.id)?.emoji ?? null,
   }));
 }
 
@@ -189,7 +194,7 @@ export async function sendChatMessage(
     .select(
       `
       *,
-      profiles!inner (
+      profiles:community_person (
         username,
         avatar_url
       )
@@ -222,9 +227,11 @@ export async function removeMessageReaction(
   messageId: string,
   emoji: string
 ): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession();
   const { error } = await supabase
     .from("chat_message_reactions")
     .delete()
+    .eq("user_id", session?.user.id)
     .eq("message_id", messageId)
     .eq("emoji", emoji);
 
@@ -241,10 +248,11 @@ export async function fetchDirectMessages(
     .select(
       `
       *,
-      profiles!inner (
+      profiles:community_person (
         username,
         avatar_url
-      )
+      ),
+      direct_message_reactions(user_id,emoji)
     `
     )
     .eq("conversation_id", conversationId)
@@ -260,9 +268,12 @@ export async function fetchDirectMessages(
   if (error) throw error;
 
   const rows = (data || []) as any[];
+  const { data: { session } } = await supabase.auth.getSession();
   return rows.map((row) => ({
     ...row,
     sender_username: row.profiles?.username || null,
+    reaction_count: row.direct_message_reactions?.length || 0,
+    user_reaction: row.direct_message_reactions?.find((value: { user_id: string }) => value.user_id === session?.user.id)?.emoji ?? null,
     sender_avatar_url: row.profiles?.avatar_url || null,
   }));
 }
@@ -273,12 +284,14 @@ export async function sendDirectMessage(
   imageUrl: string | null = null,
   fileUrl: string | null = null,
   fileType: string | null = null,
-  fileSize: number | null = null
+  fileSize: number | null = null,
+  parentMessageId: string | null = null
 ): Promise<DirectMessage> {
   const { data, error } = await supabase
     .from("direct_messages")
     .insert({
       conversation_id: conversationId,
+      parent_message_id: parentMessageId,
       content,
       image_url: imageUrl,
       file_url: fileUrl,
@@ -288,7 +301,7 @@ export async function sendDirectMessage(
     .select(
       `
       *,
-      profiles!inner (
+      profiles:community_person (
         username,
         avatar_url
       )
@@ -305,27 +318,17 @@ export async function sendDirectMessage(
 }
 
 export async function searchUsersByUsername(query: string): Promise<any[]> {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id, username, avatar_url, full_name, first_name, last_name")
-    .ilike("username", `%${query}%`)
-    .not("username", "is", null)
-    .order("username", { ascending: true })
-    .limit(20);
+  const { data, error } = await supabase.rpc("community_people", { keyword: query });
 
   if (error) throw error;
   return data || [];
 }
 
 export async function fetchUserProfile(userId: string): Promise<any> {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", userId)
-    .single();
+  const { data, error } = await supabase.rpc("community_people", { ids: [userId] });
 
   if (error) throw error;
-  return data;
+  return data?.[0] ?? null;
 }
 
 export async function fetchNotifications(limit = 20): Promise<Notification[]> {
@@ -334,7 +337,7 @@ export async function fetchNotifications(limit = 20): Promise<Notification[]> {
     .select(
       `
       *,
-      profiles!actor_id (
+      profiles:community_person (
         username,
         avatar_url
       )
@@ -380,9 +383,11 @@ export async function unblockUser(blockedId: string): Promise<void> {
 }
 
 export async function isUserBlocked(blockedId: string): Promise<boolean> {
+  const { data: { session } } = await supabase.auth.getSession();
   const { data } = await supabase
     .from("user_blocks")
     .select("id")
+    .eq("blocker_id", session?.user.id)
     .eq("blocked_id", blockedId)
     .maybeSingle();
 
@@ -407,7 +412,7 @@ export async function fetchDiscussionPosts(limit = 20, before?: string): Promise
     .select(
       `
       *,
-      profiles!author_id (
+      profiles:community_person (
         username,
         avatar_url
       )
@@ -445,7 +450,7 @@ export async function createDiscussionPost(
     .select(
       `
       *,
-      profiles!author_id (
+      profiles:community_person (
         username,
         avatar_url
       )
@@ -464,27 +469,17 @@ export async function createDiscussionPost(
   } as DiscussionPost;
 }
 
-export async function uploadChatFile(
-  file: File,
-  conversationType: "room" | "dm",
-  id: string
-): Promise<string> {
-  const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
-  const path = `${conversationType}/${id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
-
-  const { error: uploadError } = await supabase.storage
-    .from("chat-attachments")
-    .upload(path, file, { upsert: false, cacheControl: "3600" });
-
-  if (uploadError) throw uploadError;
-
-  const { data } = supabase.storage.from("chat-attachments").getPublicUrl(path);
-  return data.publicUrl;
+export async function uploadChatFile(file: File, conversationType: "room" | "dm", id: string): Promise<string> {
+  const extensions: Record<string, string> = { "image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
+  const extension = extensions[file.type];
+  if (!extension || !file.size || file.size > 10 * 1024 * 1024) throw new Error("Choose a JPEG, PNG, WebP or PDF under 10 MB.");
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error("Sign in again to upload an attachment.");
+  const path = `${session.user.id}/${conversationType}/${id}/${crypto.randomUUID()}.${extension}`;
+  const { error } = await supabase.storage.from("chat-attachments").upload(path, file);
+  if (error) throw error;
+  return path;
 }
-
-// ---------------------------------------------------------------------------
-// Admin channel management
-// ---------------------------------------------------------------------------
 
 export type ChannelMember = {
   id: string;
@@ -518,7 +513,8 @@ export async function createChatRoom(
   description: string | null,
   imageUrl: string | null,
   visibility: "public" | "private",
-  membershipPolicy: "open" | "approval_required"
+  membershipPolicy: "open" | "approval_required",
+  memberPosting = true
 ): Promise<ChatRoom> {
   const slug = name
     .toLowerCase()
@@ -536,6 +532,7 @@ export async function createChatRoom(
       is_default: false,
       visibility,
       membership_policy: membershipPolicy,
+      member_posting: memberPosting,
     })
     .select("*")
     .single();
@@ -552,6 +549,7 @@ export async function updateChatRoom(
     image_url?: string | null;
     visibility?: "public" | "private";
     membership_policy?: "open" | "approval_required";
+    member_posting?: boolean;
   }
 ): Promise<ChatRoom> {
   const { data, error } = await supabase
@@ -571,17 +569,16 @@ export async function deleteChatRoom(roomId: string): Promise<void> {
 }
 
 export async function uploadChannelImage(file: File, roomId: string): Promise<string> {
-  const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
-  const path = `channel-images/${roomId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
-
-  const { error: uploadError } = await supabase.storage
-    .from("chat-attachments")
-    .upload(path, file, { upsert: false, cacheControl: "3600" });
-
-  if (uploadError) throw uploadError;
-
-  const { data } = supabase.storage.from("chat-attachments").getPublicUrl(path);
-  return data.publicUrl;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error("Sign in again to upload a channel image.");
+  const types: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+  const ext = types[file.type];
+  if (!ext || !file.size || file.size > 5 * 1024 * 1024) throw new Error("Use a JPEG, PNG or WebP image under 5 MB.");
+  const path = session.user.id + "/channel-" + roomId + "-" + crypto.randomUUID() + "." + ext;
+  const bucket = supabase.storage.from("avatars");
+  const { error } = await bucket.upload(path, file);
+  if (error) throw error;
+  return bucket.getPublicUrl(path).data.publicUrl;
 }
 
 export async function fetchChannelMembers(roomId: string): Promise<ChannelMember[]> {
@@ -589,7 +586,7 @@ export async function fetchChannelMembers(roomId: string): Promise<ChannelMember
     .from("chat_room_members")
     .select(
       `*,
-      profiles!inner (
+      profiles:community_person (
         username,
         avatar_url
       )`
@@ -617,7 +614,7 @@ export async function fetchChannelJoinRequests(
     .from("chat_room_join_requests")
     .select(
       `*,
-      profiles!inner (
+      profiles:community_person (
         username,
         avatar_url
       )`
@@ -643,46 +640,21 @@ export async function fetchChannelJoinRequests(
 }
 
 export async function approveJoinRequest(
-  requestId: string,
-  roomId: string,
-  userId: string,
-  adminId: string
+  requestId: string
 ): Promise<void> {
-  const { error: memberError } = await supabase
-    .from("chat_room_members")
-    .upsert({ room_id: roomId, user_id: userId }, { onConflict: "room_id,user_id" });
-
-  if (memberError) throw memberError;
-
-  const { error } = await supabase
-    .from("chat_room_join_requests")
-    .update({ status: "approved", reviewed_at: new Date().toISOString(), reviewed_by: adminId })
-    .eq("id", requestId);
-
+  const { error } = await supabase.rpc("review_chat_room_request", { request_id: requestId, decision: "approved" });
   if (error) throw error;
 }
 
-export async function rejectJoinRequest(requestId: string, adminId: string): Promise<void> {
-  const { error } = await supabase
-    .from("chat_room_join_requests")
-    .update({ status: "rejected", reviewed_at: new Date().toISOString(), reviewed_by: adminId })
-    .eq("id", requestId);
-
+export async function rejectJoinRequest(requestId: string): Promise<void> {
+  const { error } = await supabase.rpc("review_chat_room_request", { request_id: requestId, decision: "rejected" });
   if (error) throw error;
 }
 
 export async function requestToJoinChannel(roomId: string, userId: string): Promise<void> {
   const { error } = await supabase
     .from("chat_room_join_requests")
-    .upsert(
-      {
-        room_id: roomId,
-        user_id: userId,
-        status: "pending",
-        requested_at: new Date().toISOString(),
-      },
-      { onConflict: "room_id,user_id" }
-    );
+    .insert({ room_id: roomId, user_id: userId });
 
   if (error) throw error;
 }

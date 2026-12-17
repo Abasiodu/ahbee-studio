@@ -1,77 +1,70 @@
-"use client";
-
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useChat } from "@/hooks/useChat";
+import { supabase } from "@/lib/supabase";
+import { isChatAdmin, type ChatMessage } from "@/lib/chat";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { MessageItem } from "@/components/chat/MessageItem";
-import { Loader2 } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { MessageComposer } from "@/components/chat/MessageComposer";
 
-type MessageListProps = {
-  roomId: string;
-};
-
-export function MessageList({ roomId }: MessageListProps) {
+export function MessageList({ roomId }: { roomId: string }) {
   const { user } = useAuth();
-  const { messages, loading, sending, loadMore, hasMore, refresh } = useChat(roomId);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [atBottom, setAtBottom] = useState(true);
+  const { messages, loading, error, sendMessage, toggleReaction, loadMore, hasMore, refresh } = useChat(roomId);
+  const [reply, setReply] = useState<ChatMessage>();
+  const [actionError, setActionError] = useState("");
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const channel = useQuery({ queryKey: ["community-channel-info", roomId, user?.id], queryFn: async () => {
+    const [{ data }, admin] = await Promise.all([supabase.from("chat_rooms").select("name,member_posting").eq("id", roomId).maybeSingle(), isChatAdmin()]);
+    return { ...data, admin };
+  } });
+  const result = useQuery({ queryKey: ["community-search", roomId, user?.id, query], enabled: !!query, queryFn: async () => {
+    const { data, error } = await supabase.from("chat_messages").select("*,profiles:community_person(username,avatar_url)")
+      .eq("room_id", roomId).ilike("content", `%${query}%`).order("created_at", { ascending: false }).limit(50);
+    if (error) throw error;
+    return data.map((item) => ({ ...item, username: item.profiles?.username, avatar_url: item.profiles?.avatar_url, reaction_count: 0, user_reaction: null })) as ChatMessage[];
+  } });
+  const pinned = useQuery({ queryKey: ["community-pins", roomId, user?.id], queryFn: async () => {
+    const { data, error } = await supabase.from("chat_messages").select("id,content,announcement").eq("room_id", roomId).eq("pinned", true).order("created_at", { ascending: false }).limit(10);
+    if (error) throw error;
+    return data;
+  }, refetchInterval: 30000 });
+  const shown = query ? result.data || [] : messages;
 
-  const scrollToBottom = useCallback(() => {
-    if (containerRef.current) {
-      containerRef.current.scrollTop = containerRef.current.scrollHeight;
-    }
-  }, []);
-
-  useEffect(() => {
-    if (atBottom || sending) {
-      scrollToBottom();
-    }
-  }, [messages, atBottom, sending]);
-
-  const handleScroll = () => {
-    if (containerRef.current) {
-      const nearBottom = containerRef.current.scrollTop + containerRef.current.clientHeight >= containerRef.current.scrollHeight - 50;
-      setAtBottom(nearBottom);
-      if (!nearBottom && hasMore && containerRef.current.scrollTop < 100) {
-        loadMore();
-      }
-    }
-  };
-
-  if (loading && messages.length === 0) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin mb-2" />
-        <p className="text-muted-foreground">Loading messages…</p>
-      </div>
-    );
+  async function announce() {
+    const text = window.prompt("Announcement for this channel")?.trim();
+    if (!text || text.length > 4000) return;
+    const { error } = await supabase.rpc("post_channel_announcement", { room: roomId, message_text: text });
+    if (error) setActionError("Could not post the announcement."); else { refresh(); void pinned.refetch(); }
   }
 
-  return (
-    <Card className="flex-1 min-h-0 border-t-0 border-b-0 overflow-hidden">
-      <CardContent className="p-0">
-        <ScrollArea className="h-full" onScroll={handleScroll}>
-          <div className="p-4 space-y-4" ref={containerRef}>
-            {messages.map((msg) => (
-              <MessageItem
-                key={msg.id}
-                message={msg}
-                currentUserId={user?.id || ""}
-              />
-            ))}
-            {hasMore && (
-              <div className="text-center py-2">
-                <Button variant="ghost" size="sm" onClick={loadMore}>
-                  Load more
-                </Button>
-              </div>
-            )}
-          </div>
-          <ScrollBar />
-        </ScrollArea>
-      </CardContent>
-    </Card>
-  );
+  async function mutate(message: ChatMessage, deleting: boolean) {
+    setActionError("");
+    if (deleting && !window.confirm("Delete this message?")) return;
+    const content = deleting ? null : window.prompt("Edit message", message.content)?.trim();
+    if (!deleting && (!content || content.length > 4000)) return;
+    const table = supabase.from("chat_messages");
+    const result = await (deleting ? table.delete() : table.update({ content, updated_at: new Date().toISOString() })).eq("id", message.id).eq("room_id", roomId);
+    if (result.error) setActionError("Could not update this message."); else refresh();
+  }
+
+  return <div className="flex min-h-[32rem] flex-col">
+    <header className="space-y-2 border-b p-3">
+      <div className="flex flex-wrap items-center justify-between gap-1"><h2 className="font-semibold">{channel.data?.name || "Channel"}</h2>{channel.data?.admin && <Button variant="outline" size="sm" onClick={announce}>Post announcement</Button>}</div>
+      <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); setQuery(search.trim()); }}><Input className="min-w-0 flex-1" aria-label="Search channel messages" placeholder="Search channel messages" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} /><Button size="sm" variant="outline">Search</Button>{query && <Button size="sm" type="button" variant="ghost" onClick={() => { setQuery(""); setSearch(""); }}>Clear</Button>}</form>
+      {!!pinned.data?.length && <details className="rounded-md bg-muted px-3 py-2 text-sm"><summary>Pinned messages ({pinned.data.length})</summary><ul className="mt-2 space-y-2">{pinned.data.map((item) => <li className="break-words" key={item.id}>{item.announcement ? "Announcement: " : ""}{item.content || "Attachment"}</li>)}</ul></details>}
+    </header>
+    <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
+      {loading && !messages.length && <p>Loading messages…</p>}
+      {!query && !loading && !messages.length && !error && <p className="text-muted-foreground">No messages yet. Start the conversation.</p>}
+      {!query && hasMore && messages.length > 0 && <Button size="sm" variant="outline" onClick={loadMore}>Load older messages</Button>}
+      {query && result.isPending && <p>Searching…</p>}{query && result.isError && <p>Could not search this channel.</p>}{query && result.data?.length === 0 && <p>No messages match this search.</p>}
+      {shown.map((message) => <div className="space-y-1" key={message.id}><MessageItem reportScope="room" key={message.id} message={message} currentUserId={user?.id || ""} onReply={setReply}
+        onReact={(item, emoji) => { void toggleReaction(item.id, emoji).then(() => refresh()); }} onEdit={(item) => void mutate(item, false)} onDelete={(item) => void mutate(item, true)} />{channel.data?.admin && <Button size="sm" variant="ghost" onClick={async () => { const { error } = await supabase.rpc("set_chat_message_pin", { message: message.id, enabled: !message.pinned }); if (error) setActionError("Could not update the pin."); else { refresh(); void pinned.refetch(); if (query) void result.refetch(); } }}>{message.pinned ? "Unpin" : "Pin message"}</Button>}</div>)}
+    </div>
+    {(error || actionError) && <p role="alert" className="px-4 py-2 text-sm text-destructive">{error || actionError}</p>}
+    {channel.data?.member_posting === false && !channel.data?.admin ? <p className="border-t p-3 text-sm text-muted-foreground">Only administrators can post here.</p> : <MessageComposer scope="room" id={roomId} reply={reply?.content} clearReply={() => setReply(undefined)} onSend={(text, image, file, mime, size) => sendMessage(text, reply?.id ?? null, image, file, mime, size)} />}
+  </div>;
 }

@@ -4,12 +4,15 @@ import { useState } from "react";
 import type { SiteDesign, SitePage, SiteSection } from "@/lib/website-templates";
 import { isPluginEnabled } from "@/lib/website-templates";
 import { cn } from "@/lib/utils";
+import type { WebsiteMediaUrls } from "@/lib/website-media";
+import { SiteMediaGallery } from "./site-media-gallery";
 
 interface SiteRendererProps {
   design: SiteDesign;
   siteName: string;
   previewMode?: "desktop" | "mobile";
   interactive?: boolean;
+  mediaUrls?: WebsiteMediaUrls;
 }
 
 export function SiteRenderer({
@@ -17,6 +20,7 @@ export function SiteRenderer({
   siteName,
   previewMode = "desktop",
   interactive = false,
+  mediaUrls,
 }: SiteRendererProps) {
   const [activePageId, setActivePageId] = useState<string>(design.pages[0]?.id || "");
   const page: SitePage | undefined =
@@ -90,6 +94,7 @@ export function SiteRenderer({
             onAnchor={handleAnchor}
           />
         ))}
+        {page.id === design.pages[0]?.id && <SiteMediaGallery slots={design.mediaSlots} urls={mediaUrls} />}
       </div>
 
       <footer

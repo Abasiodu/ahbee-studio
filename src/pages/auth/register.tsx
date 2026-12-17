@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/lib/supabase";
 import {
   Card,
   CardContent,
@@ -19,6 +20,9 @@ import { Label } from "@/components/ui/label";
 import { Mail, Lock, User, ArrowRight } from "lucide-react";
 
 export default function RegisterPage() {
+  const [params] = useSearchParams();
+  const [referralCode, setReferralCode] = useState((params.get("ref") || "").trim().toUpperCase().slice(0, 32));
+  const [referralError, setReferralError] = useState("");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -30,7 +34,17 @@ export default function RegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const { error, needsConfirmation } = await signUp(email, password, fullName);
+    setReferralError("");
+    const code = referralCode.trim().toUpperCase();
+    if (code) {
+      const { data, error } = await supabase.rpc("referral_code_is_active", { input_code: code });
+      if (error || !data) {
+        setReferralError(error ? "Could not check the referral code. Try again." : "This referral code is invalid or inactive.");
+        setLoading(false);
+        return;
+      }
+    }
+    const { error, needsConfirmation } = await signUp(email, password, fullName, code);
     setLoading(false);
     if (!error && !needsConfirmation) {
       navigate("/dashboard");
@@ -102,12 +116,18 @@ export default function RegisterPage() {
                 Must be at least 8 characters
               </p>
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="referral-code">Referral code (optional)</Label>
+              <Input id="referral-code" autoComplete="off" maxLength={32} value={referralCode} onChange={(event) => setReferralCode(event.target.value.toUpperCase())} />
+              {referralError && <p role="alert" className="text-sm text-destructive">{referralError}</p>}
+            </div>
             <Button type="submit" className="w-full py-3" disabled={loading}>
               {loading ? "Creating account..." : "Create account"}
             </Button>
           </form>
 
           <div className="mt-5 space-y-3">
+            {referralCode.trim() && <p className="text-xs text-muted-foreground">Use email registration to apply a referral code.</p>}
             <div className="flex items-center gap-3 text-xs text-muted-foreground">
               <span className="h-px flex-1 bg-border" />
               <span>or</span>
@@ -117,7 +137,7 @@ export default function RegisterPage() {
               type="button"
               variant="outline"
               className="w-full py-3"
-              disabled={googleLoading}
+              disabled={googleLoading || !!referralCode.trim()}
               onClick={async () => {
                 setGoogleLoading(true);
                 await signInWithGoogle();

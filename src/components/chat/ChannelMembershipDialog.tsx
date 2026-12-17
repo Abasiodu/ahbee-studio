@@ -165,7 +165,7 @@ export function ChannelMembershipDialog({
     if (!user) return;
     setActionInProgress(req.id);
     try {
-      await approveJoinRequest(req.id, roomId, req.user_id, user.id);
+      await approveJoinRequest(req.id);
       toast({
         title: "Request approved",
         description: `@${req.username || "User"} is now an approved member of #${roomName}.`,
@@ -187,7 +187,7 @@ export function ChannelMembershipDialog({
     if (!user) return;
     setActionInProgress(req.id);
     try {
-      await rejectJoinRequest(req.id, user.id);
+      await rejectJoinRequest(req.id);
       toast({
         title: "Request rejected",
         description: `Join request from @${req.username || "User"} was rejected.`,

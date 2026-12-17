@@ -1,199 +1,80 @@
-"use client";
-
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { ArrowLeft, Bell, Hash, MessageCircle } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
-import { useSubscription } from "@/hooks/useSubscription";
+import { supabase } from "@/lib/supabase";
+import { fetchNotifications, markNotificationRead, type Notification } from "@/lib/chat";
+import { DiscussionBoard } from "@/components/chat/DiscussionBoard";
 import { ChannelList } from "@/components/chat/ChannelList";
 import { MessageList } from "@/components/chat/MessageList";
-import { MessageComposer } from "@/components/chat/MessageComposer";
 import { DirectMessageList } from "@/components/chat/DirectMessageList";
 import { DirectMessageThread } from "@/components/chat/DirectMessageThread";
-import { UserSearch } from "@/components/chat/UserSearch";
-import { ProfilePicker } from "@/components/chat/ProfilePicker";
-import { NotificationList } from "@/components/chat/NotificationList";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, MessageCircle2, Users, Plus, Bell, Settings as SettingsIcon, LogOut, ArrowLeft } from "lucide-react";
-import { cn } from "@/lib/utils";
-
-type View = "channels" | "dm-list" | "dm-thread" | "user-search" | "notifications";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export function ChatLayout() {
-  const { user, profile, signOut } = useAuth();
-  const { plan } = useSubscription();
-  const navigate = useNavigate();
-  const [view, setView] = useState<View>("channels");
-  const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
-  const [selectedDM, setSelectedDM] = useState<string | null>(null);
-  const [showProfilePicker, setShowProfilePicker] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
+  const { user, profile, refreshProfile } = useAuth();
+  const [tab, setTab] = useState<"channels" | "messages" | "discussions" | "notifications">("channels");
+  const [room, setRoom] = useState<string | null>(null);
+  const [conversation, setConversation] = useState<string | null>(null);
+  const [username, setUsername] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notifications, setNotifications] = useState<Notification[]>([]);
 
-  const hasUsername = !!profile?.username;
+  useEffect(() => {
+    if (!user?.id || !profile?.username) return;
+    let active = true;
+    const load = () => fetchNotifications(50).then((rows) => { if (active) setNotifications(rows); }).catch(() => { if (active) setError("Could not load notifications."); });
+    void load();
+    const channel = supabase.channel(`chat-notifications:${user.id}`).on("postgres_changes", { schema: "public", table: "notifications", event: "*", filter: `user_id=eq.${user.id}` }, load).subscribe();
+    return () => { active = false; void supabase.removeChannel(channel); };
+  }, [user?.id, profile?.username]);
 
-  if (!hasUsername) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <CardTitle>Create your username</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Choose a username to participate in Chat Room. This will be displayed
-              publicly instead of your email address.
-            </p>
-            <ProfilePicker
-              onComplete={() => setShowProfilePicker(false)}
-            />
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
+  if (!profile?.username) return <Card className="mx-auto mt-8 max-w-md"><CardHeader><CardTitle>Choose a community username</CardTitle></CardHeader><CardContent>
+    <form className="space-y-3" onSubmit={async (event) => {
+      event.preventDefault();
+      setSaving(true);
+      setError("");
+      const { error } = await supabase.from("profiles").update({ username: username.trim().toLowerCase() }).eq("id", user?.id);
+      if (error) setError(error.code === "23505" ? "That username is taken." : "Could not save your username.");
+      else await refreshProfile();
+      setSaving(false);
+    }}>
+      <p className="text-sm text-muted-foreground">Other members see your username, not your email address.</p>
+      <Label htmlFor="chat-username">Username</Label><Input id="chat-username" value={username} onChange={(event) => setUsername(event.target.value)} minLength={3} maxLength={24} pattern="[a-zA-Z0-9_]{3,24}" required />
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <Button disabled={saving}>Save username</Button>
+    </form>
+  </CardContent></Card>;
 
-  return (
-    <div className="flex h-screen flex-col lg:flex-row bg-background">
-      {/* Left Sidebar - Navigation */}
-      <div className="hidden lg:flex lg:w-64 flex-col border-r border-border bg-background">
-        <div className="p-4">
-          <div className="flex items-center gap-2 mb-6">
-            <div className="w-8 h-8 rounded-lg bg-orange-500 flex items-center justify-center shrink-0">
-              <span className="text-white font-bold text-sm">A</span>
-            </div>
-            <span className="text-xl font-bold tracking-tight">Ahbee AI</span>
-          </div>
-
-          <div className="space-y-2">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search channels, users…"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-
-            <Button
-              onClick={() => setView("channels")}
-              className={`w-full ${view === "channels" ? "bg-orange-500 text-white" : ""}`}
-            >
-              <MessageCircle2 className="h-4 w-4 mr-2" />
-              Channels
-            </Button>
-            <Button
-              onClick={() => setView("dm-list")}
-              className={`w-full ${view === "dm-list" ? "bg-orange-500 text-white" : ""}`}
-            >
-              <Users className="h-4 w-4 mr-2" />
-              Direct Messages
-            </Button>
-          </div>
-
-          <div className="mt-auto space-y-2">
-            <Button
-              onClick={() => setView("notifications")}
-              variant="outline"
-              className="w-full"
-            >
-              <Bell className="h-4 w-4 mr-2" />
-              Notifications
-            </Button>
-            <Button
-              onClick={() => navigate("/profile")}
-              variant="outline"
-              className="w-full"
-            >
-              <SettingsIcon className="h-4 w-4 mr-2" />
-              Profile
-            </Button>
-            <Button
-              onClick={() => {
-                signOut();
-                navigate("/auth/login");
-              }}
-              variant="destructive"
-              className="w-full"
-            >
-              <LogOut className="h-4 w-4 mr-2" />
-              Sign out
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {view === "channels" && (
-          <>
-            <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-background/50">
-              <h1 className="text-xl font-bold">Channels</h1>
-              <Button variant="outline" size="sm" onClick={() => navigate("/pricing")}>
-                Upgrade Plan
-              </Button>
-            </div>
-            <ChannelList onSelect={(roomId) => { setSelectedRoom(roomId); setView("dm-list"); }} />
-          </>
-        )}
-        {view === "dm-list" && <DirectMessageList onSelect={(convId) => { setSelectedDM(convId); setView("dm-thread"); }} />}
-        {view === "user-search" && <UserSearch onSelectUser={(userId) => { setView("dm-thread"); }} />}
-        {view === "notifications" && <NotificationList />}
-        {view === "dm-thread" && selectedDM && (
-          <div className="flex h-full flex-col min-w-0">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-background/50">
-              <button
-                onClick={() => setView("dm-list")}
-                className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-              >
-                <ArrowLeft className="h-4 w-4" /> Back
-              </button>
-              <h1 className="text-xl font-bold">Direct Message</h1>
-            </div>
-            <DirectMessageThread conversationId={selectedDM} />
-          </>
-        )}
-        {view === "dm-thread" && !selectedDM && (
-          <div className="flex h-full items-center justify-center">
-            <p className="text-muted-foreground">Select a conversation</p>
-          </>
-        )}
-        {view === "channels" && selectedRoom && (
-          <div className="flex h-full flex-col min-w-0">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-background/50">
-              <button
-                onClick={() => setSelectedRoom(null)}
-                className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-              >
-                <ArrowLeft className="h-4 w-4" /> Back to channels
-              </button>
-              <h1 className="text-xl font-bold">Channel</h1>
-            </div>
-            <MessageList roomId={selectedRoom} />
-            <MessageComposer roomId={selectedRoom} />
-          </>
-        )}
-        {view === "channels" && !selectedRoom && (
-          <div className="flex h-full items-center justify-center">
-            <p className="text-muted-foreground">Select a channel to start chatting</p>
-          </>
-        )}
-      </div>
-
-      {/* Right Sidebar - Online Users (desktop only) */}
-      <div className="hidden lg:flex lg:w-64 flex-col border-l border-border bg-background">
-        <div className="p-4 border-b border-border">
-          <h2 className="text-sm font-semibold">Online</h2>
-          <p className="text-xs text-muted-foreground">Members in this channel</p>
-        </div>
-        <div className="flex-1 overflow-y-auto p-4 space-y-2">
-          {/* Online users will be populated by presence */}
-          <div className="text-xs text-muted-foreground text-center py-4">
-            Online status coming soon
-          </div>
-        </div>
-      </div>
+  const inThread = (tab === "channels" && room) || (tab === "messages" && conversation);
+  const unread = notifications.filter((item) => !item.read).length;
+  return <section className="space-y-4">
+    <div><h1 className="text-3xl font-bold">Chat Room</h1><p className="mt-1 text-muted-foreground">Talk with the Ahbee AI community.</p></div>
+    <nav className="flex flex-wrap gap-2" aria-label="Community navigation">
+      <Button variant={tab === "channels" ? "default" : "outline"} onClick={() => { setTab("channels"); setRoom(null); }}><Hash className="mr-1 size-4" /> Channels</Button>
+      <Button variant={tab === "messages" ? "default" : "outline"} onClick={() => { setTab("messages"); setConversation(null); }}><MessageCircle className="mr-1 size-4" /> Direct messages</Button>
+      <Button variant={tab === "discussions" ? "default" : "outline"} onClick={() => setTab("discussions")}>Discussions</Button>
+      <Button variant={tab === "notifications" ? "default" : "outline"} onClick={() => setTab("notifications")}><Bell className="mr-1 size-4" /> Notifications{unread ? ` (${unread})` : ""}</Button>
+    </nav>
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    <div className="grid min-h-[32rem] overflow-hidden rounded-xl border lg:grid-cols-[minmax(15rem,19rem)_minmax(0,1fr)]">
+      {tab === "discussions" && <DiscussionBoard />}
+      {tab !== "notifications" && tab !== "discussions" && <aside className={`min-w-0 border-border lg:border-r ${inThread ? "hidden lg:block" : "block"}`}>
+        {tab === "channels" ? <ChannelList selectedRoomId={room} onSelect={setRoom} /> : <DirectMessageList onSelect={setConversation} />}
+      </aside>}
+      {tab !== "discussions" && <div className={`min-w-0 ${tab === "notifications" ? "lg:col-span-2" : !inThread ? "hidden lg:block" : ""}`}>
+        {inThread && <Button className="m-2 lg:hidden" size="sm" variant="ghost" onClick={() => tab === "channels" ? setRoom(null) : setConversation(null)}><ArrowLeft className="mr-1 size-4" /> Back</Button>}
+        {tab === "channels" && room && <MessageList key={room} roomId={room} />}
+        {tab === "messages" && conversation && <DirectMessageThread key={conversation} conversationId={conversation} />}
+        {!inThread && tab !== "notifications" && <p className="p-8 text-muted-foreground">Choose a {tab === "channels" ? "channel" : "conversation"} to start chatting.</p>}
+        {tab === "notifications" && <div className="divide-y p-3">{!notifications.length && <p className="p-4 text-muted-foreground">No notifications yet.</p>}{notifications.map((item) => <article key={item.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+          <div><p className={item.read ? "text-muted-foreground" : "font-semibold"}>{item.actor_username ? `@${item.actor_username} · ` : ""}{item.type.replace(/_/g, " ")}</p><time className="text-xs text-muted-foreground" dateTime={item.created_at}>{new Date(item.created_at).toLocaleString()}</time></div>
+          {!item.read && <Button size="sm" variant="outline" onClick={async () => { try { await markNotificationRead(item.id); setNotifications((rows) => rows.map((row) => row.id === item.id ? { ...row, read: true } : row)); } catch { setError("Could not mark this notification as read."); } }}>Mark as read</Button>}
+        </article>)}</div>}
+      </div>}
     </div>
-  );
+  </section>;
 }

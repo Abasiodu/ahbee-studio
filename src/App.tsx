@@ -12,6 +12,8 @@ import ContentGenerator from "./pages/content-generator";
 import SEOAudit from "./pages/seo-audit";
 import ClientsPage from "./pages/clients";
 import WebsiteBuilder from "./pages/website-builder";
+import ReferralsPage from "./pages/referrals";
+import { ChatLayout } from "@/components/chat/ChatLayout";
 import EmailMarketing from "./pages/email-marketing";
 import ReportsPage from "./pages/reports";
 import IntegrationsPage from "./pages/integrations";
@@ -103,6 +105,8 @@ const App = () => (
             <Route path="/seo-audit" element={<PlanRoute feature="seo_audits"><SEOAudit /></PlanRoute>} />
             <Route path="/clients" element={<ClientsPage />} />
             <Route path="/website-builder" element={<WebsiteBuilder />} />
+            <Route path="/referrals" element={<ReferralsPage />} />
+            <Route path="/chat" element={<ChatLayout />} />
             <Route path="/email-marketing" element={<PlanRoute feature="email_marketing"><EmailMarketing /></PlanRoute>} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/integrations" element={<PlanRoute feature="integrations"><IntegrationsPage /></PlanRoute>} />

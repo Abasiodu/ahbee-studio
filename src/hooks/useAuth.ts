@@ -74,7 +74,7 @@ export function useAuth() {
   }, [loadProfile]);
 
   const signUp = useCallback(
-    async (email: string, password: string, fullName: string) => {
+    async (email: string, password: string, fullName: string, referralCode?: string) => {
       const [firstName, ...rest] = fullName.trim().split(/\s+/);
       const { data, error } = await supabase.auth.signUp({
         email,
@@ -84,6 +84,7 @@ export function useAuth() {
             first_name: firstName || "",
             last_name: rest.join(" "),
             full_name: fullName,
+            ...(referralCode ? { referral_code: referralCode } : {}),
           },
           emailRedirectTo: new URL("/auth/callback", window.location.origin).href,
         },

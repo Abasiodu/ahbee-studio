@@ -43,6 +43,7 @@ import { Image as ImageIcon } from "lucide-react";
 const channelFormSchema = z.object({
   name: z.string().min(2, "Channel name must be at least 2 characters").max(100),
   description: z.string().max(500).optional().or(z.literal("")),
+  member_posting: z.boolean(),
   visibility: z.enum(["public", "private"]),
   membership_policy: z.enum(["open", "approval_required"]),
 });
@@ -60,6 +61,7 @@ type AdminChannelDialogProps = {
     image_url: string | null;
     visibility: string;
     membership_policy: string;
+    member_posting: boolean;
   } | null;
 };
 
@@ -83,6 +85,7 @@ export function AdminChannelDialog({
       description: "",
       visibility: "public",
       membership_policy: "open",
+      member_posting: true,
     },
   });
 
@@ -100,6 +103,7 @@ export function AdminChannelDialog({
     if (editingRoom) {
       form.reset({
         name: editingRoom.name,
+        member_posting: editingRoom.member_posting,
         description: editingRoom.description ?? "",
         visibility: (editingRoom.visibility as "public" | "private") ?? "public",
         membership_policy: (editingRoom.membership_policy as "open" | "approval_required") ?? "open",
@@ -111,6 +115,7 @@ export function AdminChannelDialog({
         description: "",
         visibility: "public",
         membership_policy: "open",
+        member_posting: true,
       });
       setImagePreview(null);
     }
@@ -160,6 +165,7 @@ export function AdminChannelDialog({
           image_url: imageUrl,
           visibility: values.visibility,
           membership_policy: values.membership_policy,
+          member_posting: values.member_posting,
         });
         toast({ title: "Channel updated", description: `Channel #${values.name} has been updated.` });
       } else {
@@ -168,7 +174,8 @@ export function AdminChannelDialog({
           values.description || null,
           null,
           values.visibility,
-          values.membership_policy
+          values.membership_policy,
+          values.member_posting
         );
 
         if (imageFile) {
@@ -215,6 +222,7 @@ export function AdminChannelDialog({
         ) : (
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" {...form.register("member_posting")} /> Allow members to post messages</label>
               <FormField
                 control={form.control}
                 name="name"

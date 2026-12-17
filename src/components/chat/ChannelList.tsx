@@ -152,20 +152,12 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
 
   const handleChannelClick = (room: ChatRoom) => {
     // Default channels are open to all
-    if (room.is_default || isAdmin) {
+    if (isAdmin || (room.visibility === "public" && room.membership_policy === "open")) {
       onSelect(room.id);
       return;
     }
 
     // Open channels can be joined automatically
-    if (room.membership_policy === "open") {
-      if (user?.id && !memberships.has(room.id)) {
-        void joinOpenChannel(room.id, user.id);
-        setMemberships((prev) => new Set([...prev, room.id]));
-      }
-      onSelect(room.id);
-      return;
-    }
 
     // Approval-required channel
     const isMember = memberships.has(room.id);

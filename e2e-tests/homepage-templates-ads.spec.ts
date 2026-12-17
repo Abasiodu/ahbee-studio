@@ -96,6 +96,58 @@ test("website builder templates show five pages and ten sections", async ({ page
   expect(text).toContain("50 sections");
 });
 
+test("website stays private while editing and can be published, republished and unpublished", async ({ page, browser, baseURL }) => {
+  test.setTimeout(90_000);
+  const click = async (text: string) => {
+    await page.waitForFunction((label) => Array.from(document.querySelectorAll("button")).some((button) => button.textContent?.trim() === label && !button.disabled), text);
+    await page.evaluate((label) => Array.from(document.querySelectorAll("button")).find((button) => button.textContent?.trim() === label && !button.disabled)?.click(), text);
+  };
+  await signIn(page);
+  await page.goto("/website-builder");
+  await click("Blank Website");
+  const slug = `playwright-${Date.now()}`;
+  await page.locator("#website-public-slug").fill(slug, { force: true });
+  const publicContext = await browser.newContext({ baseURL, viewport: { width: 375, height: 812 } });
+  const visitor = await publicContext.newPage();
+  try {
+    const path = `/sites/${slug}`;
+    expect((await visitor.goto(path))?.status()).toBe(404);
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X/wAAAABJRU5ErkJggg==", "base64");
+    for (let index = 1; index <= 5; index++) {
+      const upload = page.waitForResponse((response) => response.url().endsWith(`/image-${index}`) && response.request().method() === "POST");
+      await page.locator('input[aria-label="Upload image"]').setInputFiles({ name: `image-${index}.png`, mimeType: "image/png", buffer: png });
+      const response = await upload;
+      expect(response.ok(), `Storage upload returned ${response.status()}: ${await response.text()}`).toBeTruthy();
+      await expect(page.getByText(`Show image-${index} on website`, { exact: true })).toHaveCount(1);
+    }
+    await expect(page.getByText("Images limit reached.", { exact: false })).toHaveCount(1);
+    await page.evaluate(() => Array.from(document.querySelectorAll("label")).find((label) => label.textContent?.trim() === "Show image-1 on website")?.querySelector("input")?.click());
+    await click("Publish Website");
+    await expect(page.getByText("View Published Website", { exact: true })).toHaveAttribute("href", new URL(path, baseURL).href);
+    expect((await visitor.goto(path))?.status()).toBe(200);
+    await expect(visitor).toHaveTitle("My Website");
+    await expect(visitor.locator('img[alt="Gallery image 1"]')).toBeVisible();
+    await visitor.waitForFunction(() => document.querySelector<HTMLImageElement>('img[alt="Gallery image 1"]')?.naturalWidth === 1);
+    await expect(visitor.locator('img[alt="Gallery image 2"]')).toHaveCount(0);
+    await page.getByPlaceholder("My Business").fill("Republished Website", { force: true });
+    await click("Save");
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await visitor.reload();
+    await expect(visitor).toHaveTitle("My Website");
+    await click("Republish Website");
+    await expect(page.getByText("Your website is live.", { exact: true })).toBeVisible();
+    await visitor.reload();
+    await expect(visitor).toHaveTitle("Republished Website");
+    page.once("dialog", (dialog) => dialog.accept());
+    await click("Unpublish Website");
+    await expect(page.getByText("Your website is no longer public.")).toBeVisible();
+    expect((await visitor.reload())?.status()).toBe(404);
+    expect((await visitor.request.get(`${path}/media/image-1`)).status()).toBe(404);
+  } finally {
+    await publicContext.close();
+  }
+});
+
 test("Ahbee Advertising page lets a user upload and preview an ad between text", async ({ page }) => {
   await signIn(page);
   await page.goto("/brand-spotlight");

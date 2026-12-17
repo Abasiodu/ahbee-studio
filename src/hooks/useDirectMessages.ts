@@ -19,7 +19,6 @@ export function useDirectMessages(conversationId: string | null) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
-  const channelRef = useRef<any>(null);
   const moreRef = useRef(true);
 
   const loadMessages = useCallback(async (before?: string) => {
@@ -44,54 +43,14 @@ export function useDirectMessages(conversationId: string | null) {
 
   useEffect(() => {
     if (!conversationId) return;
-    loadMessages();
-    return () => {
-      if (channelRef.current) {
-        supabase.removeChannel(channelRef.current);
-        channelRef.current = null;
-      }
-    };
-  }, [conversationId, loadMessages]);
-
-  useEffect(() => {
-    if (!conversationId) return;
-
-    const channel = supabase.channel(`dm:${conversationId}`);
-
-    channel
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "direct_messages",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload: any) => {
-          const newMsg = payload.new as any;
-          setMessages((prev) => {
-            const exists = prev.some((m) => m.id === newMsg.id);
-            if (exists) return prev;
-            return [
-              ...prev,
-              {
-                ...newMsg,
-                sender_username: newMsg.profiles?.username || null,
-                sender_avatar_url: newMsg.profiles?.avatar_url || null,
-              } as DirectMessage,
-            ];
-          });
-        }
-      )
+    const refresh = () => { void loadMessages(); void supabase.rpc("mark_dm_read", { conversation: conversationId }); };
+    refresh();
+    const channel = supabase.channel(`dm:${conversationId}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "direct_messages", filter: `conversation_id=eq.${conversationId}` }, refresh)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "direct_messages", filter: `conversation_id=eq.${conversationId}` }, refresh)
       .subscribe();
-
-    channelRef.current = channel;
-
-    return () => {
-      supabase.removeChannel(channel);
-      channelRef.current = null;
-    };
-  }, [conversationId]);
+    return () => { void supabase.removeChannel(channel); };
+  }, [conversationId, loadMessages]);
 
   const sendMessage = useCallback(
     async (
@@ -99,7 +58,8 @@ export function useDirectMessages(conversationId: string | null) {
       imageUrl: string | null = null,
       fileUrl: string | null = null,
       fileType: string | null = null,
-      fileSize: number | null = null
+      fileSize: number | null = null,
+      replyId: string | null = null
     ) => {
       if (!conversationId) return;
       setSending(true);
@@ -111,9 +71,10 @@ export function useDirectMessages(conversationId: string | null) {
           imageUrl,
           fileUrl,
           fileType,
-          fileSize
+          fileSize,
+          replyId
         );
-        setMessages((prev) => [...prev, msg]);
+        setMessages((prev) => prev.some((item) => item.id === msg.id) ? prev : [...prev, msg]);
         return msg;
       } catch (err: any) {
         setError(err?.message || "Could not send message.");
@@ -137,6 +98,7 @@ export function useDirectMessages(conversationId: string | null) {
 }
 
 export function useUserSearch() {
+  const { toast } = useToast();
   const [results, setResults] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
