@@ -271,6 +271,7 @@ export function useAuth() {
       full_name?: string | null;
       avatar_url?: string | null;
       agency_name?: string | null;
+      role?: string | null;
     }) => {
       if (!user) return { error: new Error("Not authenticated") };
       const payload: Record<string, string | null> = { ...updates };

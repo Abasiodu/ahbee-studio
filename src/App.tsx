@@ -107,8 +107,8 @@ const App = () => (
             <Route path="/seo-audit" element={<PlanRoute feature="seo_audits"><SEOAudit /></PlanRoute>} />
             <Route path="/clients" element={<ClientsPage />} />
             <Route path="/website-builder" element={<WebsiteBuilder />} />
-            <Route path="/referrals" element={<ReferralsPage />} />
-            <Route path="/chat" element={<ChatLayout />} />
+            <Route path="/referrals" element={<PlanRoute feature="referrals"><ReferralsPage /></PlanRoute>} />
+            <Route path="/chat" element={<PlanRoute feature="community_chat"><ChatLayout /></PlanRoute>} />
             <Route path="/email-marketing" element={<PlanRoute feature="email_marketing"><EmailMarketing /></PlanRoute>} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/integrations" element={<PlanRoute feature="integrations"><IntegrationsPage /></PlanRoute>} />

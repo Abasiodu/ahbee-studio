@@ -16,7 +16,13 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/password-input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   User,
   Mail,
@@ -50,6 +56,7 @@ export default function ProfilePage() {
 
   const [fullName, setFullName] = useState("");
   const [agencyName, setAgencyName] = useState("");
+  const [role, setRole] = useState("");
   const [email, setEmail] = useState("");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
@@ -78,6 +85,7 @@ export default function ProfilePage() {
           [profile.first_name, profile.last_name].filter(Boolean).join(" ")
       );
       setAgencyName(profile.agency_name || "");
+      setRole(profile.role || "Agency Owner");
       setAvatarUrl(profile.avatar_url || null);
     }
     if (user?.email) setEmail(user.email);
@@ -166,6 +174,7 @@ export default function ProfilePage() {
     const { error } = await updateProfile({
       full_name: fullName.trim(),
       agency_name: agencyName.trim() || null,
+      role,
     });
     setSavingProfile(false);
     hydratedRef.current = true;
@@ -320,19 +329,35 @@ export default function ProfilePage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Account role:</span>
-              <Badge variant="secondary">{profile?.role || "Agency Owner"}</Badge>
-              <span className="text-muted-foreground">Member since:</span>
-              <span className="font-medium">
-                {profile?.created_at
-                  ? new Date(profile.created_at).toLocaleDateString(undefined, {
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                    })
-                  : "N/A"}
-              </span>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="account-role">Account role</Label>
+                <Select value={role} onValueChange={setRole}>
+                  <SelectTrigger id="account-role">
+                    <SelectValue placeholder="Choose your role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Agency Owner">Company / Agency Owner</SelectItem>
+                    <SelectItem value="Manager">Manager</SelectItem>
+                    <SelectItem value="Assistant">Assistant</SelectItem>
+                    <SelectItem value="Marketer">Marketer</SelectItem>
+                    <SelectItem value="Designer">Designer</SelectItem>
+                    <SelectItem value="Other">Other</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-end gap-2 pb-2 text-sm">
+                <span className="text-muted-foreground">Member since:</span>
+                <span className="font-medium">
+                  {profile?.created_at
+                    ? new Date(profile.created_at).toLocaleDateString(undefined, {
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                      })
+                    : "N/A"}
+                </span>
+              </div>
             </div>
 
             {profileError && (

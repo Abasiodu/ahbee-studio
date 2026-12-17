@@ -73,7 +73,7 @@ export default function ReferralsPage() {
   }
 
   return <div className="mx-auto max-w-5xl space-y-6">
-    <header><h1 className="flex items-center gap-2 text-3xl font-bold"><Gift className="text-primary" /> Referrals</h1><p className="mt-2 text-muted-foreground">Share your link and see how many referrals register and become paying customers.</p></header>
+    <header><h1 className="flex items-center gap-2 text-3xl font-bold"><Gift className="text-primary" /> Make money on Ahbee AI</h1><p className="mt-2 text-muted-foreground">Share your referral link, invite people to Ahbee AI, and track registrations and paid referrals.</p></header>
     {status && <p role="status" className="rounded-lg border px-4 py-2 text-sm">{status}</p>}
     {isPending && <p>Loading referrals…</p>}{isError && <p role="alert">Could not load referrals. Refresh and try again.</p>}
     {data?.admin && user && <><AdminPlatformOverview userId={user.id} /><ModerationQueue userId={user.id} /></>}

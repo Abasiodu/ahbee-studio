@@ -39,7 +39,9 @@ export type FeatureKey =
   | "seo_audits"
   | "website_visibility"
   | "seo_recommendations"
-  | "brand_spotlight";
+  | "brand_spotlight"
+  | "community_chat"
+  | "referrals";
 
 // TEMPORARY (pre-launch testing): email_marketing, integrations, seo_audits,
 // website_visibility, seo_recommendations and brand_spotlight are unlocked
@@ -57,6 +59,8 @@ export const FEATURE_MIN_PLAN: Record<FeatureKey, PlanTier> = {
   website_visibility: "free",
   seo_recommendations: "free",
   brand_spotlight: "free",
+  community_chat: "growth",
+  referrals: "growth",
 };
 
 export const FEATURE_LABELS: Record<FeatureKey, string> = {
@@ -71,6 +75,8 @@ export const FEATURE_LABELS: Record<FeatureKey, string> = {
   website_visibility: "Website visibility analysis",
   seo_recommendations: "SEO improvement recommendations",
   brand_spotlight: "Ahbee advertising opportunities",
+  community_chat: "Community chat room",
+  referrals: "Make money with Ahbee AI referrals",
 };
 
 /** Exact plan feature lists shown on the pricing page. */
@@ -83,7 +89,12 @@ export const PLAN_FEATURES: Record<PlanTier, string[]> = {
     "Clients",
     "Reports",
   ],
-  growth: ["Premium email marketing", "Marketing integrations"],
+  growth: [
+    "Premium email marketing",
+    "Marketing integrations",
+    "Community chat room",
+    "Referral program: make money with Ahbee AI",
+  ],
   business_pro: [
     "Everything in Growth",
     "SEO audits",
