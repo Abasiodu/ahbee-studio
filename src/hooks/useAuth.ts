@@ -124,29 +124,23 @@ export function useAuth() {
     try {
       const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
-      // If no client ID is configured, fall back to standard redirect OAuth
       if (!clientId) {
-        const { error } = await supabase.auth.signInWithOAuth({
-          provider: "google",
-          options: {
-            redirectTo: new URL("/auth/callback", window.location.origin).href,
-            queryParams: { access_type: "offline", prompt: "consent" },
-          },
+        toast({
+          title: "Configuration Error",
+          description: "Google Client ID is missing. Please check your environment variables.",
+          variant: "destructive",
         });
-        if (error) {
-          toast({ title: "Google sign in failed", description: error.message, variant: "destructive" });
-          return { error };
-        }
-        return { error: null };
+        console.error("Missing VITE_GOOGLE_CLIENT_ID environment variable.");
+        return { error: new Error("Missing Google Client ID") };
       }
 
-      // ID Token Flow with Google Identity Services
+      // ID Token Flow with Google Identity Services (GIS)
       return new Promise<{ error: any | null }>((resolve) => {
         const google = (window as any).google;
         if (!google) {
           toast({
             title: "Google Sign-In unavailable",
-            description: "The Google identity library did not load correctly.",
+            description: "The Google identity library did not load correctly. Please refresh or check your internet connection.",
             variant: "destructive",
           });
           return resolve({ error: new Error("GIS not loaded") });
@@ -170,10 +164,15 @@ export function useAuth() {
           },
         });
 
+        // Trigger the selection popup
         google.accounts.id.prompt((notification: any) => {
-          if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-            // If One Tap can't be shown, we could fall back or just log it
+          if (notification.isNotDisplayed()) {
             console.warn("Google prompt not displayed:", notification.getNotDisplayedReason());
+            // If the prompt is suppressed (e.g. by a popup blocker or if the user recently dismissed it),
+            // we should not just hang. We'll resolve with an error so the UI can reset.
+            if (notification.getNotDisplayedReason() === 'browser_not_supported') {
+               resolve({ error: new Error("Browser not supported for Google Sign-In") });
+            }
           }
         });
       });
