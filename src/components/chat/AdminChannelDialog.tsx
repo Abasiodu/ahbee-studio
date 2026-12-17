@@ -205,10 +205,10 @@ export function AdminChannelDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90dvh] w-[calc(100%-1rem)] max-w-2xl flex-col overflow-hidden p-4 sm:p-6">
+        <DialogHeader className="shrink-0">
           <DialogTitle>{isEditing ? "Edit Channel" : "Create Channel"}</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="break-words">
             {isEditing
               ? "Update channel details, visibility, or membership requirements."
               : "Create a new custom channel. Choose whether it is open to all or requires approval."}
@@ -221,7 +221,7 @@ export function AdminChannelDialog({
           </div>
         ) : (
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+            <form onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-0.5">
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" {...form.register("member_posting")} /> Allow members to post messages</label>
               <FormField
                 control={form.control}
@@ -355,16 +355,16 @@ export function AdminChannelDialog({
                 </div>
               </div>
 
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <DialogFooter className="sticky bottom-0 -mx-0.5 flex-col-reverse border-t bg-background/95 pt-3 backdrop-blur sm:flex-row">
+                <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="w-full sm:w-auto">
                   Cancel
                 </Button>
                 <Button
                   type="submit"
                   disabled={saving}
-                  className="bg-orange-600 text-white hover:bg-orange-700"
+                  className="w-full bg-orange-600 text-white hover:bg-orange-700 sm:w-auto"
                 >
-                  {saving ? "Saving…" : isEditing ? "Save changes" : "Create channel"}
+                  {saving ? "Publishing…" : isEditing ? "Save changes" : "Publish channel"}
                 </Button>
               </DialogFooter>
             </form>

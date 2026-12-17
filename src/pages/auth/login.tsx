@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Link } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { AhbeeLogo } from "@/components/ahbee-logo";
 import {
@@ -17,16 +16,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/password-input";
 import { Label } from "@/components/ui/label";
-import { Mail, Lock, ArrowRight, MailOpen } from "lucide-react";
+import { Mail, Lock } from "lucide-react";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
   const [linkSent, setLinkSent] = useState(false);
   const navigate = useNavigate();
-  const { signIn, signInWithGoogle, signInWithOtp } = useAuth();
+  const { signIn, signInWithOtp } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,24 +97,6 @@ export default function LoginPage() {
           </form>
 
           <div className="mt-5 space-y-3">
-            <div className="flex items-center gap-3 text-xs text-muted-foreground">
-              <span className="h-px flex-1 bg-border" />
-              <span>or continue with</span>
-              <span className="h-px flex-1 bg-border" />
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full py-3"
-              disabled={googleLoading}
-              onClick={async () => {
-                setGoogleLoading(true);
-                await signInWithGoogle();
-                setGoogleLoading(false);
-              }}
-            >
-              {googleLoading ? "Opening Google..." : "Continue with Google"}
-            </Button>
             <Button
               type="button"
               variant="ghost"
@@ -130,7 +110,7 @@ export default function LoginPage() {
               {linkSent ? "Sign in link sent. Check your email." : "Email me a sign in link instead"}
             </Button>
             <p className="text-center text-xs text-muted-foreground">
-              Type your email above first if you want the email link option.
+              Enter your email above to receive a sign-in link.
             </p>
           </div>
         </CardContent>
