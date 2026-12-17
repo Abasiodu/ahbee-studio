@@ -88,13 +88,14 @@ export const PLAN_FEATURES: Record<PlanTier, string[]> = {
     "Reports",
   ],
   growth: [
+    "Unlimited AI usage",
     "Premium email marketing",
     "Marketing integrations",
     "Community chat room",
     "Referral program: make money with Ahbee AI",
   ],
   business_pro: [
-    "Everything in Growth",
+    "Everything in Growth, including unlimited AI usage",
     "SEO audits",
     "Website visibility analysis",
     "SEO improvement recommendations",
