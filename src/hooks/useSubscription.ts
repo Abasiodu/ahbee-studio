@@ -51,7 +51,7 @@ export function useSubscription(): SubscriptionState {
       const s = await getBillingStatus();
       // Server already resolves expired/inactive rows to Free; the client
       // re-checks the period end so a stale response can never unlock premium.
-      // past_due keeps access until the paid period ends (Paddle retries).
+      // past_due keeps access until the paid period ends while payment is retried.
       const statusLower = String(s.status || "").toLowerCase();
       const active =
         Boolean(s.isPremium) &&

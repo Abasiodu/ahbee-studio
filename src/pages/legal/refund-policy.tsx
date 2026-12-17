@@ -21,8 +21,8 @@ export default function RefundPolicyPage() {
         <h2>2. Subscriptions and Recurring Billing</h2>
         <p>
           Paid plans (currently &ldquo;Growth&rdquo; and &ldquo;Business Pro&rdquo;) are billed monthly through
-          Paddle, our payment processor and merchant of record. Your subscription renews automatically at the start
-          of each billing period until you cancel. The free plan is not charged and is not eligible for refunds.
+          Paystack. Your subscription renews automatically at the start of each billing period until you cancel. The
+          free plan is not charged and is not eligible for refunds.
         </p>
       </section>
 
@@ -85,10 +85,9 @@ export default function RefundPolicyPage() {
       <section>
         <h2>5. Failed Payments</h2>
         <p>
-          If a payment fails (for example, an expired card), Paddle may retry the charge. If payment cannot be
-          completed, your paid features may be suspended or your account downgraded to the free plan. A failed
-          payment is not a refund event, and no refund is due for periods that were not successfully paid for. If
-          you believe a failed-payment charge was taken in error, contact us using the procedure in section 7.
+          If a payment fails, your paid features may be suspended or your account downgraded to the free plan. A
+          failed payment is not a refund event, and no refund is due for periods that were not successfully paid for.
+          If you believe a failed-payment charge was taken in error, contact us using the procedure in section 7.
         </p>
       </section>
 
@@ -114,12 +113,11 @@ export default function RefundPolicyPage() {
             duplicate charge or charge after cancellation).
           </li>
           <li>
-            We will review your request and respond within a reasonable timeframe. Because Paddle processes payments
-            as merchant of record, approved refunds are issued through Paddle to your original payment method.
+            We will review your request and respond within a reasonable timeframe. Approved refunds are handled
+            through the original payment method where possible.
           </li>
           <li>
-            If your request is approved, the time for funds to appear depends on your bank or card issuer after
-            Paddle processes the refund.
+            If your request is approved, the time for funds to appear depends on your bank or card issuer.
           </li>
         </ol>
         <p>

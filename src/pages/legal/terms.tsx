@@ -89,22 +89,20 @@ export default function TermsPage() {
           processor) to charge your payment method at the start of each billing period until you cancel. Your
           subscription renews automatically unless cancelled before the renewal date.
         </p>
-        <h3>5.3 Payment processing through Paddle</h3>
+        <h3>5.3 Payment processing</h3>
         <p>
-          Payments are processed by Paddle, our merchant of record and payment processor. When you subscribe, you
-          will be redirected to Paddle&rsquo;s secure checkout. Paddle collects and processes your payment details
-          directly; we do not store your full card details. Paddle&rsquo;s own terms and privacy policy also apply
-          to the payment transaction.
+          Payments are processed securely through Paystack. Payment details are collected by the payment provider;
+          we do not store your full card details. The provider’s terms and privacy policy also apply to the payment
+          transaction.
         </p>
         <h3>5.4 Failed payments</h3>
         <p>
           If a payment fails, your paid features may be suspended or downgraded to the free plan until payment is
-          successfully completed. We may retry failed charges in accordance with Paddle&rsquo;s processes.
+          successfully completed. Any retry attempts are handled by the payment provider.
         </p>
         <h3>5.5 Taxes</h3>
         <p>
-          Prices may be exclusive of taxes where applicable. Paddle calculates and collects applicable taxes on our
-          behalf based on your location.
+          Prices may be exclusive of taxes where applicable. Any applicable taxes will be shown during checkout.
         </p>
       </section>
 

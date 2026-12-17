@@ -39,9 +39,9 @@ export default function PrivacyPolicyPage() {
         </p>
         <h3>2.3 Payment information</h3>
         <p>
-          Payments are processed by Paddle. We do not collect or store your full card details. We receive limited
-          billing information from Paddle, such as your subscription status, plan, billing dates and transaction
-          identifiers, so we can activate and manage your subscription.
+          Payments are processed by Paystack. We do not collect or store your full card details. We receive limited
+          billing information, such as your subscription status, plan, billing dates and transaction identifiers, to
+          activate and manage your subscription.
         </p>
         <h3>2.4 Integration data</h3>
         <p>
@@ -59,7 +59,7 @@ export default function PrivacyPolicyPage() {
         <h2>3. How We Use Your Information</h2>
         <ul>
           <li>To create and manage your account and provide the Service.</li>
-          <li>To process subscriptions and payments through Paddle.</li>
+          <li>To process subscriptions and payments through Paystack.</li>
           <li>To generate AI responses and content you request (see section 5).</li>
           <li>To operate connected integrations and display their data to you.</li>
           <li>To send service-related emails, such as account verification and password resets.</li>
@@ -94,12 +94,11 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section>
-        <h2>6. Payment Processing: Paddle</h2>
+        <h2>6. Payment Processing</h2>
         <p>
-          Paddle acts as merchant of record for subscription payments. When you check out, you are redirected to
-          Paddle&rsquo;s secure checkout where your payment details are collected and processed under Paddle&rsquo;s
-          own privacy policy. We receive confirmation of payment, your plan and subscription identifiers, and billing
-          dates, not your full card number.
+          Paystack processes subscription payments through its secure checkout. Payment details are handled by the
+          payment provider. We receive payment confirmation, plan and subscription identifiers, and billing dates,
+          not your full card number.
         </p>
       </section>
 
@@ -132,7 +131,7 @@ export default function PrivacyPolicyPage() {
             <strong>Supabase</strong>: authentication, database hosting and data storage.
           </li>
           <li>
-            <strong>Paddle</strong>: payment processing and subscription management (merchant of record).
+            <strong>Paystack</strong>: payment processing and subscription management.
           </li>
           <li>
             <strong>Google Gemini and underlying AI model providers</strong>: AI content generation.
@@ -165,8 +164,8 @@ export default function PrivacyPolicyPage() {
         <p>
           We retain your account information and content for as long as your account is active. If you delete your
           account, we will delete or anonymise your personal data within a reasonable period, except where we must
-          retain records for legal, accounting or security purposes (for example billing records held by Paddle).
-          Integration tokens are deleted when you disconnect an integration.
+          retain records for legal, accounting or security purposes. Integration tokens are deleted when you
+          disconnect an integration.
         </p>
         <p>
           <em>
@@ -193,9 +192,9 @@ export default function PrivacyPolicyPage() {
       <section>
         <h2>12. International Transfers</h2>
         <p>
-          Ahbee Agency is based in Nigeria, and our service providers (including Supabase, Paddle, Google Gemini and
-          Vercel) may process data in other countries. By using the Service, you understand that your information may
-          be transferred to and processed in jurisdictions other than your own, where data protection laws may differ.
+          Ahbee Agency is based in Nigeria, and our service providers (including Supabase, Paystack, Google Gemini
+          and Vercel) may process data in other countries. By using the Service, you understand that your information
+          may be transferred to and processed in jurisdictions other than your own, where data protection laws may differ.
         </p>
       </section>
 

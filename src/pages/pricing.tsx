@@ -27,7 +27,7 @@ import {
   CheckCircle2,
   Loader2,
 } from "lucide-react";
-import { PLAN_FEATURES, PLAN_PRICES_NGN, FREE_AI_MONTHLY_LIMIT } from "@/lib/plans";
+import { PLAN_FEATURES, PLAN_PRICES, FREE_AI_MONTHLY_LIMIT } from "@/lib/plans";
 
 type PlanDef = {
   key: PaystackPlanKey;
@@ -45,7 +45,7 @@ const PLANS: PlanDef[] = [
   {
     key: "growth",
     name: "Growth",
-    price: "$10",
+    price: "$5",
     period: "/month",
     description: "Everything in Free, plus premium marketing tools.",
     icon: Rocket,
@@ -54,7 +54,7 @@ const PLANS: PlanDef[] = [
   {
     key: "business_pro",
     name: "Business Pro",
-    price: "$15",
+    price: "$10",
     period: "/month",
     description: "Everything in Free and Growth, plus SEO and visibility tools.",
     icon: Building2,
@@ -225,7 +225,7 @@ export default function PricingPage() {
                   </span>
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {PLAN_PRICES_NGN[plan.key]}/month billed via Paystack
+                  {PLAN_PRICES[plan.key]}/month billed via Paystack
                 </p>
                 <ul className="mt-4 space-y-2 text-sm">
                   {plan.features.map((f) => (

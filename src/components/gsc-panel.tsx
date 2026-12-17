@@ -186,8 +186,8 @@ export function GscPanel() {
           </CardTitle>
           <CardDescription>
             {plan === "growth"
-              ? "Website visibility analysis (Google Search Console) is a Business Pro feature. Upgrade to Business Pro ($15/month) to see clicks, impressions, CTR and rankings here."
-              : "Website visibility analysis is available on Business Pro ($15/month). Upgrade to unlock Search Console visibility data on your dashboard."}
+              ? "Website visibility analysis (Google Search Console) is a Business Pro feature. Upgrade to Business Pro ($10/month) to see clicks, impressions, CTR and rankings here."
+              : "Website visibility analysis is available on Business Pro ($10/month). Upgrade to unlock Search Console visibility data on your dashboard."}
           </CardDescription>
         </CardHeader>
         <CardContent>

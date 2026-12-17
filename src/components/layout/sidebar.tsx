@@ -165,7 +165,7 @@ export function SidebarNav() {
           >
             <Sparkles className="w-4 h-4 shrink-0" />
             <span className="group-data-[collapsible=icon]:hidden text-sm font-medium">
-              Upgrade to Growth ($10/mo)
+              Upgrade to Growth ($5/mo)
             </span>
           </div>
         )}
@@ -181,7 +181,7 @@ export function SidebarNav() {
           >
             <Sparkles className="w-4 h-4 shrink-0" />
             <span className="group-data-[collapsible=icon]:hidden text-sm font-medium">
-              Upgrade to Business Pro ($15/mo)
+              Upgrade to Business Pro ($10/mo)
             </span>
           </div>
         )}

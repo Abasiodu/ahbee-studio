@@ -74,7 +74,7 @@ test("Paystack rejects unsigned webhooks and does not verify an empty payment re
   expect(verify.headers().location).toBe("/pricing?checkout=failed");
 });
 
-for (const [price, link] of [["$10", "https://paystack.shop/pay/ldagtt20mb"], ["$15", "https://paystack.shop/pay/9jlzci12kd"]]) {
+for (const [price, link] of [["$5", "https://paystack.shop/pay/0t29g2whbh"], ["$10", "https://paystack.shop/pay/1mubyrn-tr"]]) {
   test(`the ${price} plan opens its original hosted Paystack page`, async ({ page }) => {
     await signIn(page);
     await page.route(link, (route) => route.fulfill({ status: 200, contentType: "text/plain", body: "Hosted checkout intercepted before payment" }));

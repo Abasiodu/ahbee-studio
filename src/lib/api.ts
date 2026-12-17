@@ -7,7 +7,7 @@ import { FREE_AI_MONTHLY_LIMIT } from "@/lib/plans";
  * Free users always see the friendly free-generations message with the
  * Growth upgrade; paid users see a generic "AI is busy" message.
  */
-export const FREE_AI_LIMIT_MESSAGE = `Your free AI generations have been used up for this month (${FREE_AI_MONTHLY_LIMIT} included on the Free plan). Upgrade to Growth ($10/month) for unlimited AI usage.`;
+export const FREE_AI_LIMIT_MESSAGE = `Your free AI generations have been used up for this month (${FREE_AI_MONTHLY_LIMIT} included on the Free plan). Upgrade to Growth ($5/month) for unlimited AI usage.`;
 export const AI_UNAVAILABLE_MESSAGE =
   "The AI service is busy right now. Please try again in a moment.";
 

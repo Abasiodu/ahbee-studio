@@ -14,8 +14,8 @@ Keep these dashboard-managed pages and URLs unchanged:
 
 | Plan | Hosted checkout | Expected verified charge |
 | --- | --- | --- |
-| Growth | `https://paystack.shop/pay/ldagtt20mb` | NGN 15,000 |
-| Business Pro | `https://paystack.shop/pay/9jlzci12kd` | NGN 22,500 |
+| Growth | `https://paystack.shop/pay/0t29g2whbh` | $5 / NGN 7,500 |
+| Business Pro | `https://paystack.shop/pay/1mubyrn-tr` | $10 / NGN 15,000 |
 
 1. In Paystack Dashboard → **Payment Pages**, open both existing pages. Confirm that each is tied to its intended plan and that a real test-mode or controlled live payment returns the matching Paystack `PLN_…` code from transaction verification. The server does not activate subscriptions using the amount or browser-supplied metadata alone. If these pages do not return plan identifiers, confirm the supported configuration with Paystack while preserving their URLs before relying on automatic fulfilment.
 2. In Paystack Dashboard → **Settings → Preferences → Payment channels**, enable any of Card, Bank Transfer, Bank Account, USSD, QR and Mobile Money that the dashboard offers and that you want to accept. Test both pages with eligible customers. Paystack controls which channels a hosted page actually displays by market, currency, and payment type; enabling a channel does not make it eligible for recurring billing.

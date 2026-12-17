@@ -268,7 +268,7 @@ export default function SEOAudit() {
                 <div className="text-sm text-muted-foreground text-center py-4 space-y-3">
                   <p>
                     SEO audits and improvement recommendations are Business Pro features. Upgrade to
-                    Business Pro ($15/month) to run audits and view saved results.
+                    Business Pro ($10/month) to run audits and view saved results.
                   </p>
                   <Button asChild size="sm">
                     <Link to="/pricing">Upgrade to Business Pro</Link>
@@ -347,7 +347,7 @@ export default function SEOAudit() {
                 <Search className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
                 <h3 className="font-semibold mb-2">SEO audits are a Business Pro feature</h3>
                 <p className="text-muted-foreground max-w-md mx-auto">
-                  Upgrade to Business Pro ($15/month) to run SEO audits, website visibility
+                  Upgrade to Business Pro ($10/month) to run SEO audits, website visibility
                   analysis and get SEO improvement recommendations.
                 </p>
                 <Button asChild className="mt-4">

@@ -4,12 +4,12 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { cancelPaddleSubscription, type PlanKey } from "@/lib/paddle";
 import {
   HOSTED_PAYSTACK_LINKS,
   cancelPaystackSubscription,
+  type PlanKey,
 } from "@/lib/paystack";
-import { PLAN_FEATURES, PLAN_LABELS, PLAN_PRICES_NGN, normalizePlan } from "@/lib/plans";
+import { PLAN_FEATURES, PLAN_LABELS, PLAN_PRICES, normalizePlan } from "@/lib/plans";
 import { useToast } from "@/components/ui/use-toast";
 import {
   Card,
@@ -232,33 +232,6 @@ export default function SettingsPage() {
     window.location.href = HOSTED_PAYSTACK_LINKS[plan];
   };
 
-  const handleCancelSubscription = async () => {
-    if (
-      !window.confirm(
-        "Cancel your subscription? You will keep access until the end of the current billing period, then move to the Free plan."
-      )
-    ) {
-      return;
-    }
-    setCancelling(true);
-    try {
-      await cancelPaddleSubscription();
-      toast({
-        title: "Subscription cancellation scheduled",
-        description:
-          "Your plan stays active until the end of the current period. Paddle will confirm by email.",
-      });
-      void load();
-    } catch (err: any) {
-      toast({
-        title: "Could not cancel subscription",
-        description: err?.message || "Please try again in a moment.",
-        variant: "destructive",
-      });
-    } finally {
-      setCancelling(false);
-    }
-  };
 
   const handleCancelPaystackSubscription = async () => {
     if (
@@ -292,7 +265,6 @@ export default function SettingsPage() {
   const effectivePlan = normalizePlan(subscription?.plan);
   const planLabel = PLAN_LABELS[effectivePlan];
   const isPaidPlan = effectivePlan !== "free";
-  const isPaddle = subscription?.provider === "paddle";
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -328,7 +300,7 @@ export default function SettingsPage() {
                   <p className="mt-1 text-lg font-semibold">{planLabel}</p>
                   {subscription?.provider && (
                     <p className="text-xs text-muted-foreground">
-                      via {subscription.provider}
+                      via {subscription.provider === "paystack" ? "Paystack" : "payment provider"}
                     </p>
                   )}
                 </div>
@@ -371,26 +343,16 @@ export default function SettingsPage() {
                 <div className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
                   <p className="font-medium text-foreground">You are on the Free plan</p>
                   <p className="mt-1">
-                    Upgrade to Growth ($10/month) or Business Pro ($15/month) with secure
+                    Upgrade to Growth ($5/month) or Business Pro ($10/month) with secure
                     Paystack checkout. Your plan activates only after payment
                     is confirmed. Nothing is charged until you complete checkout.
-                  </p>
-                </div>
-              ) : isPaddle ? (
-                <div className="rounded-lg border border-border p-4 text-sm text-muted-foreground">
-                  <p>
-                    Your subscription is managed by {subscription?.provider}. Plan changes
-                    take effect after the provider confirms them, and invoices appear in
-                    your billing history below. Payment-method updates are handled
-                    securely by the provider during checkout.
                   </p>
                 </div>
               ) : (
                 <div className="rounded-lg border border-border p-4 text-sm text-muted-foreground">
                   <p>
-                    Manage your payment method, invoices and subscription through your
-                    payment provider&apos;s billing portal. Plan changes take effect after
-                    the provider confirms them.
+                    Manage your payment method, invoices and subscription through Paystack.
+                    Plan changes take effect after payment is confirmed.
                   </p>
                 </div>
               )}
@@ -405,8 +367,8 @@ export default function SettingsPage() {
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     )}
                     {effectivePlan === "business_pro"
-                      ? `Downgrade to Growth (${PLAN_PRICES_NGN.growth}/mo)`
-                      : `Upgrade to Growth (${PLAN_PRICES_NGN.growth}/mo)`}
+                      ? `Downgrade to Growth (${PLAN_PRICES.growth}/mo)`
+                      : `Upgrade to Growth (${PLAN_PRICES.growth}/mo)`}
                   </Button>
                 )}
                 {effectivePlan !== "business_pro" && (
@@ -419,8 +381,8 @@ export default function SettingsPage() {
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     )}
                     {effectivePlan === "growth"
-                      ? `Upgrade to Business Pro (${PLAN_PRICES_NGN.business_pro}/mo)`
-                      : `Upgrade to Business Pro (${PLAN_PRICES_NGN.business_pro}/mo)`}
+                      ? `Upgrade to Business Pro (${PLAN_PRICES.business_pro}/mo)`
+                      : `Upgrade to Business Pro (${PLAN_PRICES.business_pro}/mo)`}
                   </Button>
                 )}
                 <Button variant="outline" asChild>

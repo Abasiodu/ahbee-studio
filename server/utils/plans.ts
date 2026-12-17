@@ -26,8 +26,8 @@ export function normalizePlan(plan: string | null | undefined): PlanTier {
 export function isPlanActive(row: any): boolean {
   if (!row) return false;
   const status = String(row.status || "").toLowerCase();
-  // past_due keeps access until the paid period ends (Paddle retries the
-  // renewal payment); after that the effective plan falls back to Free.
+  // past_due keeps access until the paid period ends while payment is retried;
+  // after that the effective plan falls back to Free.
   if (status !== "active" && status !== "past_due") return false;
   if (!row.current_period_end) return status === "active";
   return new Date(row.current_period_end).getTime() > Date.now();
@@ -91,8 +91,8 @@ export async function requirePlan(userId: string, minimum: PlanTier): Promise<Pl
       statusCode: 403,
       statusMessage:
         minimum === "business_pro"
-          ? `This feature requires the Business Pro plan ($15/month). Upgrade at /pricing to unlock it.`
-          : `This feature requires the Growth plan ($10/month) or Business Pro. Upgrade at /pricing to unlock it.`,
+          ? `This feature requires the Business Pro plan ($10/month). Upgrade at /pricing to unlock it.`
+          : `This feature requires the Growth plan ($5/month) or Business Pro. Upgrade at /pricing to unlock it.`,
     });
   }
   return plan;
@@ -105,7 +105,7 @@ export async function requirePlan(userId: string, minimum: PlanTier): Promise<Pl
  * The real provider error is logged server-side only.
  */
 export function freeAiLimitMessage(): string {
-  return `Your free AI generations have been used up for this month (${FREE_AI_MONTHLY_LIMIT} included on the Free plan). Upgrade to Growth ($10/month) for unlimited AI usage.`;
+  return `Your free AI generations have been used up for this month (${FREE_AI_MONTHLY_LIMIT} included on the Free plan). Upgrade to Growth ($5/month) for unlimited AI usage.`;
 }
 
 /** Generic AI failure message for paid users (provider details stay in server logs). */

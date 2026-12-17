@@ -46,7 +46,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
 
   // Never touch API traffic or cross-origin requests (Supabase auth/data,
-  // Paystack/Paddle, OAuth callbacks, external images).
+  // Paystack, OAuth callbacks, external images).
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
 
   // Page navigations: network first, cached shell as offline fallback.

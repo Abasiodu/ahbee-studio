@@ -9,8 +9,8 @@ export type PlanKey = "growth" | "business_pro";
  * confirmed server-side by the existing verify/webhook flow.
  */
 export const HOSTED_PAYSTACK_LINKS: Record<PlanKey, string> = {
-  growth: "https://paystack.shop/pay/ldagtt20mb",
-  business_pro: "https://paystack.shop/pay/9jlzci12kd",
+  growth: "https://paystack.shop/pay/0t29g2whbh",
+  business_pro: "https://paystack.shop/pay/1mubyrn-tr",
 };
 
 export type BillingStatus = {

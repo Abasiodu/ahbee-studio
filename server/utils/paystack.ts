@@ -22,19 +22,19 @@ export const PAYSTACK_ALL_CHANNELS = [
 ] as const;
 
 // NGN amounts in kobo (100 kobo = ₦1).
-// Growth: ₦15,000/month (~$10) · Business Pro: ₦22,500/month (~$15)
+// Growth: ₦7,500/month · Business Pro: ₦15,000/month
 export const PLANS = {
   growth: {
     key: "growth" as const,
     name: "Growth",
-    amountKobo: 1500000, // ₦15,000
+    amountKobo: 750000, // ₦7,500
     currency: "NGN",
     interval: "monthly" as const,
   },
   business_pro: {
     key: "business_pro" as const,
     name: "Business Pro",
-    amountKobo: 2250000, // ₦22,500
+    amountKobo: 1500000, // ₦15,000
     currency: "NGN",
     interval: "monthly" as const,
   },
