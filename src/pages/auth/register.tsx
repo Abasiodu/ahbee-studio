@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { AhbeeLogo } from "@/components/ahbee-logo";
 import { supabase } from "@/lib/supabase";
 import {
   Card,
@@ -55,10 +56,8 @@ export default function RegisterPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <Card className="w-full max-w-md shadow-2xl">
         <CardHeader className="text-center">
-          <div className="flex items-center justify-center gap-2 mb-4">
-            <div className="w-10 h-10 rounded-lg bg-orange-500 flex items-center justify-center">
-              <span className="text-white font-bold">A</span>
-            </div>
+          <div className="mb-4 flex items-center justify-center gap-3">
+            <AhbeeLogo alt="" className="h-24 sm:h-28" />
             <span className="text-2xl font-bold tracking-tight">Ahbee AI</span>
           </div>
           <CardTitle>Create an account</CardTitle>

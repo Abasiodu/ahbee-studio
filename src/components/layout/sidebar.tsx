@@ -1,6 +1,7 @@
 "use client";
 
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { AhbeeLogo } from "@/components/ahbee-logo";
 import {
   Sidebar,
   SidebarContent,
@@ -87,11 +88,9 @@ export function SidebarNav() {
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader className="px-4 py-6">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-orange-500 flex items-center justify-center shrink-0">
-            <span className="text-white font-bold text-sm">A</span>
-          </div>
+      <SidebarHeader className="px-4 py-4 group-data-[collapsible=icon]:px-2">
+        <div className="flex items-center gap-2 group-data-[collapsible=icon]:justify-center">
+          <AhbeeLogo className="h-14 group-data-[collapsible=icon]:h-10" />
           <span className="text-xl font-bold tracking-tight text-sidebar-foreground group-data-[collapsible=icon]:hidden">
             Ahbee AI
           </span>

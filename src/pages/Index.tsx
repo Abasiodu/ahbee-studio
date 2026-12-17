@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { AhbeeLogo } from "@/components/ahbee-logo";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { PLAN_FEATURES, PLAN_LABELS, PLAN_PRICES } from "@/lib/plans";
@@ -132,12 +133,10 @@ export default function Index() {
   return (
     <div className="min-h-screen bg-[#FFF9F2] text-stone-900">
       <header className="sticky top-0 z-20 border-b border-orange-900/10 bg-[#FFF9F2]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
-          <Link to="/" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-600 text-base font-bold text-white">
-              A
-            </span>
-            <span className="text-lg font-bold tracking-tight">Ahbee AI</span>
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-3 py-4 sm:px-5">
+          <Link to="/" className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            <AhbeeLogo alt="" className="h-12 sm:h-14" />
+            <span className="whitespace-nowrap text-base font-bold tracking-tight sm:text-lg">Ahbee AI</span>
           </Link>
           <nav className="flex items-center gap-2 sm:gap-3">
             <Link
