@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
 import {
   fetchChatRooms,
@@ -91,6 +92,18 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
 
   useEffect(() => {
     void loadAll();
+  }, [loadAll]);
+
+  useEffect(() => {
+    const channel = supabase
+      .channel("chat-room-list")
+      .on("postgres_changes", { event: "*", schema: "public", table: "chat_rooms" }, () => {
+        void loadAll();
+      })
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
   }, [loadAll]);
 
   const handleDeleteRoom = async (room: ChatRoom) => {

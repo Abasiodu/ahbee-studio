@@ -522,6 +522,9 @@ export async function createChatRoom(
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
 
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) throw new Error("Sign in again to create a channel.");
+
   const { data, error } = await supabase
     .from("chat_rooms")
     .insert({
@@ -530,6 +533,7 @@ export async function createChatRoom(
       description,
       image_url: imageUrl,
       is_default: false,
+      created_by: user.id,
       visibility,
       membership_policy: membershipPolicy,
       member_posting: memberPosting,
