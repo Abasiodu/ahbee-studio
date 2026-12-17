@@ -10,7 +10,14 @@
  */
 
 const CACHE_NAME = "ahbee-ai-v1";
-const APP_SHELL = ["/index.html", "/manifest.webmanifest", "/favicon.svg"];
+const APP_SHELL = [
+  "/index.html",
+  "/manifest.webmanifest",
+  "/favicon.svg",
+  "/icons/icon-192.svg",
+  "/icons/icon-512.svg",
+  "/icons/icon-maskable-512.svg",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
