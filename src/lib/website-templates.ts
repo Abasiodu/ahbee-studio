@@ -52,7 +52,6 @@ export interface SiteDesign {
   plugins?: SitePlugin[];
   whatsapp?: string;
   contactEmail?: string;
-  socialLinks?: { linkedin?: string; instagram?: string; behance?: string; github?: string };
   mediaSlots?: import("./website-media").WebsiteMediaSlot[];
 }
 
@@ -561,51 +560,6 @@ const seeds: TemplateSeed[] = [
 ];
 
 export const websiteTemplates: WebsiteTemplate[] = seeds.map(makeTemplate);
-
-const minimalPortfolio = websiteTemplates.find((template) => template.id === "portfolio-minimal");
-if (minimalPortfolio) {
-  const portfolioVariants = [
-    {
-      id: "portfolio-editorial",
-      name: "Portfolio Editorial",
-      description: "A warm editorial portfolio for writers, consultants and independent professionals.",
-      primary: "#3B2F2F", accent: "#B46A4B", background: "#FBF7F1",
-      heading: "Thoughtful work. Measurable impact.", intro: "Independent consultant partnering with teams to turn complex challenges into clear, lasting results.",
-      workHeading: "Selected achievements", workItems: ["Led a team-wide strategy that improved delivery times by 32%", "Published research featured in leading industry journals", "Built a cross-functional programme adopted across 4 markets"], font: FONT_SERIF,
-    },
-    {
-      id: "portfolio-creative",
-      name: "Portfolio Creative",
-      description: "A bold, image-forward portfolio for creative professionals and visual storytellers.",
-      primary: "#172554", accent: "#F97316", background: "#F4F7FB",
-      heading: "Ideas made visible.", intro: "Multidisciplinary creative bringing brand, digital and moving-image projects to life.",
-      workHeading: "Featured projects", workItems: ["Identity system for a culture-led start-up", "Campaign film reaching audiences in 12 countries", "Digital experience recognised for accessible design"], font: FONT_SANS,
-    },
-  ];
-  for (const variant of portfolioVariants) {
-    const variantDesign = cloneDesign(minimalPortfolio.design);
-    variantDesign.theme = { ...variantDesign.theme, primary: variant.primary, accent: variant.accent, background: variant.background, font: variant.font };
-    const home = variantDesign.pages[0];
-    if (home) {
-      const hero = home.sections.find((section) => section.type === "hero");
-      if (hero) { hero.heading = variant.heading; hero.subheading = variant.intro; }
-      const about = home.sections.find((section) => section.type === "about");
-      if (about) { about.heading = "Profile & experience"; about.body = "Introduce yourself, share your professional background, qualifications and the approach you bring to every project."; }
-      const skills = home.sections.find((section) => section.type === "services");
-      if (skills) { skills.heading = "Skills & qualifications"; skills.items = ["Strategic thinking", "Project leadership", "Professional certification", "Clear communication"]; }
-      const work = home.sections.find((section) => section.type === "portfolio");
-      if (work) { work.heading = variant.workHeading; work.items = variant.workItems; }
-      const gallery = home.sections.find((section) => section.type === "gallery");
-      if (gallery) { gallery.heading = "Work in pictures"; gallery.items = ["Project image one", "Project image two", "Project video or image"]; }
-      const stats = home.sections.find((section) => section.type === "stats");
-      if (stats) { stats.heading = "Experience & milestones"; stats.items = ["8+ years experience", "35+ projects delivered", "3 industry awards"]; }
-    }
-    websiteTemplates.push({
-      id: variant.id, name: variant.name, category: "Portfolio", description: variant.description,
-      palette: { primary: variant.primary, accent: variant.accent, background: variant.background }, design: variantDesign,
-    });
-  }
-}
 
 export function getTemplate(id: string | null | undefined): WebsiteTemplate | undefined {
   return websiteTemplates.find((t) => t.id === id);
