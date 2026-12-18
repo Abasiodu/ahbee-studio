@@ -5,8 +5,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { callAIStream, toUserFacingAiMessage } from "@/lib/api";
 import { AiText } from "@/components/ai-text";
-import { getGscStatus, getGscData } from "@/lib/gsc";
-import { isAdminEmail } from "@/lib/admin";
 import { listActiveAds } from "@/lib/advertisements";
 import { AdCard, type AdItem } from "@/components/ad-card";
 import { useSubscription } from "@/hooks/useSubscription";
@@ -22,7 +20,6 @@ import {
   Check,
   Trash2,
   PanelLeftOpen,
-  Search,
 } from "lucide-react";
 
 const suggestedPrompts = [
@@ -38,8 +35,7 @@ type ChatMessage = { role: string; content: string };
 
 export default function AIAssistant() {
   const { user } = useAuth();
-  const { loading: planLoading, hasFeature } = useSubscription();
-  const canUseVisibility = hasFeature("website_visibility");
+  const { loading: planLoading } = useSubscription();
   const [conversations, setConversations] = useState<any[]>([]);
   const [activeConversation, setActiveConversation] = useState<any | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -48,9 +44,6 @@ export default function AIAssistant() {
   const [loadingConversations, setLoadingConversations] = useState(true);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [showListMobile, setShowListMobile] = useState(false);
-  const [gscConnected, setGscConnected] = useState(false);
-  const [gscProperty, setGscProperty] = useState<string | null>(null);
-  const [analysingGsc, setAnalysingGsc] = useState(false);
   const [sponsoredAds, setSponsoredAds] = useState<AdItem[]>([]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -79,20 +72,6 @@ export default function AIAssistant() {
   useEffect(() => {
     if (!user || planLoading) return;
     loadConversations();
-    (async () => {
-      // Search Console visibility context is Business Pro only, and
-      // integrations are locked for non-admins while setup is finished.
-      if (!canUseVisibility || !isAdminEmail(user?.email)) return;
-      try {
-        const s = await getGscStatus();
-        if (s?.status === "connected" && s?.property_id) {
-          setGscConnected(true);
-          setGscProperty(s.property_name || s.property_id);
-        }
-      } catch {
-        // GSC status is optional context — ignore failures here.
-      }
-    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, planLoading]);
 
@@ -185,31 +164,6 @@ export default function AIAssistant() {
       try {
         const apiMessages = history.map((m) => ({ role: m.role, content: m.content }));
 
-        // If the user asks about their Search Console data, fetch the real
-        // numbers first and give them to the AI as context.
-        const wantsGsc = /search console|gsc|clicks|impressions|\bctr\b|rankings?|search performance/i.test(text);
-        if (wantsGsc && gscConnected && canUseVisibility) {
-          try {
-            const gsc = await getGscData();
-            const fmtRow = (r: any) =>
-              `${r.key}: clicks ${r.clicks}, impressions ${r.impressions}, CTR ${(r.ctr * 100).toFixed(2)}%, avg position ${r.position ? r.position.toFixed(1) : "n/a"}`;
-            const context = [
-              `Real Google Search Console data for property "${gsc.property}" (${gsc.startDate} to ${gsc.endDate}):`,
-              `Totals: clicks ${gsc.totals.clicks}, impressions ${gsc.totals.impressions}, CTR ${(gsc.totals.ctr * 100).toFixed(2)}%, average position ${gsc.totals.position ? gsc.totals.position.toFixed(1) : "n/a"}.`,
-              "Top queries:",
-              ...gsc.topQueries.slice(0, 15).map(fmtRow),
-              "Top pages:",
-              ...gsc.topPages.slice(0, 15).map(fmtRow),
-              "Analyse this data and give specific, actionable SEO recommendations based only on these figures.",
-            ].join("\n");
-            apiMessages.unshift({
-              role: "system",
-              content: `You are Ahbee AI, a marketing analyst. Use the following real Search Console data when answering:\n\n${context}`,
-            });
-          } catch {
-            // Fall through to a normal answer without GSC context.
-          }
-        }
 
         // Stream the reply so it appears instantly, word by word.
         setMessages([...history, { role: "assistant", content: "" }]);
@@ -259,18 +213,6 @@ export default function AIAssistant() {
     [input, messages, user, loading]
   );
 
-  const analyseSearchConsole = async () => {
-    if (analysingGsc || loading || !canUseVisibility) return;
-    setAnalysingGsc(true);
-    try {
-      await sendMessage(
-        undefined,
-        "Analyse my Google Search Console data and give me specific SEO recommendations based on the real numbers."
-      );
-    } finally {
-      setAnalysingGsc(false);
-    }
-  };
 
   const copyMessage = async (content: string, idx: number) => {
     try {
@@ -396,26 +338,6 @@ export default function AIAssistant() {
             </Button>
           </div>
 
-          {gscConnected && canUseVisibility && (
-            <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-border bg-muted/30">
-              <span className="text-xs text-muted-foreground">
-                Search Console connected{gscProperty ? `: ${gscProperty}` : ""}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={analyseSearchConsole}
-                disabled={analysingGsc || loading}
-              >
-                {analysingGsc || loading ? (
-                  <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                ) : (
-                  <Search className="w-3.5 h-3.5 mr-1.5" />
-                )}
-                Analyse Search Console data
-              </Button>
-            </div>
-          )}
 
           {!activeConversation && messages.length === 0 ? (
             <div className="flex-1 flex flex-col min-h-0">

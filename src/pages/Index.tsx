@@ -14,7 +14,6 @@ import {
   Mail,
   Globe,
   BarChart3,
-  Plug,
   Megaphone,
   Check,
   Sparkles,
@@ -48,7 +47,7 @@ const tools = [
   {
     icon: Mail,
     title: "Email Marketing",
-    text: "Draft campaigns with help from the assistant, then send through your own Sender, Brevo or MailerLite account when you are ready.",
+    text: "Draft and organize email campaigns with help from the assistant, all in one place.",
     href: "/email-marketing",
   },
   {
@@ -63,13 +62,7 @@ const tools = [
     text: "A simple list of the businesses you look after, with notes and contact details close at hand.",
     href: "/clients",
   },
-  {
-    icon: Plug,
-    title: "Integrations",
-    text: "Connect Google, Facebook, Instagram, TikTok and LinkedIn with one sign in each. Your keys and tokens stay on the server.",
-    href: "/integrations",
-  },
-];
+ ];
 
 const sampleAds: AdItem[] = [
   {
@@ -253,7 +246,7 @@ export default function Index() {
         <section className="mx-auto max-w-6xl px-5 py-16">
           <div className="grid gap-10 lg:grid-cols-2">
             <div>
-              <h2 className="text-3xl font-bold tracking-tight">Websites that start finished</h2>
+              <h2 className="text-3xl font-bold tracking-tight">Create a professional portfolio website to showcase your work.</h2>
               <p className="mt-3 leading-relaxed text-stone-600">
                 Every template now opens with five pages and ten sections on each page. Home, About,
                 Services, Work and Contact are already there, with room to add your own pages and
@@ -292,13 +285,6 @@ export default function Index() {
                 </p>
               </div>
               {shownAds[1] && <AdCard ad={shownAds[1]} className="bg-white" />}
-              <div className="rounded-3xl border border-stone-200 bg-white p-6 text-sm leading-relaxed text-stone-600">
-                <p className="font-semibold text-stone-900">Simple sign in for connections</p>
-                <p className="mt-2">
-                  Click Connect, choose Google, Facebook, Instagram, TikTok, LinkedIn or email, and
-                  sign in there. No forms to fill in here, and no waiting for approvals.
-                </p>
-              </div>
             </div>
           </div>
         </section>
@@ -308,7 +294,7 @@ export default function Index() {
             <div className="max-w-2xl">
               <h2 className="text-3xl font-bold tracking-tight">Simple pricing</h2>
               <p className="mt-3 text-stone-600">
-                Start free. Upgrade when you need more room for campaigns, connections and reports.
+                Start free. Upgrade when you need more room for campaigns and reports.
               </p>
             </div>
             <div className="mt-10 grid gap-4 md:grid-cols-3">
@@ -354,8 +340,7 @@ export default function Index() {
           <div className="rounded-3xl bg-stone-900 px-6 py-10 text-center text-white sm:px-10">
             <h2 className="text-3xl font-bold tracking-tight">Bring your next campaign to life</h2>
             <p className="mx-auto mt-3 max-w-xl text-stone-300">
-              Create an account, connect the tools you already use, and let the assistant help with
-              the first draft.
+              Create an account and let the assistant help you get your next campaign started.
             </p>
             <Link
               to="/auth/register"

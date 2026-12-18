@@ -23,7 +23,6 @@ import {
   Settings,
   LogOut,
   Globe,
-  Plug,
   Lock,
   Sparkles,
   Megaphone,
@@ -32,7 +31,6 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
-import { isAdminEmail } from "@/lib/admin";
 import { useSubscription } from "@/hooks/useSubscription";
 import {
   FEATURE_MIN_PLAN,
@@ -57,7 +55,6 @@ const navigation: NavItem[] = [
   { title: "Website Builder", url: "/website-builder", icon: Globe },
   { title: "Email Marketing", url: "/email-marketing", icon: Mail, feature: "email_marketing" },
   { title: "Reports", url: "/reports", icon: BarChart3 },
-  { title: "Integrations", url: "/integrations", icon: Plug, feature: "integrations" },
   { title: "Ahbee Advertising", url: "/brand-spotlight", icon: Megaphone, feature: "brand_spotlight" },
   { title: "Chat Room", url: "/chat", icon: MessageCircle, feature: "community_chat" },
   { title: "Referrals", url: "/referrals", icon: Gift, feature: "referrals" },
@@ -74,11 +71,7 @@ function requiredPlanLabel(feature?: FeatureKey): string | null {
 export function SidebarNav() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { signOut, user } = useAuth();
-  // TEMPORARY: integrations are locked for non-admins while setup is
-  // finished (see src/lib/admin.ts). The nav item shows "Soon" instead
-  // of the plan lock for regular users.
-  const isAdmin = isAdminEmail(user?.email);
+  const { signOut } = useAuth();
   const { plan, loading: planLoading, hasFeature } = useSubscription();
 
   const handleSignOut = async () => {
@@ -102,25 +95,14 @@ export function SidebarNav() {
           <SidebarMenu>
             {navigation.map((item) => {
               const isActive = location.pathname === item.url;
-              const integrationsLocked = item.url === "/integrations" && !isAdmin;
-              const locked =
-                !integrationsLocked &&
-                !planLoading &&
-                !!item.feature &&
-                !hasFeature(item.feature);
+              const locked = !planLoading && !!item.feature && !hasFeature(item.feature);
               const requiredLabel = locked ? requiredPlanLabel(item.feature) : null;
               return (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton
                     asChild
                     isActive={isActive}
-                    tooltip={
-                      integrationsLocked
-                        ? `${item.title}: coming soon`
-                        : locked && requiredLabel
-                          ? `${item.title}: ${requiredLabel} plan`
-                          : item.title
-                    }
+                    tooltip={locked && requiredLabel ? `${item.title}: ${requiredLabel} plan` : item.title}
                   >
                     <Link
                       to={item.url}
@@ -130,18 +112,11 @@ export function SidebarNav() {
                       <span className="group-data-[collapsible=icon]:hidden flex-1">
                         {item.title}
                       </span>
-                      {integrationsLocked ? (
-                        <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-orange-500">
-                          <Lock className="w-3 h-3 shrink-0" />
-                          <span className="group-data-[collapsible=icon]:hidden">Soon</span>
+                      {locked && (
+                        <span className="group-data-[collapsible=icon]:hidden flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-orange-500">
+                          <Lock className="w-3 h-3" />
+                          {requiredLabel}
                         </span>
-                      ) : (
-                        locked && (
-                          <span className="group-data-[collapsible=icon]:hidden flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-orange-500">
-                            <Lock className="w-3 h-3" />
-                            {requiredLabel}
-                          </span>
-                        )
                       )}
                     </Link>
                   </SidebarMenuButton>

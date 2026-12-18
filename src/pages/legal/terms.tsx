@@ -30,8 +30,7 @@ export default function TermsPage() {
         <p>
           Ahbee AI is a subscription-based software platform that provides AI-assisted digital marketing and agency
           management tools, which may include an AI marketing assistant, content generation, SEO audit tools,
-          client management, a website builder, email marketing tools, marketing reports, and integrations with
-          third-party services.
+          client management, a website builder, email marketing tools and marketing reports.
         </p>
         <p>
           We may add, modify, suspend or discontinue features of the Service at any time. Features available to you

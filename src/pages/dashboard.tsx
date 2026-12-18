@@ -5,7 +5,6 @@ import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { formatRelativeDate, cn } from "@/lib/utils";
-import { GscPanel } from "@/components/gsc-panel";
 import { useSubscription } from "@/hooks/useSubscription";
 import { PLAN_LABELS, PLAN_PRICES } from "@/lib/plans";
 import {
@@ -295,8 +294,6 @@ export default function Dashboard() {
         ))}
       </div>
 
-      <GscPanel />
-
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2">
           <CardHeader>
@@ -402,8 +399,7 @@ export default function Dashboard() {
         )}
         {plan === "free" && (
           <p className="mt-3 text-sm text-muted-foreground">
-            Premium email marketing and marketing integrations are {PLAN_LABELS.growth} features (
-            {PLAN_PRICES.growth}/month).{" "}
+            Premium email marketing is a {PLAN_LABELS.growth} feature ({PLAN_PRICES.growth}/month).{" "}
             <Link to="/pricing" className="font-medium text-orange-600 hover:underline">
               Upgrade to {PLAN_LABELS.growth}
             </Link>

@@ -18,7 +18,6 @@ const pageTitles: Record<string, string> = {
   "/website-builder": "Website Builder",
   "/email-marketing": "Email Marketing",
   "/reports": "Marketing Reports",
-  "/integrations": "Integrations",
   "/profile": "Profile",
   "/settings": "Settings",
   "/pricing": "Pricing",

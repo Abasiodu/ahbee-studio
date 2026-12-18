@@ -22,8 +22,7 @@ export function UpgradeBanner() {
         <p className="text-sm">
           <span className="font-semibold">You are on the Free plan.</span>{" "}
           <span className="text-muted-foreground">
-            Upgrade to Growth ({PLAN_PRICES.growth}/month) for premium email marketing and
-            marketing integrations.
+            Upgrade to Growth ({PLAN_PRICES.growth}/month) for premium email marketing.
           </span>
         </p>
       </div>

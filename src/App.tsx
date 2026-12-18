@@ -17,7 +17,6 @@ import ReferralsPage from "./pages/referrals";
 import { ChatLayout } from "@/components/chat/ChatLayout";
 import EmailMarketing from "./pages/email-marketing";
 import ReportsPage from "./pages/reports";
-import IntegrationsPage from "./pages/integrations";
 import LoginPage from "./pages/auth/login";
 import RegisterPage from "./pages/auth/register";
 import ResetPasswordPage from "./pages/auth/reset-password";
@@ -111,7 +110,6 @@ const App = () => (
             <Route path="/chat" element={<PlanRoute feature="community_chat"><ChatLayout /></PlanRoute>} />
             <Route path="/email-marketing" element={<PlanRoute feature="email_marketing"><EmailMarketing /></PlanRoute>} />
             <Route path="/reports" element={<ReportsPage />} />
-            <Route path="/integrations" element={<PlanRoute feature="integrations"><IntegrationsPage /></PlanRoute>} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/pricing" element={<PricingPage />} />

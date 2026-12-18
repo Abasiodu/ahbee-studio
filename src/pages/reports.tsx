@@ -268,13 +268,9 @@ export default function ReportsPage() {
                   className="w-full p-2 border rounded-lg bg-input"
                 >
                   <option value="manual">Manual Entry</option>
-                  <option value="google_analytics">Google Analytics (connected)</option>
-                  <option value="facebook_ads">Facebook Ads (connected)</option>
                 </select>
                 <p className="text-xs text-muted-foreground">
-                  {form.dataSource === "manual"
-                    ? "Figures entered manually by you."
-                    : "Only choose this if you have connected that platform in Integrations and copied its figures here."}
+                  Enter the figures you want to include in this report.
                 </p>
               </div>
 
@@ -538,9 +534,7 @@ export default function ReportsPage() {
       <div className="bg-muted rounded-lg p-4">
         <h3 className="font-semibold mb-2">Data Source Notes</h3>
         <p className="text-sm text-muted-foreground">
-          Reports with "Manual Entry" data source contain figures you entered yourself. Reports
-          with connected data sources pull from integrated analytics platforms. AI explanations
-          are generated using Gemini and apply to both manual and connected data.
+          Reports contain figures you entered yourself. AI explanations are generated using Gemini.
         </p>
       </div>
     </div>

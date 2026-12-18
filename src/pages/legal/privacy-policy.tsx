@@ -43,13 +43,7 @@ export default function PrivacyPolicyPage() {
           billing information, such as your subscription status, plan, billing dates and transaction identifiers, to
           activate and manage your subscription.
         </p>
-        <h3>2.4 Integration data</h3>
-        <p>
-          If you connect a third-party service (for example Google Search Console), we store the access tokens and
-          account identifiers needed to operate that connection, and the data retrieved through it (such as website
-          search performance data) for display in the Service.
-        </p>
-        <h3>2.5 Communications</h3>
+        <h3>2.4 Communications</h3>
         <p>
           If you contact us by email or through the Service, we collect the contents of your message and our replies.
         </p>
@@ -61,7 +55,6 @@ export default function PrivacyPolicyPage() {
           <li>To create and manage your account and provide the Service.</li>
           <li>To process subscriptions and payments through Paystack.</li>
           <li>To generate AI responses and content you request (see section 5).</li>
-          <li>To operate connected integrations and display their data to you.</li>
           <li>To send service-related emails, such as account verification and password resets.</li>
           <li>To secure the Service, prevent abuse, and enforce our Terms.</li>
           <li>To improve the Service and understand how features are used.</li>
@@ -137,9 +130,6 @@ export default function PrivacyPolicyPage() {
             <strong>Google Gemini and underlying AI model providers</strong>: AI content generation.
           </li>
           <li>
-            <strong>Google</strong>: optional Google Search Console integration, only if you connect it.
-          </li>
-          <li>
             <strong>Vercel</strong>: application hosting and delivery.
           </li>
         </ul>
@@ -164,8 +154,7 @@ export default function PrivacyPolicyPage() {
         <p>
           We retain your account information and content for as long as your account is active. If you delete your
           account, we will delete or anonymise your personal data within a reasonable period, except where we must
-          retain records for legal, accounting or security purposes. Integration tokens are deleted when you
-          disconnect an integration.
+          retain records for legal, accounting or security purposes.
         </p>
         <p>
           <em>

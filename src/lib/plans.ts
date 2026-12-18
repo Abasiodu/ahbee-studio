@@ -32,7 +32,6 @@ export type FeatureKey =
   | "website_builder"
   | "ai_usage"
   | "email_marketing"
-  | "integrations"
   | "connected_accounts"
   | "unified_dashboard"
   | "ai_assistant"
@@ -44,7 +43,6 @@ export type FeatureKey =
   | "referrals";
 
 // Temporary launch mode: all plan-gated features are open to every plan.
-// Integrations remain restricted to admins in the integrations page and sidebar.
 export const FEATURE_MIN_PLAN: Record<FeatureKey, PlanTier> = {
   website_builder: "free",
   ai_usage: "free",
@@ -52,7 +50,6 @@ export const FEATURE_MIN_PLAN: Record<FeatureKey, PlanTier> = {
   unified_dashboard: "free",
   connected_accounts: "free",
   email_marketing: "free",
-  integrations: "free",
   seo_audits: "free",
   website_visibility: "free",
   seo_recommendations: "free",
@@ -68,7 +65,6 @@ export const FEATURE_LABELS: Record<FeatureKey, string> = {
   unified_dashboard: "Dashboard",
   connected_accounts: "Clients",
   email_marketing: "Premium email marketing",
-  integrations: "Marketing integrations",
   seo_audits: "SEO audits",
   website_visibility: "Website visibility analysis",
   seo_recommendations: "SEO improvement recommendations",
@@ -90,7 +86,6 @@ export const PLAN_FEATURES: Record<PlanTier, string[]> = {
   growth: [
     "Unlimited AI usage",
     "Premium email marketing",
-    "Marketing integrations",
     "Community chat room",
     "Referral program: make money with Ahbee AI",
   ],

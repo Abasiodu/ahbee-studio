@@ -383,18 +383,8 @@ export default function EmailMarketing() {
               </div>
 
               <p className="text-xs text-muted-foreground">
-                Emails are not sent automatically. Connect your Sender, Brevo or MailerLite
-                account in Integrations and approve sending before anything is delivered.
+                Email campaigns can be drafted and saved here. Sending campaigns is not available.
               </p>
-              <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
-                <p className="font-medium text-foreground">New to API keys?</p>
-                <p className="mt-1">
-                  An API key is like a private password for sending email through your own account.
-                  Copy it from Sender, Brevo or MailerLite settings, paste it once in Integrations,
-                  and Ahbee AI will check it and keep it encrypted. You stay in control because
-                  nothing sends until you approve it.
-                </p>
-              </div>
 
               <div className="flex gap-2">
                 <Button
@@ -508,8 +498,7 @@ export default function EmailMarketing() {
             </CardContent>
             <CardFooter>
               <p className="text-xs text-muted-foreground">
-                Campaigns are saved as drafts or ready. Actual email delivery requires a
-                connected Sender, Brevo or MailerLite account and your explicit approval.
+                Campaigns are saved in your account and are not sent from Ahbee AI.
               </p>
             </CardFooter>
           </Card>
