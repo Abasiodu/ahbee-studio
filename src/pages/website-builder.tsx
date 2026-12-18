@@ -436,9 +436,9 @@ export default function WebsiteBuilder() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Website Builder</h1>
+          <h1 className="text-2xl font-bold">Create a professional portfolio website to showcase your work.</h1>
           <p className="text-muted-foreground">
-            Create beautiful websites from templates. No code needed.
+            Choose a polished template, add your profile and work, preview on any screen, then publish a shareable portfolio link.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -781,6 +781,10 @@ export default function WebsiteBuilder() {
                     <Label>Contact email (optional)</Label>
                     <Input value={design.contactEmail || ""} onChange={(e) => updateDesign((d) => { d.contactEmail = e.target.value || undefined; })} placeholder="hello@yourbusiness.com" />
                   </div>
+                  <div className="space-y-2">
+                    <Label>Social links (one per line: name | URL)</Label>
+                    <Textarea value={(design.socialLinks || []).join("\n")} onChange={(e) => updateDesign((d) => { d.socialLinks = e.target.value.split("\n").map((line) => line.trim()).filter(Boolean); })} placeholder={"Instagram | https://instagram.com/yourname\nLinkedIn | https://linkedin.com/in/yourname"} />
+                  </div>
                 </CardContent>
               </Card>
 
@@ -919,6 +923,12 @@ export default function WebsiteBuilder() {
                             <div className="space-y-1">
                               <Label className="text-xs">Main text</Label>
                               <Textarea value={section.body || ""} onChange={(e) => updateSectionField(section.id, "body", e.target.value)} className="min-h-[72px]" placeholder="Write the main text here" />
+                            </div>
+                          )}
+                          {(section.type === "hero" || section.type === "about") && (
+                            <div className="space-y-1">
+                              <Label className="text-xs">Profile or section image URL</Label>
+                              <Input value={section.imageUrl || ""} onChange={(e) => updateSectionField(section.id, "imageUrl", e.target.value)} placeholder="https://…" />
                             </div>
                           )}
                           {(section.type === "services" || section.type === "portfolio" || section.type === "features" || section.type === "process" || section.type === "team" || section.type === "pricing" || section.type === "stats" || section.type === "gallery" || section.type === "testimonials" || section.type === "faq") && (

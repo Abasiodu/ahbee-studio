@@ -52,6 +52,7 @@ export interface SiteDesign {
   plugins?: SitePlugin[];
   whatsapp?: string;
   contactEmail?: string;
+  socialLinks?: string[];
   mediaSlots?: import("./website-media").WebsiteMediaSlot[];
 }
 
@@ -559,7 +560,37 @@ const seeds: TemplateSeed[] = [
   },
 ];
 
-export const websiteTemplates: WebsiteTemplate[] = seeds.map(makeTemplate);
+const portfolioBase = seeds.find((seed) => seed.id === "portfolio-minimal")!;
+const portfolioTemplates = [
+  {
+    ...portfolioBase,
+    id: "portfolio-editorial",
+    name: "Portfolio Editorial",
+    description: "An editorial-style portfolio for creatives, consultants and independent professionals.",
+    primary: "#173B35",
+    accent: "#D58B55",
+    background: "#F8F5EF",
+    heroHeading: "Your name, your craft, your next chapter",
+    heroSub: "A thoughtful introduction to who you are and the work you do best.",
+    aboutHeading: "A little about me",
+    workHeading: "Selected projects",
+  },
+  {
+    ...portfolioBase,
+    id: "portfolio-bold",
+    name: "Portfolio Bold",
+    description: "A bright, confident portfolio that puts standout projects and achievements first.",
+    primary: "#30205C",
+    accent: "#F26B4F",
+    background: "#FFF9F2",
+    heroHeading: "Making ideas impossible to ignore",
+    heroSub: "Introduce your expertise, show your strongest work and make it easy to connect.",
+    aboutHeading: "Meet the creator",
+    workHeading: "Featured work and achievements",
+  },
+];
+
+export const websiteTemplates: WebsiteTemplate[] = [...seeds, ...portfolioTemplates].map(makeTemplate);
 
 export function getTemplate(id: string | null | undefined): WebsiteTemplate | undefined {
   return websiteTemplates.find((t) => t.id === id);
