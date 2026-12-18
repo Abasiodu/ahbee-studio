@@ -106,6 +106,12 @@ export function SiteRenderer({
           Built with Ahbee AI © {new Date().getFullYear()}
           {design.contactEmail ? ` · ${design.contactEmail}` : ""}
         </p>
+        {design.socialLinks && <div className="mt-3 flex flex-wrap justify-center gap-4 text-sm">
+          {Object.entries(design.socialLinks).filter(([, url]) => url).map(([network, url]) => {
+            const href = url!.startsWith("http://") || url!.startsWith("https://") ? url! : `https://${url}`;
+            return <a key={network} href={href} target="_blank" rel="noopener noreferrer" className="capitalize underline underline-offset-4">{network}</a>;
+          })}
+        </div>}
       </footer>
 
       {showWhatsapp && (
