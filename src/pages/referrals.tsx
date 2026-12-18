@@ -31,7 +31,7 @@ export default function ReferralsPage() {
       supabase.rpc("is_chat_admin_verified"), supabase.from("referral_codes").select("code, owner_id, label, active").order("code"),
       supabase.rpc("referral_report", { report_limit: 500 }), supabase.rpc("referral_totals"),
     ]);
-    if (admin.error || codes.error || report.error || totals.error) throw new Error("Could not load referrals");
+    if (admin.error || codes.error || report.error || totals.error) throw new Error("Could not load affiliates");
     return { admin: admin.data === true, codes: codes.data as Code[], report: report.data as Referral[], totals: totals.data as Totals[] };
   } });
   const codes = (data?.codes || []).filter((code) => `${code.code} ${code.label} ${code.owner_id}`.toLowerCase().includes(filter.trim().toLowerCase()));
@@ -57,7 +57,7 @@ export default function ReferralsPage() {
     if (!owner || !/^[A-Z0-9]{4,32}$/.test(newCode)) return;
     setBusy(true);
     const { error } = await supabase.from("referral_codes").insert({ code: newCode, owner_id: owner.id, label: owner.email });
-    setStatus(error ? (error.code === "23505" ? "That code is already in use." : "Could not issue this referral code.") : "Referral code issued.");
+    setStatus(error ? (error.code === "23505" ? "That code is already in use." : "Could not issue this affiliate code.") : "Affiliate code issued.");
     if (!error) { setNewCode(""); setOwner(undefined); setOwners([]); await cache.invalidateQueries({ queryKey: key }); }
     setBusy(false);
   }
@@ -67,17 +67,17 @@ export default function ReferralsPage() {
     const url = URL.createObjectURL(new Blob([body], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "ahbee-referral-history.csv";
+    link.download = "ahbee-affiliate-history.csv";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return <div className="mx-auto max-w-5xl space-y-6">
-    <header><h1 className="flex items-center gap-2 text-3xl font-bold"><Gift className="text-primary" /> Make money on Ahbee AI</h1><p className="mt-2 text-muted-foreground">Share your referral link, invite people to Ahbee AI, and track registrations and paid referrals.</p></header>
+    <header><h1 className="flex items-center gap-2 text-3xl font-bold"><Gift className="text-primary" /> Make money on Ahbee AI</h1><p className="mt-2 text-muted-foreground">Share your affiliate link, invite people to Ahbee AI, and track registrations and paid affiliates.</p></header>
     {status && <p role="status" className="rounded-lg border px-4 py-2 text-sm">{status}</p>}
-    {isPending && <p>Loading referrals…</p>}{isError && <p role="alert">Could not load referrals. Refresh and try again.</p>}
+    {isPending && <p>Loading affiliates…</p>}{isError && <p role="alert">Could not load affiliates. Refresh and try again.</p>}
     {data?.admin && user && <><AdminPlatformOverview userId={user.id} /><ModerationQueue userId={user.id} /></>}
-    {data?.admin && <Card><CardHeader><CardTitle>Referral management</CardTitle></CardHeader><CardContent>
+    {data?.admin && <Card><CardHeader><CardTitle>Affiliate management</CardTitle></CardHeader><CardContent>
       <form className="space-y-3" onSubmit={create}>
         <Label htmlFor="referral-owner-search">Find a user by email</Label>
         <div className="flex gap-2"><Input id="referral-owner-search" value={keyword} onChange={(event) => { setKeyword(event.target.value); setOwner(undefined); setOwners([]); }} /><Button type="button" variant="outline" onClick={search} disabled={keyword.trim().length < 2}>Find user</Button></div>
@@ -88,21 +88,21 @@ export default function ReferralsPage() {
       </form>
       <div className="mt-5 space-y-2"><Label htmlFor="referral-filter">Search codes and owners</Label><Input id="referral-filter" value={filter} onChange={(event) => setFilter(event.target.value)} /></div>
     </CardContent></Card>}
-    {data && <div className="grid gap-3 sm:grid-cols-3">{["Total referrals", "Successful registrations", "Paying referrals"].map((label, i) => <Card key={label}><CardContent className="pt-5"><p className="text-sm text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-bold">{counts[i]}</p></CardContent></Card>)}</div>}
-    {data && <Card><CardHeader><CardTitle>{data.admin ? "Referral codes" : "Your referral links"}</CardTitle></CardHeader><CardContent className="space-y-4">
-      {!codes.length && <p className="text-sm text-muted-foreground">{data.admin ? "No codes match." : "An administrator needs to issue you a referral code."}</p>}
+    {data && <div className="grid gap-3 sm:grid-cols-3">{["Total affiliates", "Successful registrations", "Paying affiliates"].map((label, i) => <Card key={label}><CardContent className="pt-5"><p className="text-sm text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-bold">{counts[i]}</p></CardContent></Card>)}</div>}
+    {data && <Card><CardHeader><CardTitle>{data.admin ? "Affiliate codes" : "Your affiliate links"}</CardTitle></CardHeader><CardContent className="space-y-4">
+      {!codes.length && <p className="text-sm text-muted-foreground">{data.admin ? "No codes match." : "An administrator needs to issue you an affiliate code."}</p>}
       {codes.map((code) => {
         const url = new URL(`/auth/register?ref=${code.code}`, window.location.origin).href;
         return <div key={code.code} className="space-y-2 rounded-lg border p-3"><p className="font-semibold">{code.code} <span className="text-sm font-normal text-muted-foreground">· {code.active ? "Active" : "Inactive"}</span></p>
           {data.admin && <p className="break-all text-sm text-muted-foreground">Owner: {code.label || code.owner_id}</p>}
-          <p className="break-all text-sm">{url}</p><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => copy(code.code)}><Copy className="mr-1 size-4" /> Copy code</Button><Button size="sm" variant="outline" onClick={() => copy(url)}>Copy referral link</Button>
+          <p className="break-all text-sm">{url}</p><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => copy(code.code)}><Copy className="mr-1 size-4" /> Copy code</Button><Button size="sm" variant="outline" onClick={() => copy(url)}>Copy affiliate link</Button>
             {data.admin && <Button size="sm" variant="secondary" onClick={async () => {
               const { error } = await supabase.from("referral_codes").update({ active: !code.active }).eq("code", code.code);
               if (error) setStatus("Could not change the code status."); else await cache.invalidateQueries({ queryKey: key });
             }}>{code.active ? "Deactivate" : "Activate"}</Button>}</div></div>;
       })}
     </CardContent></Card>}
-    {data && <Card><CardHeader><CardTitle>Referral history</CardTitle></CardHeader><CardContent className="space-y-3">
+    {data && <Card><CardHeader><CardTitle>Affiliate history</CardTitle></CardHeader><CardContent className="space-y-3">
       {!history.length ? <p className="text-sm text-muted-foreground">No registrations yet.</p> : <>
         {data.admin && <Button variant="outline" onClick={exportHistory}>Export latest records</Button>}
         <ul className="divide-y divide-border">{history.map((row, index) => <li key={`${row.registered_at}-${index}`} className="flex flex-wrap justify-between gap-2 py-3 text-sm"><span>{new Date(row.registered_at).toLocaleDateString()} · {row.code}</span><span>{row.paid ? "Paid" : row.confirmed ? "Email confirmed" : "Pending confirmation"}</span></li>)}</ul>

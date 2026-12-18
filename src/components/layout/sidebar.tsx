@@ -57,7 +57,7 @@ const navigation: NavItem[] = [
   { title: "Reports", url: "/reports", icon: BarChart3 },
   { title: "Ahbee Advertising", url: "/brand-spotlight", icon: Megaphone, feature: "brand_spotlight" },
   { title: "Chat Room", url: "/chat", icon: MessageCircle, feature: "community_chat" },
-  { title: "Referrals", url: "/referrals", icon: Gift, feature: "referrals" },
+  { title: "Affiliate Program", url: "/referrals", icon: Gift, feature: "referrals" },
   { title: "Profile", url: "/profile", icon: Users },
   { title: "Settings", url: "/settings", icon: Settings },
 ];

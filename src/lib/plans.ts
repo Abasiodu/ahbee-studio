@@ -70,7 +70,7 @@ export const FEATURE_LABELS: Record<FeatureKey, string> = {
   seo_recommendations: "SEO improvement recommendations",
   brand_spotlight: "Ahbee advertising opportunities",
   community_chat: "Community chat room",
-  referrals: "Make money with Ahbee AI referrals",
+  referrals: "Make money with Ahbee AI affiliates",
 };
 
 /** Exact plan feature lists shown on the pricing page. */
@@ -87,7 +87,7 @@ export const PLAN_FEATURES: Record<PlanTier, string[]> = {
     "Unlimited AI usage",
     "Premium email marketing",
     "Community chat room",
-    "Referral program: make money with Ahbee AI",
+    "Affiliate program: make money with Ahbee AI",
   ],
   business_pro: [
     "Everything in Growth, including unlimited AI usage",

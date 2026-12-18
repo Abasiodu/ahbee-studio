@@ -40,7 +40,7 @@ export default function RegisterPage() {
     if (code) {
       const { data, error } = await supabase.rpc("referral_code_is_active", { input_code: code });
       if (error || !data) {
-        setReferralError(error ? "Could not check the referral code. Try again." : "This referral code is invalid or inactive.");
+        setReferralError(error ? "Could not check the affiliate code. Try again." : "This affiliate code is invalid or inactive.");
         setLoading(false);
         return;
       }
@@ -116,7 +116,7 @@ export default function RegisterPage() {
               </p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="referral-code">Referral code (optional)</Label>
+              <Label htmlFor="referral-code">Affiliate code (optional)</Label>
               <Input id="referral-code" autoComplete="off" maxLength={32} value={referralCode} onChange={(event) => setReferralCode(event.target.value.toUpperCase())} />
               {referralError && <p role="alert" className="text-sm text-destructive">{referralError}</p>}
             </div>
@@ -126,7 +126,7 @@ export default function RegisterPage() {
           </form>
 
           <div className="mt-5 space-y-3">
-            {referralCode.trim() && <p className="text-xs text-muted-foreground">Use email registration to apply a referral code.</p>}
+            {referralCode.trim() && <p className="text-xs text-muted-foreground">Use email registration to apply an affiliate code.</p>}
             <div className="flex items-center gap-3 text-xs text-muted-foreground">
               <span className="h-px flex-1 bg-border" />
               <span>or</span>

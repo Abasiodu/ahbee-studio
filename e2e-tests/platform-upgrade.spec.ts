@@ -18,7 +18,7 @@ async function enter(page: Page, fields: Record<string, string>) {
   }, fields);
 }
 
-test("signup prefills a referral link and rejects an unknown referral code", async ({ page }) => {
+test("signup prefills an affiliate link and rejects an unknown affiliate code", async ({ page }) => {
   const code = `INVALID${Date.now()}`;
   await page.goto(`/auth/register?ref=${code}`);
   await page.waitForFunction((code) => document.querySelector<HTMLInputElement>("#referral-code")?.value === code, code);
@@ -33,7 +33,7 @@ test("signup prefills a referral link and rejects an unknown referral code", asy
   expect(valid, "the form must pass native validation before checking the referral").toBe(true);
   const response = await result;
   expect(response.status()).toBe(200);
-  await expect(page.getByText("This referral code is invalid or inactive.")).toHaveCount(1);
+  await expect(page.getByText("This affiliate code is invalid or inactive.")).toHaveCount(1);
 });
 
 test("mobile community preserves the six channels and can post a live channel message", async ({ page }) => {
