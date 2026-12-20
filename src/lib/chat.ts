@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { createShortCode } from "@/lib/links";
 import { formatRelativeDate } from "@/lib/utils";
 
 export type ChatRoom = {
@@ -733,17 +734,22 @@ export async function generateShareToken(roomId: string): Promise<string> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error("Sign in again to generate a share link.");
 
-  const token = crypto.randomUUID();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const token = createShortCode(7);
 
-  const { data, error } = await supabase
-    .from("chat_rooms")
-    .update({ share_token: token })
-    .eq("id", roomId)
-    .select("share_token")
-    .single();
+    const { data, error } = await supabase
+      .from("chat_rooms")
+      .update({ share_token: token })
+      .eq("id", roomId)
+      .select("share_token")
+      .single();
 
-  if (error) throw error;
-  return data.share_token;
+    if (!error) return data.share_token;
+    // Another channel already uses this code — generate a new one.
+    if (error.code !== "23505") throw error;
+  }
+
+  throw new Error("Could not create a unique share link. Try again.");
 }
 
 export async function revokeShareToken(roomId: string): Promise<void> {

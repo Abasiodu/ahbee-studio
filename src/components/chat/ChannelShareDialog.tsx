@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -10,10 +10,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Copy, Link, Share2, X, MessageCircle } from "lucide-react";
+import { Copy, ExternalLink, Link, X, MessageCircle } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/hooks/useAuth";
+import { channelInviteLink } from "@/lib/links";
 import {
   generateShareToken,
   revokeShareToken,
@@ -35,19 +35,23 @@ export function ChannelShareDialog({
 }: ChannelShareDialogProps) {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [link, setLink] = useState(room.share_token ? `${window.location.origin}/chat/invite/${room.share_token}` : "");
+  const [token, setToken] = useState(room.share_token || "");
   const [copying, setCopying] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [revoking, setRevoking] = useState(false);
 
-  const fullLink = link || (room.share_token ? `${window.location.origin}/chat/invite/${room.share_token}` : "");
+  useEffect(() => {
+    setToken(room.share_token || "");
+  }, [room.share_token]);
+
+  const fullLink = token ? channelInviteLink(token) : "";
 
   async function handleGenerate() {
     if (!user) return;
     setGenerating(true);
     try {
-      const token = await generateShareToken(room.id);
-      setLink(`${window.location.origin}/chat/invite/${token}`);
+      const nextToken = await generateShareToken(room.id);
+      setToken(nextToken);
       toast({ title: "Share link created", description: `Share this link to invite people to #${room.name}.` });
       onSuccess();
     } catch (err: any) {
@@ -61,7 +65,7 @@ export function ChannelShareDialog({
     setRevoking(true);
     try {
       await revokeShareToken(room.id);
-      setLink("");
+      setToken("");
       toast({ title: "Share link revoked", description: `The invite link for #${room.name} is no longer valid.` });
       onSuccess();
     } catch (err: any) {
@@ -94,7 +98,7 @@ export function ChannelShareDialog({
 
   if (!open) return null;
 
-  const hasLink = Boolean(room.share_token);
+  const hasLink = Boolean(token);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -109,12 +113,16 @@ export function ChannelShareDialog({
         <div className="space-y-4">
           {hasLink ? (
             <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Input
-                  value={fullLink}
-                  readOnly
-                  className="flex-1 text-sm"
-                />
+              <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
+                <Link className="h-4 w-4 shrink-0 text-orange-600" />
+                <a
+                  href={fullLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 break-all text-sm font-medium text-orange-700 underline underline-offset-2 hover:text-orange-800"
+                >
+                  {fullLink.replace(/^https?:\/\//, "")}
+                </a>
                 <Button
                   size="sm"
                   onClick={handleCopy}
@@ -125,8 +133,8 @@ export function ChannelShareDialog({
                 </Button>
               </div>
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Link className="h-3.5 w-3.5" />
-                <span>Anyone with this link can view messages in this channel.</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>Short link — anyone who opens it can read messages in this channel.</span>
               </div>
             </div>
           ) : (

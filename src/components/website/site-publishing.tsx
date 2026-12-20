@@ -5,17 +5,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/lib/supabase";
+import { publishedSiteLink } from "@/lib/links";
 import type { SiteDesign } from "@/lib/website-templates";
 
 export function SitePublishing({ id, name, description, design, slug, published, onChange }: {
   id: string; name: string; description: string; design: SiteDesign; slug?: string; published: boolean;
   onChange: (published: boolean, slug: string | null) => void;
 }) {
-  const [input, setInput] = useState(slug || `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40).replace(/-$/, "") || "site"}-${id.slice(0, 8)}`);
+  const [input, setInput] = useState(slug || `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32).replace(/-$/, "") || "site"}-${id.slice(0, 4)}`);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const link = published && slug ? new URL(`/sites/${slug}`, window.location.origin).href : null;
+  const link = published && slug ? publishedSiteLink(slug) : null;
 
   async function change(shouldPublish: boolean) {
     setError("");
@@ -52,7 +53,7 @@ export function SitePublishing({ id, name, description, design, slug, published,
       <CardDescription>Share a public link. Draft edits stay private until you republish.</CardDescription>
     </CardHeader>
     <CardContent className="space-y-3">
-      <div className="space-y-1"><Label htmlFor="website-public-slug">Website URL slug</Label><Input id="website-public-slug" value={input} maxLength={60} onChange={(event) => setInput(event.target.value)} /><p className="break-all text-xs text-muted-foreground">{window.location.host}/sites/{input}</p></div>
+      <div className="space-y-1"><Label htmlFor="website-public-slug">Website URL slug</Label><Input id="website-public-slug" value={input} maxLength={60} onChange={(event) => setInput(event.target.value)} /><a href={publishedSiteLink(input)} target="_blank" rel="noopener noreferrer" className="block break-all text-xs text-orange-700 underline underline-offset-2 hover:text-orange-800">{publishedSiteLink(input).replace(/^https?:\/\//, "")}</a></div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
       <div className="flex flex-wrap gap-2">

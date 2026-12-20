@@ -4,6 +4,7 @@ import { Copy, Gift } from "lucide-react";
 import { ModerationQueue } from "@/components/chat/ModerationQueue";
 import { AdminPlatformOverview } from "@/components/admin-platform-overview";
 import { supabase } from "@/lib/supabase";
+import { createShortCode, referralLink } from "@/lib/links";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -84,7 +85,7 @@ export default function ReferralsPage() {
         {owners.length > 0 && <div className="flex flex-wrap gap-2">{owners.map((item) => <Button type="button" key={item.id} variant={item.id === owner?.id ? "default" : "outline"} onClick={() => setOwner(item)}>{item.email}</Button>)}</div>}
         <Label htmlFor="new-referral-code">New code</Label>
         <div className="flex flex-wrap gap-2"><Input className="flex-1" id="new-referral-code" value={newCode} minLength={4} maxLength={32} pattern="[A-Z0-9]{4,32}" onChange={(event) => setNewCode(event.target.value.toUpperCase())} required />
-          <Button type="button" variant="outline" onClick={() => setNewCode(`AHBEE${crypto.randomUUID().slice(0, 10).replace(/-/g, "").toUpperCase()}`)}>Generate code</Button><Button disabled={!owner || busy} type="submit">Issue code</Button></div>
+          <Button type="button" variant="outline" onClick={() => setNewCode(createShortCode(6))}>Generate code</Button><Button disabled={!owner || busy} type="submit">Issue code</Button></div>
       </form>
       <div className="mt-5 space-y-2"><Label htmlFor="referral-filter">Search codes and owners</Label><Input id="referral-filter" value={filter} onChange={(event) => setFilter(event.target.value)} /></div>
     </CardContent></Card>}
@@ -92,10 +93,10 @@ export default function ReferralsPage() {
     {data && <Card><CardHeader><CardTitle>{data.admin ? "Affiliate codes" : "Your affiliate links"}</CardTitle></CardHeader><CardContent className="space-y-4">
       {!codes.length && <p className="text-sm text-muted-foreground">{data.admin ? "No codes match." : "An administrator needs to issue you an affiliate code."}</p>}
       {codes.map((code) => {
-        const url = new URL(`/auth/register?ref=${code.code}`, window.location.origin).href;
+        const url = referralLink(code.code);
         return <div key={code.code} className="space-y-2 rounded-lg border p-3"><p className="font-semibold">{code.code} <span className="text-sm font-normal text-muted-foreground">· {code.active ? "Active" : "Inactive"}</span></p>
           {data.admin && <p className="break-all text-sm text-muted-foreground">Owner: {code.label || code.owner_id}</p>}
-          <p className="break-all text-sm">{url}</p><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => copy(code.code)}><Copy className="mr-1 size-4" /> Copy code</Button><Button size="sm" variant="outline" onClick={() => copy(url)}>Copy affiliate link</Button>
+          <a href={url} target="_blank" rel="noopener noreferrer" className="block break-all text-sm text-orange-700 underline underline-offset-2 hover:text-orange-800">{url.replace(/^https?:\/\//, "")}</a><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => copy(code.code)}><Copy className="mr-1 size-4" /> Copy code</Button><Button size="sm" variant="outline" onClick={() => copy(url)}>Copy affiliate link</Button>
             {data.admin && <Button size="sm" variant="secondary" onClick={async () => {
               const { error } = await supabase.from("referral_codes").update({ active: !code.active }).eq("code", code.code);
               if (error) setStatus("Could not change the code status."); else await cache.invalidateQueries({ queryKey: key });

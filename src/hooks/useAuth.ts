@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { supabase, type Database } from "@/lib/supabase";
+import { appLink } from "@/lib/links";
 import { useToast } from "@/components/ui/use-toast";
 
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
@@ -86,7 +87,7 @@ export function useAuth() {
             full_name: fullName,
             ...(referralCode ? { referral_code: referralCode } : {}),
           },
-          emailRedirectTo: new URL("/auth/callback", window.location.origin).href,
+          emailRedirectTo: appLink("/auth/callback"),
         },
       });
       if (error) {
@@ -187,7 +188,7 @@ export function useAuth() {
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
-          emailRedirectTo: new URL("/auth/callback", window.location.origin).href,
+          emailRedirectTo: appLink("/auth/callback"),
           shouldCreateUser: true,
         },
       });
@@ -216,7 +217,7 @@ export function useAuth() {
   const resetPassword = useCallback(
     async (email: string) => {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: new URL("/auth/update-password", window.location.origin).href,
+        redirectTo: appLink("/auth/update-password"),
       });
       if (error) {
         toast({ title: "Password reset failed", description: error.message, variant: "destructive" });
@@ -251,7 +252,7 @@ export function useAuth() {
     async (newEmail: string) => {
       const { error } = await supabase.auth.updateUser(
         { email: newEmail },
-        { emailRedirectTo: new URL("/auth/callback", window.location.origin).href }
+        { emailRedirectTo: appLink("/auth/callback") }
       );
       if (error) {
         toast({ title: "Email update failed", description: error.message, variant: "destructive" });
