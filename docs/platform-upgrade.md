@@ -27,7 +27,7 @@ Keep these dashboard-managed pages and URLs unchanged:
 
 `info@ahbeeagency.com` already has an administrator role row in this Supabase project, but the account email was unconfirmed when inspected. Complete the existing Supabase email confirmation for that account before exercising channel administration, moderation, or issuing referral codes. No role was assigned from the frontend. The Referrals page includes the verified-admin platform summary and moderation queue; existing channel administration and membership controls are in the Chat Room.
 
-Referral links use `/auth/register?ref=CODE`. Attribution is captured at email account creation, not on account updates. Google sign-up is still available without a referral code. Referral history shows confirmation and matched verified Paystack billing status; it does not issue incentives.
+Referral links use `/register?ref=CODE` (legacy `/auth/register?ref=CODE` links redirect automatically and keep the code). Attribution is captured at email account creation, not on account updates. Google sign-up is still available without a referral code. Referral history shows confirmation and matched verified Paystack billing status; it does not issue incentives.
 
 ## Additive Supabase changes
 
