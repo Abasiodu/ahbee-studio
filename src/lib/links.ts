@@ -32,11 +32,11 @@ export function createShortCode(length = 7): string {
 }
 
 export function channelInviteLink(token: string): string {
-  return appLink(`/chat/invite/${token}`);
+  return appLink(`/invite/${encodeURIComponent(token)}`);
 }
 
 export function referralLink(code: string): string {
-  return appLink(`/auth/register?ref=${encodeURIComponent(code)}`);
+  return appLink(`/register?ref=${encodeURIComponent(code)}`);
 }
 
 export function publishedSiteLink(slug: string): string {

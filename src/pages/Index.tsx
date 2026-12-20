@@ -145,7 +145,7 @@ export default function Index() {
               Sign in
             </Link>
             <Link
-              to="/auth/register"
+              to="/register"
               className="rounded-full bg-stone-900 px-4 py-2 text-sm font-semibold text-white hover:bg-stone-800"
             >
               Create account
@@ -171,7 +171,7 @@ export default function Index() {
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link
-                  to="/auth/register"
+                  to="/register"
                   className="inline-flex items-center gap-2 rounded-full bg-orange-600 px-6 py-3 font-semibold text-white shadow-sm hover:bg-orange-700"
                 >
                   Start free <ArrowRight className="h-4 w-4" />
@@ -266,7 +266,7 @@ export default function Index() {
                 ))}
               </ul>
               <Link
-                to="/auth/register"
+                to="/register"
                 className="mt-8 inline-flex items-center gap-2 rounded-full bg-stone-900 px-6 py-3 font-semibold text-white hover:bg-stone-800"
               >
                 Try the website builder <ArrowRight className="h-4 w-4" />
@@ -321,7 +321,7 @@ export default function Index() {
                     ))}
                   </ul>
                   <Link
-                    to="/auth/register"
+                    to="/register"
                     className={`mt-6 block rounded-full py-3 text-center font-semibold ${
                       key === "growth"
                         ? "bg-orange-600 text-white hover:bg-orange-700"
@@ -343,7 +343,7 @@ export default function Index() {
               Create an account and let the assistant help you get your next campaign started.
             </p>
             <Link
-              to="/auth/register"
+              to="/register"
               className="mt-7 inline-flex items-center gap-2 rounded-full bg-orange-600 px-7 py-3.5 font-semibold text-white hover:bg-orange-500"
             >
               Create your free account <ArrowRight className="h-4 w-4" />

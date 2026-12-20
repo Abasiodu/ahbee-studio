@@ -3,7 +3,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import { MainLayout } from "@/components/layout/main-layout";
@@ -75,6 +75,16 @@ function AuthRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function RedirectKeepSearch({ to }: { to: string }) {
+  const location = useLocation();
+  return <Navigate to={`${to}${location.search}`} replace />;
+}
+
+function LegacyInviteRedirect() {
+  const { token } = useParams<{ token: string }>();
+  return <Navigate to={token ? `/invite/${encodeURIComponent(token)}` : "/invite"} replace />;
+}
+
 const App = () => (
   <ErrorBoundary>
   <QueryClientProvider client={queryClient}>
@@ -90,12 +100,18 @@ const App = () => (
           <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
           <Route path="/refund-policy" element={<RefundPolicyPage />} />
           <Route path="/auth/login" element={<AuthRoute><LoginPage /></AuthRoute>} />
-          <Route path="/auth/register" element={<AuthRoute><RegisterPage /></AuthRoute>} />
+          <Route path="/register" element={<AuthRoute><RegisterPage /></AuthRoute>} />
+          {/* Legacy auth register URLs keep working and preserve query params (e.g. ?ref=) */}
+          <Route path="/auth/register" element={<RedirectKeepSearch to="/register" />} />
           <Route path="/auth/reset-password" element={<AuthRoute><ResetPasswordPage /></AuthRoute>} />
           <Route path="/auth/update-password" element={<UpdatePasswordPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
-          {/* Public invite link — no authentication required to view */ }
-          <Route path="/chat/invite/:token" element={<ChatInvitePage />} />
+          {/* Public invite links — no authentication required to view */}
+          <Route path="/invite" element={<ChatInvitePage />} />
+          <Route path="/invite/:token" element={<ChatInvitePage />} />
+          {/* Legacy invite URLs keep working; the token stays the same */}
+          <Route path="/chat/invite" element={<Navigate to="/invite" replace />} />
+          <Route path="/chat/invite/:token" element={<LegacyInviteRedirect />} />
           <Route
             element={
               <ProtectedRoute>

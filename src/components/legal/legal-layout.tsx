@@ -33,7 +33,7 @@ export function LegalLayout({ title, lastUpdated, children }: LegalLayoutProps) 
                 Sign in
               </Link>
               <Link
-                to="/auth/register"
+                to="/register"
                 className="text-sm font-medium text-orange-600 hover:text-orange-500 transition-colors"
               >
                 Get started

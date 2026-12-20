@@ -19,7 +19,7 @@ export function ChatInvitePage() {
   const { user, signUp, signInWithGoogle, isAuthenticated, profile } = useAuth();
   const { toast } = useToast();
   const [room, setRoom] = useState<ChatRoom | null>(null);
-  const [roomLoading, setRoomLoading] = useState(true);
+  const [roomLoading, setRoomLoading] = useState(Boolean(token));
   const [showAuth, setShowAuth] = useState(false);
   const [authMode, setAuthMode] = useState<"signup" | "login">("signup");
   const [signupEmail, setSignupEmail] = useState("");
@@ -54,6 +54,13 @@ export function ChatInvitePage() {
       setRoomLoading(false);
     }
   }, [roomQuery.isError]);
+
+  useEffect(() => {
+    if (!token) {
+      setRoom(null);
+      setRoomLoading(false);
+    }
+  }, [token]);
 
   // Join the channel after sign-up
   const handleJoinAfterAuth = useCallback(async () => {
