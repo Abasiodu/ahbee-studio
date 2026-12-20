@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { MessageItem } from "@/components/chat/MessageItem";
 import { MessageComposer } from "@/components/chat/MessageComposer";
+import { ChannelShareDialog } from "@/components/chat/ChannelShareDialog";
+import { Share2 } from "lucide-react";
 
 export function MessageList({ roomId }: { roomId: string }) {
   const { user } = useAuth();
@@ -16,8 +18,9 @@ export function MessageList({ roomId }: { roomId: string }) {
   const [actionError, setActionError] = useState("");
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const channel = useQuery({ queryKey: ["community-channel-info", roomId, user?.id], queryFn: async () => {
-    const [{ data }, admin] = await Promise.all([supabase.from("chat_rooms").select("name,member_posting").eq("id", roomId).maybeSingle(), isChatAdmin()]);
+    const [{ data }, admin] = await Promise.all([supabase.from("chat_rooms").select("*").eq("id", roomId).maybeSingle(), isChatAdmin()]);
     return { ...data, admin };
   } });
   const result = useQuery({ queryKey: ["community-search", roomId, user?.id, query], enabled: !!query, queryFn: async () => {
@@ -52,7 +55,7 @@ export function MessageList({ roomId }: { roomId: string }) {
 
   return <div className="flex min-h-[32rem] flex-col">
     <header className="space-y-2 border-b p-3">
-      <div className="flex flex-wrap items-center justify-between gap-1"><h2 className="font-semibold">{channel.data?.name || "Channel"}</h2>{channel.data?.admin && <Button variant="outline" size="sm" onClick={announce}>Post announcement</Button>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-1"><h2 className="font-semibold">{channel.data?.name || "Channel"}</h2><div className="flex items-center gap-1">{channel.data?.admin && <Button variant="outline" size="sm" onClick={announce}>Post announcement</Button>}{channel.data?.admin && <Button variant="outline" size="sm" onClick={() => setShareDialogOpen(true)}><Share2 className="h-3.5 w-3.5 mr-1" /> Share</Button>}</div></div>
       <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); setQuery(search.trim()); }}><Input className="min-w-0 flex-1" aria-label="Search channel messages" placeholder="Search channel messages" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} /><Button size="sm" variant="outline">Search</Button>{query && <Button size="sm" type="button" variant="ghost" onClick={() => { setQuery(""); setSearch(""); }}>Clear</Button>}</form>
       {!!pinned.data?.length && <details className="rounded-md bg-muted px-3 py-2 text-sm"><summary>Pinned messages ({pinned.data.length})</summary><ul className="mt-2 space-y-2">{pinned.data.map((item) => <li className="break-words" key={item.id}>{item.announcement ? "Announcement: " : ""}{item.content || "Attachment"}</li>)}</ul></details>}
     </header>
@@ -67,4 +70,13 @@ export function MessageList({ roomId }: { roomId: string }) {
     {(error || actionError) && <p role="alert" className="px-4 py-2 text-sm text-destructive">{error || actionError}</p>}
     {channel.data?.member_posting === false && !channel.data?.admin ? <p className="border-t p-3 text-sm text-muted-foreground">Only administrators can post here.</p> : <MessageComposer scope="room" id={roomId} reply={reply?.content} clearReply={() => setReply(undefined)} onSend={(text, image, file, mime, size) => sendMessage(text, reply?.id ?? null, image, file, mime, size)} />}
   </div>;
+
+  {channel.data && (
+    <ChannelShareDialog
+      open={shareDialogOpen}
+      onOpenChange={setShareDialogOpen}
+      room={channel.data}
+      onSuccess={() => void refresh()}
+    />
+  )}
 }

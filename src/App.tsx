@@ -15,6 +15,7 @@ import ClientsPage from "./pages/clients";
 import WebsiteBuilder from "./pages/website-builder";
 import ReferralsPage from "./pages/referrals";
 import { ChatLayout } from "@/components/chat/ChatLayout";
+import { ChatInvitePage } from "@/pages/chat-invite";
 import EmailMarketing from "./pages/email-marketing";
 import ReportsPage from "./pages/reports";
 import LoginPage from "./pages/auth/login";
@@ -93,6 +94,8 @@ const App = () => (
           <Route path="/auth/reset-password" element={<AuthRoute><ResetPasswordPage /></AuthRoute>} />
           <Route path="/auth/update-password" element={<UpdatePasswordPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
+          {/* Public invite link — no authentication required to view */ }
+          <Route path="/chat/invite/:token" element={<ChatInvitePage />} />
           <Route
             element={
               <ProtectedRoute>

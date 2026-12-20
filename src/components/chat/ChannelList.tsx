@@ -32,6 +32,8 @@ import {
 import { useToast } from "@/components/ui/use-toast";
 import { AdminChannelDialog } from "@/components/chat/AdminChannelDialog";
 import { ChannelMembershipDialog } from "@/components/chat/ChannelMembershipDialog";
+import { ChannelShareDialog } from "@/components/chat/ChannelShareDialog";
+import { Share2 } from "lucide-react";
 
 type ChannelListProps = {
   onSelect: (roomId: string) => void;
@@ -53,6 +55,7 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [editingRoom, setEditingRoom] = useState<ChatRoom | null>(null);
   const [membershipRoom, setMembershipRoom] = useState<ChatRoom | null>(null);
+  const [shareRoom, setShareRoom] = useState<ChatRoom | null>(null);
   const [requestingRoomId, setRequestingRoomId] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
@@ -413,6 +416,16 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
                         <Button
                           size="sm"
                           variant="ghost"
+                          onClick={() => { setShareRoom(room); }}
+                          className="h-7 w-7 p-0 text-stone-500 hover:text-stone-900"
+                          title="Copy channel share link"
+                        >
+                          <Share2 className="h-3.5 w-3.5" />
+                        </Button>
+
+                        <Button
+                          size="sm"
+                          variant="ghost"
                           onClick={() => handleDeleteRoom(room)}
                           className="h-7 w-7 p-0 text-stone-400 hover:text-destructive"
                           title="Delete channel"
@@ -496,6 +509,17 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
           roomId={membershipRoom.id}
           roomName={membershipRoom.name}
           membershipPolicy={membershipRoom.membership_policy}
+          onSuccess={() => void loadAll()}
+        />
+      )}
+
+      {shareRoom && (
+        <ChannelShareDialog
+          open={!!shareRoom}
+          onOpenChange={(open) => {
+            if (!open) setShareRoom(null);
+          }}
+          room={shareRoom}
           onSuccess={() => void loadAll()}
         />
       )}

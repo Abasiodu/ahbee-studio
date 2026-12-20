@@ -12,6 +12,7 @@ export type ChatRoom = {
   visibility: "public" | "private";
   membership_policy: "open" | "approval_required";
   member_posting: boolean;
+  share_token: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -726,4 +727,44 @@ export async function removeChannelMember(roomId: string, userId: string): Promi
     .eq("user_id", userId);
 
   if (error) throw error;
+}
+
+export async function generateShareToken(roomId: string): Promise<string> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error("Sign in again to generate a share link.");
+
+  const token = crypto.randomUUID();
+
+  const { data, error } = await supabase
+    .from("chat_rooms")
+    .update({ share_token: token })
+    .eq("id", roomId)
+    .select("share_token")
+    .single();
+
+  if (error) throw error;
+  return data.share_token;
+}
+
+export async function revokeShareToken(roomId: string): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error("Sign in again to revoke the share link.");
+
+  const { error } = await supabase
+    .from("chat_rooms")
+    .update({ share_token: null })
+    .eq("id", roomId);
+
+  if (error) throw error;
+}
+
+export async function fetchRoomByShareToken(token: string): Promise<ChatRoom | null> {
+  const { data, error } = await supabase
+    .from("chat_rooms")
+    .select("*")
+    .eq("share_token", token)
+    .maybeSingle();
+
+  if (error) throw error;
+  return (data || null) as ChatRoom | null;
 }
