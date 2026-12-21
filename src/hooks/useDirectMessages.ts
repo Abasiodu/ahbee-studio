@@ -59,9 +59,7 @@ export function useDirectMessages(conversationId: string | null) {
       fileUrl: string | null = null,
       fileType: string | null = null,
       fileSize: number | null = null,
-      replyId: string | null = null,
-      voiceUrl: string | null = null,
-      voiceDuration: number | null = null
+      replyId: string | null = null
     ) => {
       if (!conversationId) return;
       setSending(true);
@@ -74,9 +72,7 @@ export function useDirectMessages(conversationId: string | null) {
           fileUrl,
           fileType,
           fileSize,
-          replyId,
-          voiceUrl,
-          voiceDuration
+          replyId
         );
         setMessages((prev) => prev.some((item) => item.id === msg.id) ? prev : [...prev, msg]);
         return msg;
