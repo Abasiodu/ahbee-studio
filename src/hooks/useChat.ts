@@ -57,9 +57,7 @@ export function useChat(roomId: string | null) {
       imageUrl: string | null = null,
       fileUrl: string | null = null,
       fileType: string | null = null,
-      fileSize: number | null = null,
-      voiceUrl: string | null = null,
-      voiceDuration: number | null = null
+      fileSize: number | null = null
     ) => {
       if (!roomId) return;
       setSending(true);
@@ -72,9 +70,7 @@ export function useChat(roomId: string | null) {
           imageUrl,
           fileUrl,
           fileType,
-          fileSize,
-          voiceUrl,
-          voiceDuration
+          fileSize
         );
         setMessages((prev) => prev.some((item) => item.id === msg.id) ? prev : [...prev, msg]);
         return msg;

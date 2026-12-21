@@ -351,14 +351,15 @@ export function VoiceCall({
     if (!isAdmin) return;
     setEnding(true);
     try {
+      endCallInternal();
+      // Notify others the call ended
       if (channelRef.current) {
         await channelRef.current.send({
           type: "broadcast",
-          event: "call_signal",
-          payload: { signalType: "call_ended", from: myUserId },
+          event: "call_ended",
+          payload: { ended_by: myUserId },
         });
       }
-      endCallInternal();
     } finally {
       setEnding(false);
       onCallEnded?.();
@@ -449,9 +450,8 @@ export function VoiceCall({
     });
   };
 
-  const handleSignalingMessage = async (event: any) => {
-    const { from, target, sdp, candidate } = event.payload ?? event;
-    const type = event.payload?.signalType ?? event.type;
+  const handleSignalingMessage = async (payload: any) => {
+    const { from, type, target, sdp, candidate } = payload;
 
     if (from === myUserId) return;
 
