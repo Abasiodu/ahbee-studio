@@ -42,9 +42,9 @@ export function DirectMessageThread({ conversationId }: { conversationId: string
     <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
       {loading && !messages.length && <p>Loading conversation…</p>}
       {!loading && !messages.length && !error && <p className="text-muted-foreground">No messages yet.</p>}
-      {messages.map((message) => <MessageItem reportScope="dm" key={message.id} currentUserId={user?.id ?? ""} message={{ ...message, room_id: conversationId, user_id: message.sender_id, username: message.sender_username, avatar_url: message.sender_avatar_url, parent_message_id: message.parent_message_id ?? null, reaction_count: message.reaction_count ?? 0, user_reaction: message.user_reaction ?? null }} onReply={blocked ? undefined : setReply} onReact={blocked ? undefined : react} />)}
+      {messages.map((message) => <MessageItem reportScope="dm" key={message.id} currentUserId={user?.id ?? ""} message={{ ...message, room_id: conversationId, user_id: message.sender_id, username: message.sender_username, avatar_url: message.sender_avatar_url, parent_message_id: message.parent_message_id ?? null, reaction_count: message.reaction_count ?? 0, user_reaction: message.user_reaction ?? null, voice_url: message.voice_url ?? null, voice_duration: message.voice_duration ?? null }} onReply={blocked ? undefined : setReply} onReact={blocked ? undefined : react} />)}
     </div>
     {(error || blockError) && <p role="alert" className="px-4 py-2 text-sm text-destructive">{error || blockError}</p>}
-    {blocked ? <p className="border-t p-4 text-sm text-muted-foreground">Unblock this user to send messages again.</p> : <MessageComposer scope="dm" id={conversationId} reply={reply?.content} clearReply={() => setReply(undefined)} onSend={(text, image, file, mime, size) => sendMessage(text, image, file, mime, size, reply?.id ?? null)} />}
+    {blocked ? <p className="border-t p-4 text-sm text-muted-foreground">Unblock this user to send messages again.</p> : <MessageComposer scope="dm" id={conversationId} reply={reply?.content} clearReply={() => setReply(undefined)} onSend={(text, image, file, mime, size, voiceUrl, voiceDuration) => sendMessage(text, image, file, mime, size, reply?.id ?? null, voiceUrl, voiceDuration)} />}
   </div>;
 }

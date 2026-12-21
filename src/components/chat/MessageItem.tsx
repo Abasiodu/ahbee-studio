@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/lib/supabase";
 import type { ChatMessage } from "@/lib/chat";
+import { VoiceNotePlayer } from "@/components/chat/VoiceNotePlayer";
 
 function Attachment({ path, image }: { path: string; image: boolean }) {
   const [url, setUrl] = useState<string>();
@@ -50,7 +51,8 @@ export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, 
         {message.parent_message_id && <p className="mb-1 flex items-center gap-1 text-xs opacity-75"><Reply className="size-3" /> Reply</p>}
         <p className="whitespace-pre-wrap break-words">{message.content}</p>
         {message.image_url && <Attachment path={message.image_url} image />}
-        {message.file_url && <Attachment path={message.file_url} image={false} />}
+        {message.file_url && !message.voice_url && <Attachment path={message.file_url} image={false} />}
+        {message.voice_url && <VoiceNotePlayer voiceUrl={message.voice_url} duration={message.voice_duration ?? 0} className="mt-2" />}
       </div>
       {(onReply || onReact) && <div className={`flex flex-wrap items-center gap-1 ${own ? "justify-end" : ""}`}>
         {onReact && <><Button variant={message.user_reaction ? "secondary" : "ghost"} size="sm" aria-label="Like message" onClick={() => onReact(message, "👍")}>👍 {message.reaction_count || ""}</Button></>}

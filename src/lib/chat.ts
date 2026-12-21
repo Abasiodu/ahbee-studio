@@ -30,6 +30,8 @@ export type ChatMessage = {
   file_url: string | null;
   file_type: string | null;
   file_size: number | null;
+  voice_url: string | null;
+  voice_duration: number | null;
   created_at: string;
   updated_at: string;
   // Joined fields
@@ -64,6 +66,8 @@ export type DirectMessage = {
   file_url: string | null;
   file_type: string | null;
   file_size: number | null;
+  voice_url: string | null;
+  voice_duration: number | null;
   read_at: string | null;
   created_at: string;
   updated_at: string;
@@ -168,6 +172,8 @@ export async function fetchChatMessages(
     ...row,
     username: row.profiles?.username || null,
     avatar_url: row.profiles?.avatar_url || null,
+    voice_url: row.file_type === "audio/webm" ? row.file_url : null,
+    voice_duration: row.file_type === "audio/webm" ? (row.file_size ?? null) : null,
     reaction_count: row.chat_message_reactions?.length ?? 0,
     user_reaction: row.chat_message_reactions?.find((reaction: { user_id: string }) => reaction.user_id === session?.user.id)?.emoji ?? null,
   }));
@@ -180,7 +186,9 @@ export async function sendChatMessage(
   imageUrl: string | null = null,
   fileUrl: string | null = null,
   fileType: string | null = null,
-  fileSize: number | null = null
+  fileSize: number | null = null,
+  voiceUrl: string | null = null,
+  voiceDuration: number | null = null
 ): Promise<ChatMessage> {
   const { data, error } = await supabase
     .from("chat_messages")
@@ -189,9 +197,9 @@ export async function sendChatMessage(
       content,
       parent_message_id: parentMessageId,
       image_url: imageUrl,
-      file_url: fileUrl,
-      file_type: fileType,
-      file_size: fileSize,
+      file_url: voiceUrl ?? fileUrl,
+      file_type: voiceUrl ? "audio/webm" : fileType,
+      file_size: voiceUrl ? voiceDuration : fileSize,
     })
     .select(
       `
@@ -209,6 +217,8 @@ export async function sendChatMessage(
     ...data,
     username: data.profiles?.username || null,
     avatar_url: data.profiles?.avatar_url || null,
+    voice_url: voiceUrl ? data.file_url : null,
+    voice_duration: voiceUrl ? voiceDuration : null,
     reaction_count: 0,
     user_reaction: null,
   } as ChatMessage;
@@ -274,9 +284,11 @@ export async function fetchDirectMessages(
   return rows.map((row) => ({
     ...row,
     sender_username: row.profiles?.username || null,
+    sender_avatar_url: row.profiles?.avatar_url || null,
+    voice_url: row.file_type === "audio/webm" ? row.file_url : null,
+    voice_duration: row.file_type === "audio/webm" ? (row.file_size ?? null) : null,
     reaction_count: row.direct_message_reactions?.length || 0,
     user_reaction: row.direct_message_reactions?.find((value: { user_id: string }) => value.user_id === session?.user.id)?.emoji ?? null,
-    sender_avatar_url: row.profiles?.avatar_url || null,
   }));
 }
 
@@ -287,7 +299,9 @@ export async function sendDirectMessage(
   fileUrl: string | null = null,
   fileType: string | null = null,
   fileSize: number | null = null,
-  parentMessageId: string | null = null
+  parentMessageId: string | null = null,
+  voiceUrl: string | null = null,
+  voiceDuration: number | null = null
 ): Promise<DirectMessage> {
   const { data, error } = await supabase
     .from("direct_messages")
@@ -296,9 +310,9 @@ export async function sendDirectMessage(
       parent_message_id: parentMessageId,
       content,
       image_url: imageUrl,
-      file_url: fileUrl,
-      file_type: fileType,
-      file_size: fileSize,
+      file_url: voiceUrl ?? fileUrl,
+      file_type: voiceUrl ? "audio/webm" : fileType,
+      file_size: voiceUrl ? voiceDuration : fileSize,
     })
     .select(
       `
@@ -316,6 +330,8 @@ export async function sendDirectMessage(
     ...data,
     sender_username: data.profiles?.username || null,
     sender_avatar_url: data.profiles?.avatar_url || null,
+    voice_url: voiceUrl ? data.file_url : null,
+    voice_duration: voiceUrl ? voiceDuration : null,
   } as DirectMessage;
 }
 

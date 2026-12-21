@@ -16,9 +16,8 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PasswordInput } from "@/components/password-input";
 import { Label } from "@/components/ui/label";
-import { Mail, Lock, User } from "lucide-react";
+import { Mail, User } from "lucide-react";
 
 export default function RegisterPage() {
   const [params] = useSearchParams();
@@ -26,10 +25,9 @@ export default function RegisterPage() {
   const [referralError, setReferralError] = useState("");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const { signUp } = useAuth();
+  const { signInWithOtp } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,9 +42,9 @@ export default function RegisterPage() {
         return;
       }
     }
-    const { error, needsConfirmation } = await signUp(email, password, fullName, code);
+    const { error } = await signInWithOtp(email);
     setLoading(false);
-    if (!error && !needsConfirmation) {
+    if (!error) {
       navigate("/dashboard");
     }
   };
@@ -95,23 +93,8 @@ export default function RegisterPage() {
                   required
                 />
               </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <div className="flex items-center gap-2">
-                <Lock className="w-4 h-4 text-muted-foreground shrink-0" />
-                <PasswordInput
-                  id="password"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="pl-8"
-                  autoComplete="new-password"
-                  required
-                />
-              </div>
               <p className="text-xs text-muted-foreground">
-                Must be at least 8 characters
+                We’ll send a sign-in link to this email — no password needed.
               </p>
             </div>
             <div className="space-y-2">
@@ -120,7 +103,7 @@ export default function RegisterPage() {
               {referralError && <p role="alert" className="text-sm text-destructive">{referralError}</p>}
             </div>
             <Button type="submit" className="w-full py-3" disabled={loading}>
-              {loading ? "Creating account..." : "Create account"}
+              {loading ? "Sending sign-in link…" : "Create account"}
             </Button>
           </form>
 
