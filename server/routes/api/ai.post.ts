@@ -122,7 +122,7 @@ export default defineHandler(async (event) => {
       : 0.7;
   const maxTokens =
     typeof body.max_tokens === "number" && Number.isFinite(body.max_tokens)
-      ? Math.min(4096, Math.max(64, Math.floor(body.max_tokens)))
+      ? Math.min(2048, Math.max(64, Math.floor(body.max_tokens)))
       : 1200;
 
   // Streaming mode: reply tokens are forwarded to the browser as SSE so the
