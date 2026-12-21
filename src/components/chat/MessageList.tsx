@@ -55,35 +55,108 @@ export function MessageList({ roomId }: { roomId: string }) {
     if (result.error) setActionError("Could not update this message."); else refresh();
   }
 
-  return <div className="flex min-h-[32rem] flex-col">
-    <header className="space-y-2 border-b p-3">
-      <div className="flex flex-wrap items-center justify-between gap-1"><h2 className="font-semibold">{channel.data?.name || "Channel"}</h2><div className="flex items-center gap-1">{channel.data?.admin && <Button variant="outline" size="sm" onClick={announce}>Post announcement</Button>}{channel.data?.admin && <Button variant="outline" size="sm" onClick={() => { setCallActive(true); }}><Phone className="h-3.5 w-3.5 mr-1" /> Voice Call</Button>{channel.data?.admin && <Button variant="outline" size="sm" onClick={() => setShareDialogOpen(true)}><Share2 className="h-3.5 w-3.5 mr-1" /> Share</Button>}</div></div>
-      <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); setQuery(search.trim()); }}><Input className="min-w-0 flex-1" aria-label="Search channel messages" placeholder="Search channel messages" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} /><Button size="sm" variant="outline">Search</Button>{query && <Button size="sm" type="button" variant="ghost" onClick={() => { setQuery(""); setSearch(""); }}>Clear</Button>}</form>
-      {!!pinned.data?.length && <details className="rounded-md bg-muted px-3 py-2 text-sm"><summary>Pinned messages ({pinned.data.length})</summary><ul className="mt-2 space-y-2">{pinned.data.map((item) => <li className="break-words" key={item.id}>{item.announcement ? "Announcement: " : ""}{item.content || "Attachment"}</li>)}</ul></details>}
-    </header>
-    {callActive && channel.data?.admin && (
-      <div className="border-t p-3">
-        <VoiceCall scope="room" id={roomId} isAdmin={true} onCallEnded={() => setCallActive(false)} />
+  return (
+    <div className="flex min-h-[32rem] flex-col">
+      <header className="space-y-2 border-b p-3">
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <h2 className="font-semibold">{channel.data?.name || "Channel"}</h2>
+          <div className="flex items-center gap-1">
+            {channel.data?.admin && <Button variant="outline" size="sm" onClick={announce}>Post announcement</Button>}
+            {channel.data?.admin && (
+              <Button variant="outline" size="sm" onClick={() => setCallActive(true)}>
+                <Phone className="h-3.5 w-3.5 mr-1" /> Voice Call
+              </Button>
+            )}
+            {channel.data?.admin && (
+              <Button variant="outline" size="sm" onClick={() => setShareDialogOpen(true)}>
+                <Share2 className="h-3.5 w-3.5 mr-1" /> Share
+              </Button>
+            )}
+          </div>
+        </div>
+        <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); setQuery(search.trim()); }}>
+          <Input className="min-w-0 flex-1" aria-label="Search channel messages" placeholder="Search channel messages" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
+          <Button size="sm" variant="outline">Search</Button>
+          {query && <Button size="sm" type="button" variant="ghost" onClick={() => { setQuery(""); setSearch(""); }}>Clear</Button>}
+        </form>
+        {!!pinned.data?.length && (
+          <details className="rounded-md bg-muted px-3 py-2 text-sm">
+            <summary>Pinned messages ({pinned.data.length})</summary>
+            <ul className="mt-2 space-y-2">
+              {pinned.data.map((item) => (
+                <li className="break-words" key={item.id}>
+                  {item.announcement ? "Announcement: " : ""}{item.content || "Attachment"}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </header>
+      {callActive && channel.data?.admin && (
+        <div className="border-t p-3">
+          <VoiceCall scope="room" id={roomId} isAdmin={true} onCallEnded={() => setCallActive(false)} />
+        </div>
+      )}
+      <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
+        {loading && !messages.length && <p>Loading messages…</p>}
+        {!query && !loading && !messages.length && !error && <p className="text-muted-foreground">No messages yet. Start the conversation.</p>}
+        {!query && hasMore && messages.length > 0 && <Button size="sm" variant="outline" onClick={loadMore}>Load older messages</Button>}
+        {query && result.isPending && <p>Searching…</p>}
+        {query && result.isError && <p>Could not search this channel.</p>}
+        {query && result.data?.length === 0 && <p>No messages match this search.</p>}
+        {shown.map((message) => (
+          <div className="space-y-1" key={message.id}>
+            <MessageItem
+              reportScope="room"
+              message={message}
+              currentUserId={user?.id || ""}
+              onReply={setReply}
+              onReact={(item, emoji) => { void toggleReaction(item.id, emoji).then(() => refresh()); }}
+              onEdit={(item) => void mutate(item, false)}
+              onDelete={(item) => void mutate(item, true)}
+            />
+            {channel.data?.admin && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={async () => {
+                  const { error } = await supabase.rpc("set_chat_message_pin", { message: message.id, enabled: !message.pinned });
+                  if (error) setActionError("Could not update the pin.");
+                  else {
+                    refresh();
+                    void pinned.refetch();
+                    if (query) void result.refetch();
+                  }
+                }}
+              >
+                {message.pinned ? "Unpin" : "Pin message"}
+              </Button>
+            )}
+          </div>
+        ))}
       </div>
-    )}
-    <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
-      {loading && !messages.length && <p>Loading messages…</p>}
-      {!query && !loading && !messages.length && !error && <p className="text-muted-foreground">No messages yet. Start the conversation.</p>}
-      {!query && hasMore && messages.length > 0 && <Button size="sm" variant="outline" onClick={loadMore}>Load older messages</Button>}
-      {query && result.isPending && <p>Searching…</p>}{query && result.isError && <p>Could not search this channel.</p>}{query && result.data?.length === 0 && <p>No messages match this search.</p>}
-      {shown.map((message) => <div className="space-y-1" key={message.id}><MessageItem reportScope="room" key={message.id} message={message} currentUserId={user?.id || ""} onReply={setReply}
-        onReact={(item, emoji) => { void toggleReaction(item.id, emoji).then(() => refresh()); }} onEdit={(item) => void mutate(item, false)} onDelete={(item) => void mutate(item, true)} />{channel.data?.admin && <Button size="sm" variant="ghost" onClick={async () => { const { error } = await supabase.rpc("set_chat_message_pin", { message: message.id, enabled: !message.pinned }); if (error) setActionError("Could not update the pin."); else { refresh(); void pinned.refetch(); if (query) void result.refetch(); } }}>{message.pinned ? "Unpin" : "Pin message"}</Button>}</div>)}
+      {(error || actionError) && <p role="alert" className="px-4 py-2 text-sm text-destructive">{error || actionError}</p>}
+      {channel.data?.member_posting === false && !channel.data?.admin ? (
+        <p className="border-t p-3 text-sm text-muted-foreground">Only administrators can post here.</p>
+      ) : (
+        <MessageComposer
+          scope="room"
+          id={roomId}
+          reply={reply?.content}
+          clearReply={() => setReply(undefined)}
+          onSend={(text, image, file, mime, size, voiceUrl, voiceDuration) =>
+            sendMessage(text, reply?.id ?? null, image, file, mime, size, voiceUrl, voiceDuration)
+          }
+        />
+      )}
+      {channel.data && (
+        <ChannelShareDialog
+          open={shareDialogOpen}
+          onOpenChange={setShareDialogOpen}
+          room={channel.data}
+          onSuccess={() => void refresh()}
+        />
+      )}
     </div>
-    {(error || actionError) && <p role="alert" className="px-4 py-2 text-sm text-destructive">{error || actionError}</p>}
-    {channel.data?.member_posting === false && !channel.data?.admin ? <p className="border-t p-3 text-sm text-muted-foreground">Only administrators can post here.</p> : <MessageComposer scope="room" id={roomId} reply={reply?.content} clearReply={() => setReply(undefined)} onSend={(text, image, file, mime, size, voiceUrl, voiceDuration) => sendMessage(text, reply?.id ?? null, image, file, mime, size, voiceUrl, voiceDuration)} />}
-  </div>;
-
-  {channel.data && (
-    <ChannelShareDialog
-      open={shareDialogOpen}
-      onOpenChange={setShareDialogOpen}
-      room={channel.data}
-      onSuccess={() => void refresh()}
-    />
-  )}
+  );
 }

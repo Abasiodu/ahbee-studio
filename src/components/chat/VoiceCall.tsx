@@ -467,11 +467,14 @@ export function VoiceCall({
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       void channelRef.current?.send({
-        type: "call_signal",
-        from: myUserId,
-        target: from,
-        sdp: pc.localDescription,
-        type: "answer",
+        type: "broadcast",
+        event: "call_signal",
+        payload: {
+          signalType: "answer",
+          from: myUserId,
+          target: from,
+          sdp: pc.localDescription,
+        },
       });
     } else if (type === "answer" && target === myUserId) {
       const pc = peerConnectionsRef.current.get(from);
@@ -491,11 +494,14 @@ export function VoiceCall({
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     void channelRef.current?.send({
-      type: "call_signal",
-      from: myUserId,
-      target: targetUserId,
-      sdp: pc.localDescription,
-      type: "offer",
+      type: "broadcast",
+      event: "call_signal",
+      payload: {
+        signalType: "offer",
+        from: myUserId,
+        target: targetUserId,
+        sdp: pc.localDescription,
+      },
     });
   };
 

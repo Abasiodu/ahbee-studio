@@ -182,7 +182,7 @@ export function VoiceRecorder({
         if (retryError) throw retryError;
       }
 
-      const { data: urlData } = supabase.storage
+      const { data: urlData } = await supabase.storage
         .from("voice-notes")
         .createSignedUrl(path, 3600);
 
