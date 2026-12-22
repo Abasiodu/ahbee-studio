@@ -129,20 +129,22 @@ export function formatMessageTimestamp(iso: string): string {
   return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-async function resolveVoiceNoteUrl(savedValue: string | null): Promise<string | null> {
+export function getVoiceNoteStoragePath(savedValue: string | null): string | null {
   if (!savedValue) return null;
-  let path = savedValue;
-  if (/^https?:\/\//i.test(savedValue)) {
-    try {
-      const url = new URL(savedValue);
-      const marker = "/storage/v1/object/sign/voice-notes/";
-      const index = url.pathname.indexOf(marker);
-      if (index < 0) return savedValue;
-      path = decodeURIComponent(url.pathname.slice(index + marker.length));
-    } catch {
-      return savedValue;
-    }
+  if (!/^https?:\/\//i.test(savedValue)) return savedValue;
+  try {
+    const url = new URL(savedValue);
+    const marker = "/storage/v1/object/sign/voice-notes/";
+    const index = url.pathname.indexOf(marker);
+    return index < 0 ? null : decodeURIComponent(url.pathname.slice(index + marker.length));
+  } catch {
+    return null;
   }
+}
+
+async function resolveVoiceNoteUrl(savedValue: string | null): Promise<string | null> {
+  const path = getVoiceNoteStoragePath(savedValue);
+  if (!path) return savedValue && /^https?:\/\//i.test(savedValue) ? savedValue : null;
   const { data, error } = await supabase.storage.from("voice-notes").createSignedUrl(path, 3600);
   if (error) return null;
   return data.signedUrl;

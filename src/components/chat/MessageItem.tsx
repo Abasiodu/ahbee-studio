@@ -21,7 +21,7 @@ function Attachment({ path, image }: { path: string; image: boolean }) {
   return image ? <img src={url} alt="Message attachment" className="mt-2 max-h-48 max-w-full rounded-lg" loading="lazy" /> : <a href={url} target="_blank" rel="noopener noreferrer" className="mt-2 flex items-center gap-1 underline"><Paperclip className="size-4" /> Open attachment</a>;
 }
 
-export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, onDelete, reportScope }: {
+export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, onDelete, reportScope, isAdmin = false }: {
   message: ChatMessage;
   currentUserId: string;
   onReply?: (message: ChatMessage) => void;
@@ -29,6 +29,7 @@ export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, 
   onEdit?: (message: ChatMessage) => void;
   onDelete?: (message: ChatMessage) => void;
   reportScope?: "room" | "dm";
+  isAdmin?: boolean;
 }) {
   const own = message.user_id === currentUserId;
   const [reportOpen, setReportOpen] = useState(false);
@@ -40,9 +41,9 @@ export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, 
       <header className={`flex items-center gap-2 text-xs ${own ? "justify-end" : ""}`}>
         <strong>{own ? "You" : message.username || "Member"}</strong>
         <time className="text-muted-foreground" dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
-        {((own && (onEdit || onDelete)) || (!own && reportScope)) && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-6" aria-label="Message options"><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent>
+        {((own && (onEdit || onDelete)) || (isAdmin && onDelete) || (!own && reportScope)) && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-6" aria-label="Message options"><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent>
           {own && onEdit && <DropdownMenuItem onClick={() => onEdit(message)}>Edit message</DropdownMenuItem>}
-          {own && onDelete && <DropdownMenuItem onClick={() => onDelete(message)}>Delete message</DropdownMenuItem>}
+          {onDelete && (own || isAdmin) && <DropdownMenuItem onClick={() => onDelete(message)}>Delete message</DropdownMenuItem>}
           {!own && reportScope && <DropdownMenuItem onClick={() => { setReportStatus(""); setReportOpen(true); }}>Report message</DropdownMenuItem>}
         </DropdownMenuContent></DropdownMenu>}
       </header>

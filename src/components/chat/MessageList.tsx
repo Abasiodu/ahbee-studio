@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useChat } from "@/hooks/useChat";
 import { supabase } from "@/lib/supabase";
-import { isChatAdmin, type ChatMessage } from "@/lib/chat";
+import { getVoiceNoteStoragePath, isChatAdmin, type ChatMessage } from "@/lib/chat";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { MessageItem } from "@/components/chat/MessageItem";
@@ -51,7 +51,18 @@ export function MessageList({ roomId }: { roomId: string }) {
     if (!deleting && (!content || content.length > 4000)) return;
     const table = supabase.from("chat_messages");
     const result = await (deleting ? table.delete() : table.update({ content, updated_at: new Date().toISOString() })).eq("id", message.id).eq("room_id", roomId);
-    if (result.error) setActionError("Could not update this message."); else refresh();
+    if (result.error) {
+      setActionError("Could not update this message.");
+      return;
+    }
+    if (deleting && message.file_type === "audio/webm" && message.file_url) {
+      const path = getVoiceNoteStoragePath(message.file_url);
+      if (path) {
+        const { error } = await supabase.storage.from("voice-notes").remove([path]);
+        if (error) setActionError("Message deleted, but its voice note file could not be removed.");
+      }
+    }
+    refresh();
   }
 
   return (
@@ -100,6 +111,7 @@ export function MessageList({ roomId }: { roomId: string }) {
           <div className="space-y-1" key={message.id}>
             <MessageItem
               reportScope="room"
+              isAdmin={Boolean(channel.data?.admin)}
               message={message}
               currentUserId={user?.id || ""}
               onReply={setReply}
