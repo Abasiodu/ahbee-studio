@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
+import { isChatAdmin } from "@/lib/chat";
 
 type VoiceCallProps = {
   scope: "room" | "dm";
@@ -33,6 +34,7 @@ export function VoiceCall({ scope, id }: VoiceCallProps) {
   const [speakerOn, setSpeakerOn] = useState(true);
   const [peerIds, setPeerIds] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const incomingCallerRef = useRef<string | null>(null);
   const channelRef = useRef<any>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -47,6 +49,19 @@ export function VoiceCall({ scope, id }: VoiceCallProps) {
   userIdRef.current = user?.id;
 
   const topic = `voice-call:${scope}:${id}`;
+
+  useEffect(() => {
+    let active = true;
+    setIsAdmin(false);
+    if (user?.id) {
+      void isChatAdmin().then((admin) => {
+        if (active) setIsAdmin(admin);
+      }).catch(() => {
+        if (active) setIsAdmin(false);
+      });
+    }
+    return () => { active = false; };
+  }, [user?.id]);
 
   const sendSignal = useCallback(async (signal: Omit<Signal, "from">) => {
     const channel = channelRef.current;
@@ -215,7 +230,7 @@ export function VoiceCall({ scope, id }: VoiceCallProps) {
   };
 
   const startCall = async () => {
-    if (!ready) return;
+    if (!ready || !isAdmin) return;
     try {
       await acquireMic();
       setStatus("calling");
@@ -285,9 +300,9 @@ export function VoiceCall({ scope, id }: VoiceCallProps) {
           <p className="text-xs text-muted-foreground">{status === "incoming" ? "Accept to join, or decline the invitation." : "Private to members of this chat."}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {(status === "idle" || status === "rejected") && <Button size="sm" onClick={() => void startCall()}><Phone className="mr-1 size-4" /> Start call</Button>}
+          {(status === "idle" || status === "rejected") && isAdmin && <Button size="sm" disabled={!ready} onClick={() => void startCall()}><Phone className="mr-1 size-4" /> Start call</Button>}
           {status === "incoming" && <><Button size="sm" onClick={() => void acceptCall()}><Phone className="mr-1 size-4" /> Accept</Button><Button size="sm" variant="outline" onClick={() => void rejectCall()}><PhoneOff className="mr-1 size-4" /> Decline</Button></>}
-          {(status === "calling" || status === "active") && <><Button size="sm" variant="outline" onClick={toggleMute} aria-label={muted ? "Unmute microphone" : "Mute microphone"}>{muted ? <MicOff className="size-4" /> : <Mic className="size-4" />}</Button><Button size="sm" variant="outline" onClick={toggleSpeaker} aria-label={speakerOn ? "Mute speaker" : "Enable speaker"}>{speakerOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</Button><Button size="sm" variant="outline" onClick={() => void leaveCall()}><PhoneOff className="mr-1 size-4" /> {status === "calling" ? "Cancel" : "Leave"}</Button>{status === "active" && <Button size="sm" variant="destructive" onClick={() => void endCall()}><PhoneOff className="mr-1 size-4" /> End for everyone</Button>}</>}
+          {(status === "calling" || status === "active") && <><Button size="sm" variant="outline" onClick={toggleMute} aria-label={muted ? "Unmute microphone" : "Mute microphone"}>{muted ? <MicOff className="size-4" /> : <Mic className="size-4" />}</Button><Button size="sm" variant="outline" onClick={toggleSpeaker} aria-label={speakerOn ? "Mute speaker" : "Enable speaker"}>{speakerOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</Button><Button size="sm" variant="outline" onClick={() => void leaveCall()}><PhoneOff className="mr-1 size-4" /> {status === "calling" ? "Cancel" : "Leave"}</Button>{scope === "room" && status === "active" && isAdmin && <Button size="sm" variant="destructive" onClick={() => void endCall()}><PhoneOff className="mr-1 size-4" /> End for everyone</Button>}</>}
         </div>
       </div>
     </section>
