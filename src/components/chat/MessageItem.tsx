@@ -51,8 +51,9 @@ export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, 
         {message.parent_message_id && <p className="mb-1 flex items-center gap-1 text-xs opacity-75"><Reply className="size-3" /> Reply</p>}
         <p className="whitespace-pre-wrap break-words">{message.content}</p>
         {message.image_url && <Attachment path={message.image_url} image />}
-        {message.file_url && !message.voice_url && <Attachment path={message.file_url} image={false} />}
-        {message.voice_url && <VoiceNotePlayer voiceUrl={message.voice_url} duration={message.voice_duration ?? 0} className="mt-2" />}
+        {message.file_url && message.file_type !== "audio/webm" && !message.voice_url && <Attachment path={message.file_url} image={false} />}
+        {message.file_type === "audio/webm" && message.voice_url && <VoiceNotePlayer voiceUrl={message.voice_url} duration={message.voice_duration ?? 0} className="mt-2" />}
+        {message.file_type === "audio/webm" && !message.voice_url && <p className="mt-2 text-xs text-destructive">Voice note unavailable.</p>}
       </div>
       {(onReply || onReact) && <div className={`flex flex-wrap items-center gap-1 ${own ? "justify-end" : ""}`}>
         {onReact && <><Button variant={message.user_reaction ? "secondary" : "ghost"} size="sm" aria-label="Like message" onClick={() => onReact(message, "👍")}>👍 {message.reaction_count || ""}</Button></>}

@@ -147,7 +147,7 @@ export function VoiceCall({ scope, id }: VoiceCallProps) {
       setPeerIds((items) => items.filter((item) => item !== incoming.from));
       return;
     }
-    if (incoming.kind === "join" && statusRef.current === "active") {
+    if (incoming.kind === "join" && streamRef.current) {
       if (me.localeCompare(incoming.from) < 0) await connectPeer(incoming.from, true);
       return;
     }
@@ -179,6 +179,13 @@ export function VoiceCall({ scope, id }: VoiceCallProps) {
     const channel = supabase.channel(topic, {
       config: { private: true, presence: { key: user.id }, broadcast: { self: false } },
     });
+    channel.on("presence", { event: "sync" }, () => {
+      const me = userIdRef.current;
+      if (!me || !streamRef.current) return;
+      for (const participantId of Object.keys(channel.presenceState())) {
+        if (me.localeCompare(participantId) < 0) void connectPeer(participantId, true);
+      }
+    });
     channel.on("broadcast", { event: "call_signal" }, (message: { payload?: Signal }) => {
       void handleSignal(message.payload ?? message as unknown as Signal);
     });
@@ -195,7 +202,7 @@ export function VoiceCall({ scope, id }: VoiceCallProps) {
       channelRef.current = null;
       void supabase.removeChannel(channel);
     };
-  }, [handleSignal, stopMedia, topic, toast, user?.id]);
+  }, [connectPeer, handleSignal, stopMedia, topic, toast, user?.id]);
 
   const acquireMic = async () => {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Microphone calling requires HTTPS and a supported browser.");

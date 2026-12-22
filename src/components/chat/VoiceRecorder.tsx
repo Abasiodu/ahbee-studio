@@ -28,7 +28,7 @@ export function VoiceRecorder({
 }: VoiceRecorderProps) {
   const { toast } = useToast();
   const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
-  const [audioChunks, setAudioChunks] = useState<Blob[]>([]);
+  const chunksRef = useRef<Blob[]>([]);
   const [isRecording, setIsRecording] = useState(false);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [recordingUrl, setRecordingUrl] = useState<string | null>(null);
@@ -76,7 +76,7 @@ export function VoiceRecorder({
 
     const recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
     setMediaRecorder(recorder);
-    setAudioChunks([]);
+    chunksRef.current = [];
     setIsRecording(true);
     setIsPreviewing(false);
     setRecordingUrl(null);
@@ -90,7 +90,7 @@ export function VoiceRecorder({
 
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) {
-        setAudioChunks((prev) => [...prev, event.data]);
+        chunksRef.current.push(event.data);
       }
     };
 
@@ -100,7 +100,7 @@ export function VoiceRecorder({
         window.clearInterval(timerRef.current);
         timerRef.current = null;
       }
-      const blob = new Blob(audioChunks, { type: "audio/webm" });
+      const blob = new Blob(chunksRef.current, { type: "audio/webm" });
       const url = URL.createObjectURL(blob);
       setRecordingUrl(url);
       setIsPreviewing(false);
@@ -119,7 +119,8 @@ export function VoiceRecorder({
   const playPreview = () => {
     if (!recordingUrl) return;
     setIsPreviewing(true);
-    if (!audioRef.current) {
+    if (!audioRef.current || audioRef.current.src !== recordingUrl) {
+      audioRef.current?.pause();
       audioRef.current = new Audio(recordingUrl);
       audioRef.current.onended = () => setIsPreviewing(false);
     }
@@ -134,7 +135,7 @@ export function VoiceRecorder({
   const deleteRecording = () => {
     setIsPreviewing(false);
     setRecordingUrl(null);
-    setAudioChunks([]);
+    chunksRef.current = [];
     setDuration(0);
     if (audioRef.current) {
       audioRef.current.pause();

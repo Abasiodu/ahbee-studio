@@ -129,6 +129,25 @@ export function formatMessageTimestamp(iso: string): string {
   return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+async function resolveVoiceNoteUrl(savedValue: string | null): Promise<string | null> {
+  if (!savedValue) return null;
+  let path = savedValue;
+  if (/^https?:\/\//i.test(savedValue)) {
+    try {
+      const url = new URL(savedValue);
+      const marker = "/storage/v1/object/sign/voice-notes/";
+      const index = url.pathname.indexOf(marker);
+      if (index < 0) return savedValue;
+      path = decodeURIComponent(url.pathname.slice(index + marker.length));
+    } catch {
+      return savedValue;
+    }
+  }
+  const { data, error } = await supabase.storage.from("voice-notes").createSignedUrl(path, 3600);
+  if (error) return null;
+  return data.signedUrl;
+}
+
 export async function fetchChatRooms(): Promise<ChatRoom[]> {
   const { data, error } = await supabase
     .from("chat_rooms")
@@ -169,9 +188,7 @@ export async function fetchChatMessages(
   const rows = (data || []) as any[];
   const { data: { session } } = await supabase.auth.getSession();
   return Promise.all(rows.map(async (row) => {
-    const voiceUrl = row.file_type === "audio/webm" && row.file_url
-      ? (await supabase.storage.from("voice-notes").createSignedUrl(row.file_url, 3600)).data?.signedUrl ?? null
-      : null;
+    const voiceUrl = row.file_type === "audio/webm" ? await resolveVoiceNoteUrl(row.file_url) : null;
     return {
       ...row,
       username: row.profiles?.username || null,
@@ -218,9 +235,7 @@ export async function sendChatMessage(
     .single();
 
   if (error) throw error;
-  const signedVoiceUrl = voiceUrl && data.file_url
-    ? (await supabase.storage.from("voice-notes").createSignedUrl(data.file_url, 3600)).data?.signedUrl ?? null
-    : null;
+  const signedVoiceUrl = voiceUrl ? await resolveVoiceNoteUrl(data.file_url) : null;
   return {
     ...data,
     username: data.profiles?.username || null,
@@ -290,9 +305,7 @@ export async function fetchDirectMessages(
   const rows = (data || []) as any[];
   const { data: { session } } = await supabase.auth.getSession();
   return Promise.all(rows.map(async (row) => {
-    const voiceUrl = row.file_type === "audio/webm" && row.file_url
-      ? (await supabase.storage.from("voice-notes").createSignedUrl(row.file_url, 3600)).data?.signedUrl ?? null
-      : null;
+    const voiceUrl = row.file_type === "audio/webm" ? await resolveVoiceNoteUrl(row.file_url) : null;
     return {
       ...row,
       sender_username: row.profiles?.username || null,
@@ -339,9 +352,7 @@ export async function sendDirectMessage(
     .single();
 
   if (error) throw error;
-  const signedVoiceUrl = voiceUrl && data.file_url
-    ? (await supabase.storage.from("voice-notes").createSignedUrl(data.file_url, 3600)).data?.signedUrl ?? null
-    : null;
+  const signedVoiceUrl = voiceUrl ? await resolveVoiceNoteUrl(data.file_url) : null;
   return {
     ...data,
     sender_username: data.profiles?.username || null,
