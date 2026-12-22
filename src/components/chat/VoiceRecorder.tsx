@@ -144,7 +144,7 @@ export function VoiceRecorder({
   };
 
   const uploadAndSend = async () => {
-    if (!recordingUrl || !audioRef.current) return;
+    if (!recordingUrl) return;
 
     setUploading(true);
     setError("");
@@ -159,36 +159,12 @@ export function VoiceRecorder({
       });
 
       const path = `${session.user.id}/${scope}/${id}/${crypto.randomUUID()}.webm`;
-
-      // Ensure the voice-notes bucket exists
-      const { error: bucketError } = await supabase.storage
+      const { error: uploadError } = await supabase.storage
         .from("voice-notes")
-        .upload(path, file, { cacheControl: "3600", upsert: false });
+        .upload(path, file, { contentType: "audio/webm", cacheControl: "3600", upsert: false });
+      if (uploadError) throw uploadError;
 
-      if (bucketError) {
-        // Try creating the bucket if it doesn't exist
-        const { error: createError } = await supabase.storage.createBucket(
-          "voice-notes",
-          { public: false }
-        );
-        if (createError) {
-          throw new Error(
-            "Voice note storage is not configured. Please contact the administrator."
-          );
-        }
-        const { error: retryError } = await supabase.storage
-          .from("voice-notes")
-          .upload(path, file, { cacheControl: "3600", upsert: false });
-        if (retryError) throw retryError;
-      }
-
-      const { data: urlData } = await supabase.storage
-        .from("voice-notes")
-        .createSignedUrl(path, 3600);
-
-      if (!urlData?.signedUrl) throw new Error("Could not get voice note URL.");
-
-      await onVoiceNote(urlData.signedUrl, duration);
+      await onVoiceNote(path, duration);
       deleteRecording();
     } catch (err: any) {
       setError(err.message || "Could not send voice note.");

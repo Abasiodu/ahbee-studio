@@ -168,14 +168,19 @@ export async function fetchChatMessages(
 
   const rows = (data || []) as any[];
   const { data: { session } } = await supabase.auth.getSession();
-  return rows.map((row) => ({
-    ...row,
-    username: row.profiles?.username || null,
-    avatar_url: row.profiles?.avatar_url || null,
-    voice_url: row.file_type === "audio/webm" ? row.file_url : null,
-    voice_duration: row.file_type === "audio/webm" ? (row.file_size ?? null) : null,
-    reaction_count: row.chat_message_reactions?.length ?? 0,
-    user_reaction: row.chat_message_reactions?.find((reaction: { user_id: string }) => reaction.user_id === session?.user.id)?.emoji ?? null,
+  return Promise.all(rows.map(async (row) => {
+    const voiceUrl = row.file_type === "audio/webm" && row.file_url
+      ? (await supabase.storage.from("voice-notes").createSignedUrl(row.file_url, 3600)).data?.signedUrl ?? null
+      : null;
+    return {
+      ...row,
+      username: row.profiles?.username || null,
+      avatar_url: row.profiles?.avatar_url || null,
+      voice_url: voiceUrl,
+      voice_duration: row.file_type === "audio/webm" ? (row.file_size ?? null) : null,
+      reaction_count: row.chat_message_reactions?.length ?? 0,
+      user_reaction: row.chat_message_reactions?.find((reaction: { user_id: string }) => reaction.user_id === session?.user.id)?.emoji ?? null,
+    };
   }));
 }
 
@@ -213,11 +218,14 @@ export async function sendChatMessage(
     .single();
 
   if (error) throw error;
+  const signedVoiceUrl = voiceUrl && data.file_url
+    ? (await supabase.storage.from("voice-notes").createSignedUrl(data.file_url, 3600)).data?.signedUrl ?? null
+    : null;
   return {
     ...data,
     username: data.profiles?.username || null,
     avatar_url: data.profiles?.avatar_url || null,
-    voice_url: voiceUrl ? data.file_url : null,
+    voice_url: signedVoiceUrl,
     voice_duration: voiceUrl ? voiceDuration : null,
     reaction_count: 0,
     user_reaction: null,
@@ -281,14 +289,19 @@ export async function fetchDirectMessages(
 
   const rows = (data || []) as any[];
   const { data: { session } } = await supabase.auth.getSession();
-  return rows.map((row) => ({
-    ...row,
-    sender_username: row.profiles?.username || null,
-    sender_avatar_url: row.profiles?.avatar_url || null,
-    voice_url: row.file_type === "audio/webm" ? row.file_url : null,
-    voice_duration: row.file_type === "audio/webm" ? (row.file_size ?? null) : null,
-    reaction_count: row.direct_message_reactions?.length || 0,
-    user_reaction: row.direct_message_reactions?.find((value: { user_id: string }) => value.user_id === session?.user.id)?.emoji ?? null,
+  return Promise.all(rows.map(async (row) => {
+    const voiceUrl = row.file_type === "audio/webm" && row.file_url
+      ? (await supabase.storage.from("voice-notes").createSignedUrl(row.file_url, 3600)).data?.signedUrl ?? null
+      : null;
+    return {
+      ...row,
+      sender_username: row.profiles?.username || null,
+      sender_avatar_url: row.profiles?.avatar_url || null,
+      voice_url: voiceUrl,
+      voice_duration: row.file_type === "audio/webm" ? (row.file_size ?? null) : null,
+      reaction_count: row.direct_message_reactions?.length || 0,
+      user_reaction: row.direct_message_reactions?.find((value: { user_id: string }) => value.user_id === session?.user.id)?.emoji ?? null,
+    };
   }));
 }
 
@@ -326,11 +339,14 @@ export async function sendDirectMessage(
     .single();
 
   if (error) throw error;
+  const signedVoiceUrl = voiceUrl && data.file_url
+    ? (await supabase.storage.from("voice-notes").createSignedUrl(data.file_url, 3600)).data?.signedUrl ?? null
+    : null;
   return {
     ...data,
     sender_username: data.profiles?.username || null,
     sender_avatar_url: data.profiles?.avatar_url || null,
-    voice_url: voiceUrl ? data.file_url : null,
+    voice_url: signedVoiceUrl,
     voice_duration: voiceUrl ? voiceDuration : null,
   } as DirectMessage;
 }
