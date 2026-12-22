@@ -10,7 +10,7 @@ import { MessageItem } from "@/components/chat/MessageItem";
 import { MessageComposer } from "@/components/chat/MessageComposer";
 import { ChannelShareDialog } from "@/components/chat/ChannelShareDialog";
 import { VoiceCall } from "@/components/chat/VoiceCall";
-import { Share2, Phone } from "lucide-react";
+import { Share2 } from "lucide-react";
 
 export function MessageList({ roomId }: { roomId: string }) {
   const { user } = useAuth();
@@ -20,7 +20,6 @@ export function MessageList({ roomId }: { roomId: string }) {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
-  const [callActive, setCallActive] = useState(false);
   const channel = useQuery({ queryKey: ["community-channel-info", roomId, user?.id], queryFn: async () => {
     const [{ data }, admin] = await Promise.all([supabase.from("chat_rooms").select("*").eq("id", roomId).maybeSingle(), isChatAdmin()]);
     return { ...data, admin };
@@ -63,11 +62,6 @@ export function MessageList({ roomId }: { roomId: string }) {
           <div className="flex items-center gap-1">
             {channel.data?.admin && <Button variant="outline" size="sm" onClick={announce}>Post announcement</Button>}
             {channel.data?.admin && (
-              <Button variant="outline" size="sm" onClick={() => setCallActive(true)}>
-                <Phone className="h-3.5 w-3.5 mr-1" /> Voice Call
-              </Button>
-            )}
-            {channel.data?.admin && (
               <Button variant="outline" size="sm" onClick={() => setShareDialogOpen(true)}>
                 <Share2 className="h-3.5 w-3.5 mr-1" /> Share
               </Button>
@@ -92,11 +86,9 @@ export function MessageList({ roomId }: { roomId: string }) {
           </details>
         )}
       </header>
-      {callActive && channel.data?.admin && (
-        <div className="border-t p-3">
-          <VoiceCall scope="room" id={roomId} isAdmin={true} onCallEnded={() => setCallActive(false)} />
-        </div>
-      )}
+      <div className="border-t p-3">
+        <VoiceCall scope="room" id={roomId} />
+      </div>
       <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
         {loading && !messages.length && <p>Loading messages…</p>}
         {!query && !loading && !messages.length && !error && <p className="text-muted-foreground">No messages yet. Start the conversation.</p>}

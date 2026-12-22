@@ -3,6 +3,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useDirectMessages } from "@/hooks/useDirectMessages";
 import { MessageItem } from "@/components/chat/MessageItem";
 import { MessageComposer } from "@/components/chat/MessageComposer";
+import { VoiceCall } from "@/components/chat/VoiceCall";
 import { Button } from "@/components/ui/button";
 import { blockUser, isUserBlocked, unblockUser, type ChatMessage } from "@/lib/chat";
 import { supabase } from "@/lib/supabase";
@@ -39,6 +40,7 @@ export function DirectMessageThread({ conversationId }: { conversationId: string
       try { if (blocked) await unblockUser(participant); else await blockUser(participant); setBlocked(!blocked); }
       catch { setBlockError("Could not change the blocked status."); }
     }}>{blocked ? "Unblock user" : "Block user"}</Button>}</div>
+    <div className="border-b p-3"><VoiceCall scope="dm" id={conversationId} /></div>
     <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
       {loading && !messages.length && <p>Loading conversation…</p>}
       {!loading && !messages.length && !error && <p className="text-muted-foreground">No messages yet.</p>}
