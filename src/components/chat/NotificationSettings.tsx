@@ -1,0 +1,305 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/lib/supabase";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useToast } from "@/components/ui/use-toast";
+import { Bell, Phone, MessageCircle, CheckCircle2, X } from "lucide-react";
+
+type ChatNotificationPrefs = {
+  notifications_enabled: boolean;
+  channel_messages: boolean;
+  direct_messages: boolean;
+  incoming_voice_calls: boolean;
+  missed_calls: boolean;
+  browser_notifications: boolean;
+};
+
+const DEFAULT_PREFS: ChatNotificationPrefs = {
+  notifications_enabled: true,
+  channel_messages: true,
+  direct_messages: true,
+  incoming_voice_calls: true,
+  missed_calls: true,
+  browser_notifications: false,
+};
+
+export function NotificationSettings() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [prefs, setPrefs] = useState<ChatNotificationPrefs>(DEFAULT_PREFS);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [browserPermission, setBrowserPermission] = useState<"granted" | "denied" | "default" | "unsupported">("default");
+
+  const loadPrefs = useCallback(async () => {
+    if (!user?.id) return;
+    setLoading(true);
+    try {
+      const { data } = await supabase
+        .from("user_settings")
+        .select("notifications")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      const stored = (data?.notifications as Record<string, boolean> | null) || {};
+      setPrefs({
+        ...DEFAULT_PREFS,
+        ...stored,
+      });
+    } catch {
+      // Use defaults
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    void loadPrefs();
+
+    // Check browser notification permission
+    if (typeof Notification !== "undefined") {
+      setBrowserPermission(Notification.permission);
+    }
+  }, [loadPrefs]);
+
+  const savePrefs = useCallback(async () => {
+    if (!user?.id) return;
+    setSaving(true);
+    try {
+      const { error } = await supabase
+        .from("user_settings")
+        .upsert(
+          {
+            user_id: user.id,
+            notifications: prefs,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "user_id" }
+        );
+      if (error) throw error;
+      toast({ title: "Notification preferences saved" });
+    } catch (err: any) {
+      toast({
+        title: "Could not save preferences",
+        description: err?.message || "Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
+    }
+  }, [user?.id, prefs, toast]);
+
+  const togglePref = (key: keyof ChatNotificationPrefs, value: boolean) => {
+    setPrefs((prev) => ({ ...prev, [key]: value }));
+    void savePrefs();
+  };
+
+  const requestBrowserPermission = async () => {
+    if (typeof Notification === "undefined") {
+      toast({
+        title: "Not supported",
+        description: "Your browser does not support notifications.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    setBrowserPermission(permission);
+    if (permission === "granted") {
+      togglePref("browser_notifications", true);
+    } else {
+      togglePref("browser_notifications", false);
+      toast({
+        title: "Notifications blocked",
+        description: "You can enable them in your browser settings.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const showTestNotification = () => {
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    new Notification("Ahbee AI Chat", {
+      body: "This is a test notification.",
+      icon: "/favicon.ico",
+    });
+  };
+
+  if (loading) {
+    return (
+      <div className="p-4 flex flex-col items-center justify-center h-48 space-y-2">
+        <div className="h-4 w-12 rounded-full bg-muted animate-pulse" />
+        <div className="h-4 w-24 rounded-full bg-muted animate-pulse" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Bell className="h-5 w-5 text-orange-500" /> Chat Notifications
+          </CardTitle>
+          <CardDescription>
+            Control how you receive notifications for chat activity.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <Label>Enable notifications</Label>
+              <p className="text-xs text-muted-foreground">
+                Master toggle for all chat notifications
+              </p>
+            </div>
+            <Switch
+              checked={prefs.notifications_enabled}
+              disabled={saving}
+              onCheckedChange={(v) => togglePref("notifications_enabled", v)}
+            />
+          </div>
+
+          {!prefs.notifications_enabled && (
+            <div className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
+              All chat notifications are currently disabled. Enable the master toggle above to receive notifications.
+            </div>
+          )}
+
+          {prefs.notifications_enabled && (
+            <>
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2">
+                  <MessageCircle className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <div>
+                    <Label>Channel messages</Label>
+                    <p className="text-xs text-muted-foreground">New messages in channels you belong to</p>
+                  </div>
+                </div>
+                <Switch
+                  checked={prefs.channel_messages}
+                  disabled={saving || !prefs.notifications_enabled}
+                  onCheckedChange={(v) => togglePref("channel_messages", v)}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2">
+                  <MessageCircle className="h-4 w-4 text-blue-500 shrink-0" />
+                  <div>
+                    <Label>Direct messages</Label>
+                    <p className="text-xs text-muted-foreground">New direct messages from other members</p>
+                  </div>
+                </div>
+                <Switch
+                  checked={prefs.direct_messages}
+                  disabled={saving || !prefs.notifications_enabled}
+                  onCheckedChange={(v) => togglePref("direct_messages", v)}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2">
+                  <Phone className="h-4 w-4 text-orange-500 shrink-0" />
+                  <div>
+                    <Label>Incoming voice calls</Label>
+                    <p className="text-xs text-muted-foreground">When an administrator starts a voice call</p>
+                  </div>
+                </div>
+                <Switch
+                  checked={prefs.incoming_voice_calls}
+                  disabled={saving || !prefs.notifications_enabled}
+                  onCheckedChange={(v) => togglePref("incoming_voice_calls", v)}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2">
+                  <Phone className="h-4 w-4 text-destructive shrink-0" />
+                  <div>
+                    <Label>Missed calls</Label>
+                    <p className="text-xs text-muted-foreground">Calls you did not answer</p>
+                  </div>
+                </div>
+                <Switch
+                  checked={prefs.missed_calls}
+                  disabled={saving || !prefs.notifications_enabled}
+                  onCheckedChange={(v) => togglePref("missed_calls", v)}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4 pt-4 border-t border-border">
+                <div className="flex items-center gap-2">
+                  <div className="h-4 w-4 rounded-full bg-muted flex items-center justify-center shrink-0">
+                    <span className="text-[10px]">{browserPermission === "granted" ? "✓" : "?"}</span>
+                  </div>
+                  <div>
+                    <Label>Browser notifications</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Receive notifications even when the tab is not active
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {browserPermission === "granted" && (
+                    <Badge variant="default" className="text-xs px-2 py-0.5 h-6">
+                      Enabled
+                    </Badge>
+                  )}
+                  {browserPermission === "denied" && (
+                    <Badge variant="destructive" className="text-xs px-2 py-0.5 h-6">
+                      Blocked
+                    </Badge>
+                  )}
+                  {browserPermission === "default" && (
+                    <Button
+                      size="sm"
+                      onClick={requestBrowserPermission}
+                      disabled={saving}
+                    >
+                      Enable
+                    </Button>
+                  )}
+                  {browserPermission === "unsupported" && (
+                    <Badge variant="secondary" className="text-xs px-2 py-0.5 h-6">
+                      Not supported
+                    </Badge>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 pt-3 border-t border-border">
+                <div>
+                  <p className="text-xs text-muted-foreground">Test notification</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={showTestNotification}
+                  disabled={browserPermission !== "granted" || saving}
+                >
+                  <CheckCircle2 className="h-3 w-3 mr-1" /> Send test
+                </Button>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="rounded-lg border border-border p-4 text-xs text-muted-foreground space-y-1">
+        <p className="font-medium">How notifications work:</p>
+        <ul className="list-disc list-inside space-y-1">
+          <li>In-app notifications appear in the Notifications tab.</li>
+          <li>Browser notifications require your permission and work on supported browsers.</li>
+          <li>Voice call notifications are sent to all members of the channel being called.</li>
+          <li>Missed calls are recorded in the Calls section even after the call ends.</li>
+        </ul>
+      </div>
+    </div>
+  );
+}

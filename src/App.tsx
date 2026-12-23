@@ -14,7 +14,7 @@ import SEOAudit from "./pages/seo-audit";
 import ClientsPage from "./pages/clients";
 import WebsiteBuilder from "./pages/website-builder";
 import ReferralsPage from "./pages/referrals";
-import { ChatLayout } from "@/components/chat/ChatLayout";
+import { ChatRoom } from "@/components/chat/ChatRoom";
 import { ChatInvitePage } from "@/pages/chat-invite";
 import EmailMarketing from "./pages/email-marketing";
 import ReportsPage from "./pages/reports";
@@ -126,7 +126,7 @@ const App = () => (
             <Route path="/clients" element={<ClientsPage />} />
             <Route path="/website-builder" element={<WebsiteBuilder />} />
             <Route path="/referrals" element={<PlanRoute feature="referrals"><ReferralsPage /></PlanRoute>} />
-            <Route path="/chat" element={<PlanRoute feature="community_chat"><ChatLayout /></PlanRoute>} />
+            <Route path="/chat" element={<PlanRoute feature="community_chat"><ChatRoom /></PlanRoute>} />
             <Route path="/email-marketing" element={<PlanRoute feature="email_marketing"><EmailMarketing /></PlanRoute>} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/profile" element={<ProfilePage />} />

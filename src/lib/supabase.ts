@@ -564,6 +564,44 @@ export type Database = {
           user_id?: string | null;
         };
       };
+      call_history: {
+        Row: {
+          id: string;
+          channel_id: string | null;
+          caller_id: string;
+          call_type: string;
+          status: string;
+          started_at: string;
+          ended_at: string | null;
+          duration_seconds: number;
+          participants: string[] | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          channel_id?: string | null;
+          caller_id: string;
+          call_type?: string;
+          status?: string;
+          started_at?: string;
+          ended_at?: string | null;
+          duration_seconds?: number;
+          participants?: string[] | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          channel_id?: string | null;
+          caller_id?: string;
+          call_type?: string;
+          status?: string;
+          started_at?: string;
+          ended_at?: string | null;
+          duration_seconds?: number;
+          participants?: string[] | null;
+          created_at?: string;
+        };
+      };
     };
     Views: {
       [_ in never]: never;
