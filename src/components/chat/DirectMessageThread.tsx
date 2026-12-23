@@ -5,7 +5,7 @@ import { MessageItem } from "@/components/chat/MessageItem";
 import { MessageComposer } from "@/components/chat/MessageComposer";
 import { VoiceCall } from "@/components/chat/VoiceCall";
 import { Button } from "@/components/ui/button";
-import { blockUser, isUserBlocked, unblockUser, type ChatMessage } from "@/lib/chat";
+import { blockUser, getVoiceNoteStoragePath, isChatAdmin, isUserBlocked, unblockUser, type ChatMessage } from "@/lib/chat";
 import { supabase } from "@/lib/supabase";
 
 export function DirectMessageThread({ conversationId }: { conversationId: string }) {
@@ -15,6 +15,8 @@ export function DirectMessageThread({ conversationId }: { conversationId: string
   const [blocked, setBlocked] = useState(false);
   const [blockError, setBlockError] = useState("");
   const [reply, setReply] = useState<ChatMessage>();
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [actionError, setActionError] = useState("");
 
   async function react(message: ChatMessage, emoji: string) {
     const table = supabase.from("direct_message_reactions");
@@ -34,6 +36,38 @@ export function DirectMessageThread({ conversationId }: { conversationId: string
     return () => { active = false; };
   }, [conversationId, user?.id]);
 
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      if (!user?.id) return;
+      const admin = await isChatAdmin();
+      if (active) setIsAdmin(admin);
+    })();
+    return () => { active = false; };
+  }, [user?.id]);
+
+  async function deleteMessage(message: ChatMessage) {
+    setActionError("");
+    if (!window.confirm("Delete this message?")) return;
+    const { error } = await supabase
+      .from("direct_messages")
+      .delete()
+      .eq("id", message.id)
+      .eq("conversation_id", conversationId);
+    if (error) {
+      setActionError("Could not delete this message.");
+      return;
+    }
+    if (message.file_type === "audio/webm" && message.file_url) {
+      const path = getVoiceNoteStoragePath(message.file_url);
+      if (path) {
+        const { error: storageError } = await supabase.storage.from("voice-notes").remove([path]);
+        if (storageError) setActionError("Message deleted, but its voice note file could not be removed.");
+      }
+    }
+    void refresh();
+  }
+
   return <div className="flex min-h-[32rem] flex-col">
     <div className="flex items-center justify-between gap-2 border-b px-4 py-2"><h2 className="font-semibold">Direct message</h2>{participant && <Button size="sm" variant="outline" onClick={async () => {
       setBlockError("");
@@ -44,9 +78,9 @@ export function DirectMessageThread({ conversationId }: { conversationId: string
     <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
       {loading && !messages.length && <p>Loading conversation…</p>}
       {!loading && !messages.length && !error && <p className="text-muted-foreground">No messages yet.</p>}
-      {messages.map((message) => <MessageItem reportScope="dm" key={message.id} currentUserId={user?.id ?? ""} message={{ ...message, room_id: conversationId, user_id: message.sender_id, username: message.sender_username, avatar_url: message.sender_avatar_url, parent_message_id: message.parent_message_id ?? null, reaction_count: message.reaction_count ?? 0, user_reaction: message.user_reaction ?? null, voice_url: message.voice_url ?? null, voice_duration: message.voice_duration ?? null }} onReply={blocked ? undefined : setReply} onReact={blocked ? undefined : react} />)}
+      {messages.map((message) => <MessageItem reportScope="dm" isAdmin={isAdmin} key={message.id} currentUserId={user?.id ?? ""} message={{ ...message, room_id: conversationId, user_id: message.sender_id, username: message.sender_username, avatar_url: message.sender_avatar_url, parent_message_id: message.parent_message_id ?? null, reaction_count: message.reaction_count ?? 0, user_reaction: message.user_reaction ?? null, voice_url: message.voice_url ?? null, voice_duration: message.voice_duration ?? null }} onReply={blocked ? undefined : setReply} onReact={blocked ? undefined : react} onDelete={isAdmin ? deleteMessage : undefined} />)}
     </div>
-    {(error || blockError) && <p role="alert" className="px-4 py-2 text-sm text-destructive">{error || blockError}</p>}
+    {(error || blockError || actionError) && <p role="alert" className="px-4 py-2 text-sm text-destructive">{error || blockError || actionError}</p>}
     {blocked ? <p className="border-t p-4 text-sm text-muted-foreground">Unblock this user to send messages again.</p> : <MessageComposer scope="dm" id={conversationId} reply={reply?.content} clearReply={() => setReply(undefined)} onSend={(text, image, file, mime, size, voiceUrl, voiceDuration) => sendMessage(text, image, file, mime, size, reply?.id ?? null, voiceUrl, voiceDuration)} />}
   </div>;
 }
