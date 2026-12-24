@@ -18,10 +18,11 @@ import { supabase } from "@/lib/supabase";
 import { isChatAdmin, fetchChatRooms, type ChatRoom } from "@/lib/chat";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/components/ui/use-toast";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 
 type CallRecord = {
   id: string;
@@ -369,9 +370,9 @@ export function CallsSection({ isAdmin, onStartCall }: CallsSectionProps) {
                 </SelectTrigger>
                 <SelectContent>
                   {roomsLoading ? (
-                    <SelectItem disabled className="text-xs text-muted-foreground">Loading channels…</SelectItem>
+                    <SelectItem value="loading" disabled className="text-xs text-muted-foreground">Loading channels…</SelectItem>
                   ) : rooms.length === 0 ? (
-                    <SelectItem disabled className="text-xs text-muted-foreground">No channels available</SelectItem>
+                    <SelectItem value="empty" disabled className="text-xs text-muted-foreground">No channels available</SelectItem>
                   ) : (
                     rooms.map((room) => (
                       <SelectItem key={room.id} value={room.id}>
