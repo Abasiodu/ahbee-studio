@@ -27,6 +27,7 @@ import ProfilePage from "./pages/profile";
 import SettingsPage from "./pages/settings";
 import PricingPage from "./pages/pricing";
 import BrandSpotlightPage from "./pages/brand-spotlight";
+import WalletTransactionHistoryPage from "./pages/wallet-transaction-history";
 import TermsPage from "./pages/legal/terms";
 import PrivacyPolicyPage from "./pages/legal/privacy-policy";
 import RefundPolicyPage from "./pages/legal/refund-policy";
@@ -120,6 +121,7 @@ const App = () => (
             }
           >
             <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/wallet/transactions" element={<WalletTransactionHistoryPage />} />
             <Route path="/ai-assistant" element={<AIAssistant />} />
             <Route path="/content-generator" element={<ContentGenerator />} />
             <Route path="/seo-audit" element={<PlanRoute feature="seo_audits"><SEOAudit /></PlanRoute>} />

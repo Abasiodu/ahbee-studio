@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowDownToLine, ArrowUpRight, WalletCards } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowDownToLine, ArrowUpRight, History, WalletCards } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase, getFreshAccessToken } from "@/lib/supabase";
 import { isChatAdmin } from "@/lib/chat";
@@ -101,13 +102,18 @@ export function WalletOverview() {
   };
 
   return (
-    <Card className="overflow-hidden border-orange-500/20">
+    <Card id="wallet" className="overflow-hidden border-orange-500/20">
       <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
         <div>
           <CardTitle className="flex items-center gap-2"><WalletCards className="size-5 text-orange-500" /> Wallet</CardTitle>
           <CardDescription>Your balance, funding and recent transactions</CardDescription>
         </div>
-        <Badge variant="outline">NGN</Badge>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Badge variant="outline">NGN</Badge>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/wallet/transactions"><History className="mr-2 size-4" /> Transaction History</Link>
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="rounded-2xl bg-orange-500/10 p-4">

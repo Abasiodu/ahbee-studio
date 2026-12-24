@@ -11,6 +11,7 @@ import { PlanBadge } from "@/components/subscription/plan-badge";
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "Dashboard",
+  "/wallet/transactions": "Transaction History",
   "/ai-assistant": "AI Marketing Assistant",
   "/content-generator": "AI Content Generator",
   "/seo-audit": "SEO Audit",
