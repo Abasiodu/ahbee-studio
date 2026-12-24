@@ -15,6 +15,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { WalletOverview } from "@/components/wallet-overview";
 import { Badge } from "@/components/ui/badge";
 import {
   LayoutDashboard,
@@ -293,6 +294,8 @@ export default function Dashboard() {
           </Card>
         ))}
       </div>
+
+      <WalletOverview />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2">

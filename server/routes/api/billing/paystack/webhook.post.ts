@@ -3,6 +3,7 @@ import { createError, getRequestHeader, readRawBody } from "nitro/h3";
 import { getServiceClient } from "../../../../utils/gsc";
 import { buildWebhookEventId, claimWebhookEvent, findUserIdByPaystackSubscription, getSubscriptionRow, recordBillingFromTransaction, verifyPaystackSignature } from "../../../../utils/paystack";
 import { applyVerifiedPaystackPayment, findConfirmedPaystackUser, verifiedPaystackPlanCode } from "../../../../utils/paystack-verified-payment";
+import { applyVerifiedWalletFunding } from "../../../../utils/wallet";
 
 export default defineHandler(async (event) => {
   const rawBody = await readRawBody(event);
@@ -19,7 +20,15 @@ export default defineHandler(async (event) => {
   if (typeof type !== "string" || !data) throw createError({ statusCode: 400, statusMessage: "Missing event" });
 
   if (type === "charge.success" || type === "invoice.paid") {
-    await applyVerifiedPaystackPayment(data.reference || data.transaction?.reference);
+    const reference = data.reference || data.transaction?.reference;
+    if (await applyVerifiedWalletFunding(reference)) return { received: true };
+    await applyVerifiedPaystackPayment(reference);
+    return { received: true };
+  }
+  if (type === "charge.failed" && typeof data.reference === "string") {
+    await getServiceClient().from("wallet_transactions")
+      .update({ status: "failed", processed_at: new Date().toISOString() })
+      .eq("reference", data.reference).eq("kind", "funding").eq("status", "pending");
     return { received: true };
   }
 

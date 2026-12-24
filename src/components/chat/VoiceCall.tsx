@@ -102,9 +102,11 @@ export function VoiceCall({ scope, id }: VoiceCallProps) {
         audio.autoplay = true;
         audioRef.current.set(remoteId, audio);
       }
-      audio.srcObject = stream;
-      audio.volume = speakerOnRef.current ? 1 : 0;
-      void audio.play().catch(() => toast({ title: "Tap to hear the call", description: "Your browser blocked automatic audio playback." }));
+      if (audio.srcObject !== stream) {
+        audio.srcObject = stream;
+        audio.volume = speakerOnRef.current ? 1 : 0;
+        void audio.play().catch(() => toast({ title: "Tap to hear the call", description: "Your browser blocked automatic audio playback." }));
+      }
     };
     peer.onconnectionstatechange = () => {
       if (["failed", "closed"].includes(peer.connectionState)) {
@@ -222,7 +224,13 @@ export function VoiceCall({ scope, id }: VoiceCallProps) {
   const acquireMic = async () => {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Microphone calling requires HTTPS and a supported browser.");
     try {
-      streamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
     } catch (error) {
       const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "PermissionDeniedError");
       throw new Error(denied ? "Allow microphone access to join the voice call." : "Could not access your microphone.");

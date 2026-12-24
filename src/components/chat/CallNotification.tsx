@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { Phone, PhoneIncoming, X, CheckCircle2, Mic, MicOff, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
@@ -20,39 +20,14 @@ type CallNotificationProps = {
 };
 
 export function CallNotification({ call, onAccept, onReject, onIgnore }: CallNotificationProps) {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
   useEffect(() => {
-    // Play ringtone
-    const audio = new Audio();
-    audio.loop = true;
-    audio.volume = 0.5;
-    audioRef.current = audio;
-
-    // Create a simple beep using Web Audio API
-    const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-    if (AudioContext) {
-      const ctx = new AudioContext();
-      const playBeep = () => {
-        const oscillator = ctx.createOscillator();
-        const gainNode = ctx.createGain();
-        oscillator.connect(gainNode);
-        gainNode.connect(ctx.destination);
-        oscillator.frequency.setValueAtTime(800, ctx.currentTime);
-        oscillator.frequency.setValueAtTime(600, ctx.currentTime + 0.2);
-        gainNode.gain.setValueAtTime(0.1, ctx.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
-        oscillator.start(ctx.currentTime);
-        oscillator.stop(ctx.currentTime + 0.4);
-      };
-      const interval = setInterval(playBeep, 1000);
-      return () => {
-        clearInterval(interval);
-        ctx.close();
-      };
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      new Notification("Incoming voice call", {
+        body: `${call.callerName}${call.channelName ? ` · #${call.channelName}` : ""} is calling`,
+        icon: "/favicon.ico",
+      });
     }
-    return () => {};
-  }, []);
+  }, [call.callerName, call.channelName]);
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onIgnore}>

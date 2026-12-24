@@ -58,11 +58,6 @@ import {
 
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 
-const sampleParagraphs = [
-  "When you ask the assistant for ideas, it answers in short blocks of text so the advice stays easy to scan. A sponsored card can sit between those blocks when it genuinely fits what you are working on.",
-  "That is the idea here. Businesses upload a product, service, brand or offer once. Ahbee Advertising shows it as a clearly labelled card between text, never hidden and never pretending to be part of the answer.",
-];
-
 export default function BrandSpotlightPage() {
   const { user } = useAuth();
   const fileRef = useRef<HTMLInputElement>(null);

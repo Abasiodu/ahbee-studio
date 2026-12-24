@@ -1,0 +1,51 @@
+import { randomUUID } from "node:crypto";
+import { defineHandler } from "nitro";
+import { readBody, createError, getRequestURL } from "nitro/h3";
+import { verifyUser, getServiceClient } from "../../../utils/gsc";
+import { PAYSTACK_ALL_CHANNELS, paystackFetch } from "../../../utils/paystack";
+
+export default defineHandler(async (event) => {
+  const userId = await verifyUser(event);
+  const body = await readBody<{ amountNaira?: number }>(event);
+  const amountNaira = body?.amountNaira;
+  if (!Number.isSafeInteger(amountNaira) || !amountNaira || amountNaira < 1000 || amountNaira > 1000000) {
+    throw createError({ statusCode: 400, statusMessage: "Enter an amount between ₦1,000 and ₦1,000,000." });
+  }
+
+  const amountKobo = amountNaira * 100;
+  const supabase = getServiceClient();
+  const { data: userData, error: userError } = await supabase.auth.admin.getUserById(userId);
+  if (userError || !userData.user?.email) throw createError({ statusCode: 401, statusMessage: "Could not verify the signed-in account." });
+
+  const reference = `ahbee_wallet_${randomUUID().replaceAll("-", "")}`;
+  const { error: insertError } = await supabase.from("wallet_transactions").insert({
+    user_id: userId,
+    reference,
+    kind: "funding",
+    amount_kobo: amountKobo,
+    status: "pending",
+    description: "Wallet funding via Paystack",
+  });
+  if (insertError) throw createError({ statusCode: 503, statusMessage: "Could not start wallet funding. Please try again." });
+
+  try {
+    const transaction = await paystackFetch("/transaction/initialize", {
+      method: "POST",
+      body: JSON.stringify({
+        email: userData.user.email,
+        amount: amountKobo,
+        currency: "NGN",
+        reference,
+        channels: [...PAYSTACK_ALL_CHANNELS],
+        callback_url: `${getRequestURL(event).origin}/dashboard?wallet=funding`,
+        metadata: { user_id: userId, purpose: "wallet_funding" },
+      }),
+    });
+    const authorizationUrl = transaction?.data?.authorization_url;
+    if (typeof authorizationUrl !== "string") throw new Error("Paystack did not return a checkout URL.");
+    return { authorizationUrl, reference };
+  } catch (error) {
+    await supabase.from("wallet_transactions").update({ status: "failed", processed_at: new Date().toISOString() }).eq("reference", reference).eq("status", "pending");
+    throw error;
+  }
+});
