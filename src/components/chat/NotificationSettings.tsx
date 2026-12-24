@@ -17,6 +17,8 @@ type ChatNotificationPrefs = {
   incoming_voice_calls: boolean;
   missed_calls: boolean;
   browser_notifications: boolean;
+  call_sounds: boolean;
+  call_ringtone: "classic" | "soft" | "pulse";
 };
 
 const DEFAULT_PREFS: ChatNotificationPrefs = {
@@ -26,6 +28,8 @@ const DEFAULT_PREFS: ChatNotificationPrefs = {
   incoming_voice_calls: true,
   missed_calls: true,
   browser_notifications: false,
+  call_sounds: true,
+  call_ringtone: "classic",
 };
 
 export function NotificationSettings() {
@@ -46,11 +50,8 @@ export function NotificationSettings() {
         .eq("user_id", user.id)
         .maybeSingle();
 
-      const stored = (data?.notifications as Record<string, boolean> | null) || {};
-      setPrefs({
-        ...DEFAULT_PREFS,
-        ...stored,
-      });
+      const stored = (data?.notifications as Partial<ChatNotificationPrefs> | null) || {};
+      setPrefs({ ...DEFAULT_PREFS, ...stored });
     } catch {
       // Use defaults
     } finally {
@@ -67,36 +68,23 @@ export function NotificationSettings() {
     }
   }, [loadPrefs]);
 
-  const savePrefs = useCallback(async () => {
+  const savePrefs = useCallback(async (next: ChatNotificationPrefs) => {
     if (!user?.id) return;
     setSaving(true);
     try {
-      const { error } = await supabase
-        .from("user_settings")
-        .upsert(
-          {
-            user_id: user.id,
-            notifications: prefs,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "user_id" }
-        );
+      const { error } = await supabase.from("user_settings").upsert({
+        user_id: user.id, notifications: next, updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id" });
       if (error) throw error;
-      toast({ title: "Notification preferences saved" });
     } catch (err: any) {
-      toast({
-        title: "Could not save preferences",
-        description: err?.message || "Please try again.",
-        variant: "destructive",
-      });
-    } finally {
-      setSaving(false);
-    }
-  }, [user?.id, prefs, toast]);
+      toast({ title: "Could not save preferences", description: err?.message || "Please try again.", variant: "destructive" });
+    } finally { setSaving(false); }
+  }, [user?.id, toast]);
 
-  const togglePref = (key: keyof ChatNotificationPrefs, value: boolean) => {
-    setPrefs((prev) => ({ ...prev, [key]: value }));
-    void savePrefs();
+  const togglePref = (key: Exclude<keyof ChatNotificationPrefs, "call_ringtone">, value: boolean) => {
+    const next = { ...prefs, [key]: value };
+    setPrefs(next);
+    void savePrefs(next);
   };
 
   const requestBrowserPermission = async () => {
@@ -216,6 +204,23 @@ export function NotificationSettings() {
                   disabled={saving || !prefs.notifications_enabled}
                   onCheckedChange={(v) => togglePref("incoming_voice_calls", v)}
                 />
+              </div>
+
+              <div className="rounded-xl border border-border p-3 space-y-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div><Label>Call sounds</Label><p className="text-xs text-muted-foreground">Play an alert for incoming calls</p></div>
+                  <Switch checked={prefs.call_sounds} disabled={saving || !prefs.notifications_enabled} onCheckedChange={(v) => togglePref("call_sounds", v)} />
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <Label htmlFor="call-ringtone">Ringtone</Label>
+                  <select id="call-ringtone" className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={prefs.call_ringtone} disabled={saving || !prefs.call_sounds} onChange={(event) => {
+                    const next = { ...prefs, call_ringtone: event.target.value as ChatNotificationPrefs["call_ringtone"] };
+                    setPrefs(next);
+                    void savePrefs(next);
+                  }}>
+                    <option value="classic">Classic</option><option value="soft">Soft</option><option value="pulse">Pulse</option>
+                  </select>
+                </div>
               </div>
 
               <div className="flex items-center justify-between gap-4">

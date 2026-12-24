@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { formatRelativeDate, cn } from "@/lib/utils";
 import { useSubscription } from "@/hooks/useSubscription";
 import { PLAN_LABELS, PLAN_PRICES } from "@/lib/plans";
+import { WalletSummary } from "@/components/wallet-summary";
 import {
   Card,
   CardContent,
@@ -293,6 +294,8 @@ export default function Dashboard() {
           </Card>
         ))}
       </div>
+
+      <WalletSummary />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2">

@@ -6,6 +6,8 @@ export type AdKind = "product" | "service" | "brand" | "business" | "event" | "o
 export type AdStatus = "active" | "paused" | "draft";
 
 export interface Advertisement extends AdItem {
+  media_url?: string | null;
+  media_type?: "image" | "video";
   user_id: string;
   status: AdStatus;
   created_at: string;
@@ -35,7 +37,7 @@ export async function listActiveAds(limit = 12): Promise<AdItem[]> {
   const { data, error } = await supabase
     .from("advertisements")
     .select(
-      "id, title, kind, description, image_url, link_url, price_label, category, whatsapp_url, instagram_url, facebook_url, tiktok_url, x_url, email, phone"
+      "id, title, kind, description, image_url, media_url, media_type, link_url, price_label, category, whatsapp_url, instagram_url, facebook_url, tiktok_url, x_url, email, phone"
     )
     .eq("status", "active")
     .order("created_at", { ascending: false })
@@ -50,6 +52,8 @@ export async function createAd(input: {
   kind: AdKind;
   description?: string | null;
   imageUrl?: string | null;
+  mediaUrl?: string | null;
+  mediaType?: "image" | "video";
   linkUrl?: string | null;
   priceLabel?: string | null;
   category?: string | null;
@@ -64,6 +68,8 @@ export async function createAd(input: {
       kind: input.kind,
       description: input.description?.trim() || null,
       image_url: input.imageUrl?.trim() || null,
+      media_url: input.mediaUrl?.trim() || null,
+      media_type: input.mediaType || "image",
       link_url: input.linkUrl?.trim() || null,
       price_label: input.priceLabel?.trim() || null,
       category: input.category?.trim() || null,

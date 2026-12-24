@@ -86,7 +86,7 @@ export default function RegisterPage() {
                 <Input
                   id="email"
                   type="email"
-                  placeholder="you@company.com"
+                  placeholder="your email address"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="pl-8"

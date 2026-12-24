@@ -28,6 +28,7 @@ import {
   Megaphone,
   MessageCircle,
   Gift,
+  Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
@@ -48,6 +49,7 @@ type NavItem = {
 
 const navigation: NavItem[] = [
   { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
+  { title: "Wallet", url: "/wallet", icon: Wallet },
   { title: "AI Assistant", url: "/ai-assistant", icon: Bot },
   { title: "Content Generator", url: "/content-generator", icon: FileText },
   { title: "SEO Audit", url: "/seo-audit", icon: Search, feature: "seo_audits" },
