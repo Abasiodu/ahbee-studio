@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { defineHandler } from "nitro";
 import { readBody, createError, getRequestURL } from "nitro/h3";
 import { verifyUser, getServiceClient } from "../../../utils/gsc";
-import { PAYSTACK_ALL_CHANNELS, paystackFetch } from "../../../utils/paystack";
+import { paystackFetch } from "../../../utils/paystack";
 
 export default defineHandler(async (event) => {
   const userId = await verifyUser(event);
@@ -36,7 +36,6 @@ export default defineHandler(async (event) => {
         amount: amountKobo,
         currency: "NGN",
         reference,
-        channels: [...PAYSTACK_ALL_CHANNELS],
         callback_url: `${getRequestURL(event).origin}/dashboard?wallet=funding`,
         metadata: { user_id: userId, purpose: "wallet_funding" },
       }),
