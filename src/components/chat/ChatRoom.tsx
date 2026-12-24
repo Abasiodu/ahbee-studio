@@ -237,22 +237,8 @@ export function ChatRoom() {
 
       if (error) throw error;
 
-      // Notify channel members via notifications table
-      const { data: members } = await supabase
-        .from("chat_room_members")
-        .select("user_id")
-        .eq("room_id", channelId);
-
-      if (members) {
-        const recipients = members.filter((member: any) => member.user_id !== user.id).map((member: any) => ({ call_id: data.id, user_id: member.user_id }));
-        if (recipients.length) {
-          const { error: recipientError } = await supabase.from("call_recipients").insert(recipients);
-          if (recipientError) throw recipientError;
-          await supabase.from("notifications").insert(recipients.map((recipient: any) => ({
-            user_id: recipient.user_id, type: "voice_call", actor_id: user.id, entity_type: "channel", entity_id: channelId,
-          })));
-        }
-      }
+      const { error: recipientsError } = await supabase.rpc("create_channel_call_recipients", { p_call_id: data.id });
+      if (recipientsError) throw recipientsError;
 
       setActiveCall({
         id: data.id,
@@ -338,9 +324,9 @@ export function ChatRoom() {
             </div>
           )}
           {tab === "channels" && (
-            <div className="flex-1 min-w-0 overflow-hidden flex flex-col lg:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]">
-              <aside className="min-w-0 border-r border-border flex flex-col">
-                <div className="p-3 space-y-2">
+            <div className="flex min-h-0 flex-1 min-w-0 overflow-hidden flex-col lg:flex-row">
+              <aside className={`${room ? "hidden" : "flex"} min-h-0 min-w-0 flex-col border-r border-border lg:flex lg:w-80 lg:flex-shrink-0`}>
+                <div className="flex min-h-0 flex-1 flex-col space-y-2 p-3">
                   <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Channels
                   </h2>

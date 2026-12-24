@@ -612,7 +612,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      create_channel_call_recipients: { Args: { p_call_id: string }; Returns: number };
     };
     Enums: {
       [_ in never]: never;
