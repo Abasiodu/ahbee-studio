@@ -477,16 +477,6 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
         )}
       </div>
 
-      {/* Non-Admin Channel Creation Info */}
-      {!isAdmin && (
-        <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 text-xs text-stone-600 space-y-1">
-          <p className="font-semibold text-stone-800">Channel Management Policy</p>
-          <p className="leading-relaxed">
-            New channels are created and maintained by the Chat Room administrator (Abasiodu Ben). For custom topic or client channel requests, contact the administrator.
-          </p>
-        </div>
-      )}
-
       {/* Dialogs */}
       <AdminChannelDialog
         open={createDialogOpen || !!editingRoom}

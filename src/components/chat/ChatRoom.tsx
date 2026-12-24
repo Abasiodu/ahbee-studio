@@ -7,12 +7,9 @@ import {
   MessageCircle,
   Users,
   Settings,
-  Bell,
   ArrowLeft,
   PhoneOff,
-  X,
   Loader2,
-  Menu,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
@@ -32,9 +29,6 @@ import { CallsSection } from "@/components/chat/CallsSection";
 import { CallNotification } from "@/components/chat/CallNotification";
 import { NotificationSettings } from "@/components/chat/NotificationSettings";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { Separator } from "@/components/ui/separator";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type Tab = "calls" | "channels" | "messages" | "settings";
 
@@ -69,12 +63,13 @@ function NavButton({
   return (
     <button
       onClick={onClick}
-      className={`flex flex-col items-center gap-1 p-2 rounded-lg transition-colors ${
+      className={`flex w-full flex-row items-center justify-start gap-3 rounded-lg px-3 py-2 transition-colors ${
         active
           ? "bg-orange-500/10 text-orange-700"
           : "text-stone-500 hover:bg-stone-100 hover:text-stone-900"
       }`}
       aria-label={label}
+      aria-current={active ? "page" : undefined}
     >
       <span className="h-5 w-5">{icon}</span>
       <span className="text-[10px] font-medium">{label}</span>
@@ -123,7 +118,6 @@ export function ChatRoom() {
   const [error, setError] = useState("");
   const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
   const [activeCall, setActiveCall] = useState<ActiveCall | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
 
   useEffect(() => {
     if (!user?.id || !profile?.username) return;
@@ -223,8 +217,6 @@ export function ChatRoom() {
     );
   }
 
-  const inThread =
-    (tab === "channels" && room) || (tab === "messages" && conversation);
 
   async function startChannelCall(channelId: string, channelName: string) {
     if (!user?.id) return;
@@ -283,11 +275,13 @@ export function ChatRoom() {
   }
 
   return (
-    <section className="flex flex-col h-full min-h-[calc(100vh-4rem)] bg-background">
-      {/* Desktop: Left rail navigation */}
+    <section className="flex h-full min-h-[calc(100vh-4rem)] flex-col bg-background lg:flex-row">
       {!isMobile && (
-        <aside className="hidden lg:flex flex-col w-16 border-r border-border bg-background/50 flex-shrink-0">
-          <div className="flex flex-col items-center gap-3 p-2 pt-4">
+        <aside className="flex w-full flex-row flex-shrink-0 border-b border-border bg-background/50 lg:w-48 lg:flex-col lg:border-b-0 lg:border-r">
+          <div className="flex w-full flex-row items-center justify-around gap-1 p-2 lg:flex-col lg:items-stretch lg:justify-start lg:gap-2 lg:pt-4">
+            <button onClick={() => navigate("/dashboard")} aria-label="Back to dashboard" title="Back to dashboard" className="flex flex-col items-center gap-1 rounded-lg p-2 text-stone-500 hover:bg-stone-100 hover:text-stone-900">
+              <ArrowLeft className="size-4" /><span className="text-[10px] font-medium">Back</span>
+            </button>
             <NavButton
               icon={<Phone className="h-4 w-4" />}
               label="Calls"
@@ -302,11 +296,10 @@ export function ChatRoom() {
             />
             <NavButton
               icon={<Users className="h-4 w-4" />}
-              label="Messages"
+              label="Direct Messages"
               active={tab === "messages"}
               onClick={() => { setTab("messages"); setConversation(null); }}
             />
-            <Separator orientation="vertical" className="mx-1 my-2" />
             <NavButton
               icon={<Settings className="h-4 w-4" />}
               label="Settings"
@@ -321,21 +314,19 @@ export function ChatRoom() {
       <div className="flex-1 min-w-0 overflow-hidden relative flex flex-col">
         {/* Mobile: Top header */}
         {isMobile && (
-          <header className="border-b border-border bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-20 px-4 py-3 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg font-bold text-foreground">Ahbee AI Chat</h1>
-              <span className="text-xs text-muted-foreground">Community</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setTab("settings")}
-                className="text-xs"
-              >
-                <Bell className="h-3 w-3 mr-1" /> Settings
+          <header className="sticky top-0 z-20 border-b border-border bg-background/95 px-2 py-2 backdrop-blur">
+            <div className="mb-2 flex items-center justify-between px-2">
+              <h1 className="text-base font-bold text-foreground">Ahbee AI Chat</h1>
+              <Button size="sm" variant="ghost" className="h-8" onClick={() => navigate("/dashboard")}>
+                <ArrowLeft className="mr-1 size-4" /> Dashboard
               </Button>
             </div>
+            <nav aria-label="Chat sections" className="grid grid-cols-4 gap-1">
+              <BottomTab icon={<Phone className="h-4 w-4" />} label="Calls" active={tab === "calls"} onClick={() => setTab("calls")} />
+              <BottomTab icon={<MessageCircle className="h-4 w-4" />} label="Channels" active={tab === "channels"} onClick={() => { setTab("channels"); setRoom(null); }} />
+              <BottomTab icon={<Users className="h-4 w-4" />} label="Direct Messages" active={tab === "messages"} onClick={() => { setTab("messages"); setConversation(null); }} />
+              <BottomTab icon={<Settings className="h-4 w-4" />} label="Settings" active={tab === "settings"} onClick={() => setTab("settings")} />
+            </nav>
           </header>
         )}
 
@@ -420,37 +411,6 @@ export function ChatRoom() {
         </div>
       </div>
 
-      {/* Mobile: Bottom tab navigation */}
-      {isMobile && (
-        <nav className="border-t border-border bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/80 px-3 py-2.5 flex-shrink-0">
-          <div className="flex justify-around items-center">
-            <BottomTab
-              icon={<Phone className="h-4 w-4" />}
-              label="Calls"
-              active={tab === "calls"}
-              onClick={() => setTab("calls")}
-            />
-            <BottomTab
-              icon={<MessageCircle className="h-4 w-4" />}
-              label="Channels"
-              active={tab === "channels"}
-              onClick={() => { setTab("channels"); setRoom(null); }}
-            />
-            <BottomTab
-              icon={<Users className="h-4 w-4" />}
-              label="Messages"
-              active={tab === "messages"}
-              onClick={() => { setTab("messages"); setConversation(null); }}
-            />
-            <BottomTab
-              icon={<Settings className="h-4 w-4" />}
-              label="Settings"
-              active={tab === "settings"}
-              onClick={() => setTab("settings")}
-            />
-          </div>
-        </nav>
-      )}
 
       {/* Incoming call notification overlay */}
       {incomingCall && (
@@ -504,23 +464,6 @@ export function ChatRoom() {
         </div>
       )}
 
-      {/* Settings panel (overlay) */}
-      {showSettings && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm" onClick={() => setShowSettings(false)}>
-          <div
-            className={`absolute right-0 top-0 h-full ${isMobile ? "w-full" : "sm:w-96"} bg-background border-l border-border p-6 flex flex-col`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-lg font-bold">Notification Settings</h2>
-              <Button size="sm" variant="ghost" onClick={() => setShowSettings(false)}>
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-            <NotificationSettings />
-          </div>
-        </div>
-      )}
     </section>
   );
 }

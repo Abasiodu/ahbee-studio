@@ -62,11 +62,7 @@ export function CallsSection({ isAdmin, onStartCall }: CallsSectionProps) {
     try {
       const { data, error } = await supabase
         .from("call_history")
-        .select(`
-          *,
-          chat_rooms(name),
-          profiles:community_person(username, avatar_url)
-        `)
+        .select("*, chat_rooms(name)")
         .order("created_at", { ascending: false })
         .limit(100);
 
@@ -84,8 +80,8 @@ export function CallsSection({ isAdmin, onStartCall }: CallsSectionProps) {
         participants: row.participants ?? [],
         created_at: row.created_at,
         channel_name: row.chat_rooms?.name || null,
-        caller_username: row.profiles?.username || null,
-        caller_avatar_url: row.profiles?.avatar_url || null,
+        caller_username: row.caller_id === user?.id ? "You" : "A chat member",
+        caller_avatar_url: null,
       }));
 
       setCalls(enriched);
@@ -318,8 +314,7 @@ export function CallsSection({ isAdmin, onStartCall }: CallsSectionProps) {
                       </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground truncate">
-                      {call.caller_username || "Unknown caller"} •
-                      {formatDate(call.started_at)} • {formatTime(call.started_at)}
+                      {isMyCall(call) ? "Outgoing" : "Incoming"} · {call.caller_username} · {formatDate(call.started_at)} · {formatTime(call.started_at)}
                     </p>
                     {call.duration_seconds > 0 && (
                       <p className="text-xs text-muted-foreground">

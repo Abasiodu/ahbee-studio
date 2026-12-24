@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Bell, User, LogOut, Settings, CreditCard } from "lucide-react";
+import { ArrowLeft, Bell, User, LogOut, Settings, CreditCard } from "lucide-react";
 import { AhbeeLogo } from "@/components/ahbee-logo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -57,10 +57,25 @@ export function Header() {
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="flex items-center justify-between px-4 sm:px-6 py-3">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          {location.pathname !== "/dashboard" && (
+            <button
+              type="button"
+              aria-label="Go back"
+              title="Go back"
+              onClick={() => {
+                const index = window.history.state?.idx;
+                if (typeof index === "number" && index > 0) navigate(-1);
+                else navigate("/dashboard");
+              }}
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-foreground/70 transition hover:bg-accent hover:text-foreground"
+            >
+              <ArrowLeft className="size-4" />
+            </button>
+          )}
           <SidebarTrigger className="text-foreground/70 hover:text-foreground" />
           <AhbeeLogo className="h-8 w-auto" />
-          <span className="text-sm font-semibold text-foreground">{title}</span>
+          <span className="truncate text-sm font-semibold text-foreground">{title}</span>
         </div>
 
         <div className="flex items-center gap-3">
