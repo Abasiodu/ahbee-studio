@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/use-toast";
@@ -18,6 +19,8 @@ type ChatNotificationPrefs = {
   incoming_voice_calls: boolean;
   missed_calls: boolean;
   browser_notifications: boolean;
+  call_sounds_enabled: boolean;
+  call_ringtone: string;
 };
 
 const DEFAULT_PREFS: ChatNotificationPrefs = {
@@ -27,6 +30,8 @@ const DEFAULT_PREFS: ChatNotificationPrefs = {
   incoming_voice_calls: true,
   missed_calls: true,
   browser_notifications: false,
+  call_sounds_enabled: true,
+  call_ringtone: "classic",
 };
 
 export function NotificationSettings() {
@@ -47,11 +52,13 @@ export function NotificationSettings() {
         .eq("user_id", user.id)
         .maybeSingle();
 
-      const stored = (data?.notifications as Record<string, boolean> | null) || {};
+      const stored = (data?.notifications as Record<string, unknown> | null) || {};
       setPrefs({
         ...DEFAULT_PREFS,
         ...stored,
-      });
+        call_sounds_enabled: typeof stored.call_sounds_enabled === "boolean" ? stored.call_sounds_enabled : DEFAULT_PREFS.call_sounds_enabled,
+        call_ringtone: typeof stored.call_ringtone === "string" ? stored.call_ringtone : DEFAULT_PREFS.call_ringtone,
+      } as ChatNotificationPrefs);
     } catch {
       // Use defaults
     } finally {
@@ -68,7 +75,7 @@ export function NotificationSettings() {
     }
   }, [loadPrefs]);
 
-  const savePrefs = useCallback(async () => {
+  const savePrefs = useCallback(async (nextPrefs: ChatNotificationPrefs) => {
     if (!user?.id) return;
     setSaving(true);
     try {
@@ -77,7 +84,7 @@ export function NotificationSettings() {
         .upsert(
           {
             user_id: user.id,
-            notifications: prefs,
+            notifications: nextPrefs,
             updated_at: new Date().toISOString(),
           },
           { onConflict: "user_id" }
@@ -93,11 +100,16 @@ export function NotificationSettings() {
     } finally {
       setSaving(false);
     }
-  }, [user?.id, prefs, toast]);
+  }, [user?.id, toast]);
+
+  const updatePrefs = (patch: Partial<ChatNotificationPrefs>) => {
+    const nextPrefs = { ...prefs, ...patch };
+    setPrefs(nextPrefs);
+    void savePrefs(nextPrefs);
+  };
 
   const togglePref = (key: keyof ChatNotificationPrefs, value: boolean) => {
-    setPrefs((prev) => ({ ...prev, [key]: value }));
-    void savePrefs();
+    updatePrefs({ [key]: value });
   };
 
   const requestBrowserPermission = async () => {
@@ -217,6 +229,31 @@ export function NotificationSettings() {
                   disabled={saving || !prefs.notifications_enabled}
                   onCheckedChange={(v) => togglePref("incoming_voice_calls", v)}
                 />
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-border p-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <Label>Call sounds</Label>
+                    <p className="text-xs text-muted-foreground">Mute or enable incoming-call audio</p>
+                  </div>
+                  <Switch checked={prefs.call_sounds_enabled} disabled={saving} onCheckedChange={(value) => togglePref("call_sounds_enabled", value)} />
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <Label>Ringtone</Label>
+                    <p className="text-xs text-muted-foreground">Choose your incoming-call tone</p>
+                  </div>
+                  <Select value={prefs.call_ringtone} disabled={saving || !prefs.call_sounds_enabled} onValueChange={(value) => updatePrefs({ call_ringtone: value })}>
+                    <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="classic">Classic ring</SelectItem>
+                      <SelectItem value="gentle">Gentle ring</SelectItem>
+                      <SelectItem value="bright">Bright ring</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <p className="text-xs text-muted-foreground">Ringtone playback and preview require an audio asset that is not available in this project.</p>
               </div>
 
               <div className="flex items-center justify-between gap-4">

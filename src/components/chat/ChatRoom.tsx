@@ -134,6 +134,16 @@ export function ChatRoom() {
     };
     void load();
 
+    const receiveCall = async (callId: string) => {
+      const { data: call } = await supabase.from("call_history").select("id, channel_id, caller_id, started_at, status").eq("id", callId).maybeSingle();
+      if (!active || !call || call.status !== "ongoing" || call.caller_id === user.id) return;
+      const [{ data: roomData }, { data: caller }] = await Promise.all([
+        supabase.from("chat_rooms").select("name").eq("id", call.channel_id).maybeSingle(),
+        supabase.from("profiles").select("username, full_name").eq("id", call.caller_id).maybeSingle(),
+      ]);
+      setIncomingCall({ id: call.id, channelId: call.channel_id, channelName: roomData?.name || null,
+        callerName: caller?.full_name || caller?.username || "A chat participant", callerId: call.caller_id, startedAt: call.started_at });
+    };
     const channel = supabase.channel(`chat-calls:${user.id}`);
     channel
       .on("postgres_changes", {
@@ -141,17 +151,7 @@ export function ChatRoom() {
         schema: "public",
         table: "call_recipients",
         filter: `user_id=eq.${user.id}`,
-      }, async (payload: any) => {
-        const recipient = payload.new;
-        const { data: call } = await supabase.from("call_history").select("id, channel_id, caller_id, started_at").eq("id", recipient.call_id).maybeSingle();
-        if (!active || !call || call.caller_id === user.id) return;
-        const [{ data: roomData }, { data: caller }] = await Promise.all([
-          supabase.from("chat_rooms").select("name").eq("id", call.channel_id).maybeSingle(),
-          supabase.from("profiles").select("username, full_name").eq("id", call.caller_id).maybeSingle(),
-        ]);
-        setIncomingCall({ id: call.id, channelId: call.channel_id, channelName: roomData?.name || null,
-          callerName: caller?.full_name || caller?.username || "A chat participant", callerId: call.caller_id, startedAt: call.started_at });
-      })
+      }, (payload: any) => { void receiveCall(payload.new.call_id); })
       .on("postgres_changes", {
         event: "UPDATE",
         schema: "public",
@@ -163,7 +163,13 @@ export function ChatRoom() {
         await supabase.from("call_recipients").update({ status: "missed", updated_at: new Date().toISOString() })
           .eq("call_id", ended.id).eq("user_id", user.id).eq("status", "ringing");
       })
-      .subscribe();
+      .subscribe((status) => {
+        if (status !== "SUBSCRIBED") return;
+        void supabase.from("call_recipients").select("call_id").eq("user_id", user.id).eq("status", "ringing")
+          .order("created_at", { ascending: false }).limit(1).then(({ data }) => {
+            if (data?.[0]) void receiveCall(data[0].call_id);
+          });
+      });
 
     return () => {
       active = false;
@@ -324,8 +330,8 @@ export function ChatRoom() {
             </div>
           )}
           {tab === "channels" && (
-            <div className="flex min-h-0 flex-1 min-w-0 overflow-hidden flex-col lg:flex-row">
-              <aside className={`${room ? "hidden" : "flex"} min-h-0 min-w-0 flex-col border-r border-border lg:flex lg:w-80 lg:flex-shrink-0`}>
+            <div className="flex min-h-0 flex-1 min-w-0 overflow-hidden flex-col md:flex-row">
+              <aside className={`${room ? "hidden" : "flex"} min-h-0 min-w-0 flex-col border-r border-border md:flex md:w-72 md:flex-shrink-0 lg:w-80`}>
                 <div className="flex min-h-0 flex-1 flex-col space-y-2 p-3">
                   <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Channels
