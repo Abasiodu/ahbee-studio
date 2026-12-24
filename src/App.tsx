@@ -126,7 +126,6 @@ const App = () => (
             <Route path="/clients" element={<ClientsPage />} />
             <Route path="/website-builder" element={<WebsiteBuilder />} />
             <Route path="/referrals" element={<PlanRoute feature="referrals"><ReferralsPage /></PlanRoute>} />
-            <Route path="/chat" element={<PlanRoute feature="community_chat"><ChatRoom /></PlanRoute>} />
             <Route path="/email-marketing" element={<PlanRoute feature="email_marketing"><EmailMarketing /></PlanRoute>} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/profile" element={<ProfilePage />} />
@@ -136,6 +135,17 @@ const App = () => (
             {/* Legacy combined page — redirect so old links/bookmarks keep working */}
             <Route path="/auth/profile" element={<Navigate to="/profile" replace />} />
           </Route>
+          {/* Chat Room — full-screen WhatsApp-like layout (not inside MainLayout sidebar) */}
+          <Route
+            path="/chat"
+            element={
+              <ProtectedRoute>
+                <PlanRoute feature="community_chat">
+                  <ChatRoom />
+                </PlanRoute>
+              </ProtectedRoute>
+            }
+          />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>

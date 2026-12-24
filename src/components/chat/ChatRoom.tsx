@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Phone,
   MessageCircle,
   Users,
+  Settings,
   Bell,
   ArrowLeft,
   PhoneOff,
   X,
   Loader2,
+  Menu,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
@@ -28,12 +31,89 @@ import { DirectMessageThread } from "@/components/chat/DirectMessageThread";
 import { CallsSection } from "@/components/chat/CallsSection";
 import { CallNotification } from "@/components/chat/CallNotification";
 import { NotificationSettings } from "@/components/chat/NotificationSettings";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Separator } from "@/components/ui/separator";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-type Tab = "calls" | "channels" | "messages";
+type Tab = "calls" | "channels" | "messages" | "settings";
+
+type IncomingCall = {
+  id: string;
+  channelId: string | null;
+  channelName: string | null;
+  callerName: string;
+  callerId: string;
+  startedAt: string;
+};
+
+type ActiveCall = {
+  id: string;
+  channelId: string | null;
+  channelName: string | null;
+  callerName: string;
+  startedAt: string;
+};
+
+function NavButton({
+  icon,
+  label,
+  active,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex flex-col items-center gap-1 p-2 rounded-lg transition-colors ${
+        active
+          ? "bg-orange-500/10 text-orange-700"
+          : "text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+      }`}
+      aria-label={label}
+    >
+      <span className="h-5 w-5">{icon}</span>
+      <span className="text-[10px] font-medium">{label}</span>
+    </button>
+  );
+}
+
+function BottomTab({
+  icon,
+  label,
+  active,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex flex-col items-center gap-1 px-3 py-2 rounded-lg transition-colors ${
+        active
+          ? "bg-orange-500/10 text-orange-700"
+          : "text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+      }`}
+      aria-label={label}
+    >
+      <span className="h-4 w-4">{icon}</span>
+      <span className="text-[10px] font-medium">{label}</span>
+    </button>
+  );
+}
 
 export function ChatRoom() {
   const { user, profile } = useAuth();
+  const navigate = useNavigate();
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const [tab, setTab] = useState<Tab>("channels");
   const [room, setRoom] = useState<string | null>(null);
   const [conversation, setConversation] = useState<string | null>(null);
@@ -41,21 +121,8 @@ export function ChatRoom() {
   const [username, setUsername] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [incomingCall, setIncomingCall] = useState<{
-    id: string;
-    channelId: string | null;
-    channelName: string | null;
-    callerName: string;
-    callerId: string;
-    startedAt: string;
-  } | null>(null);
-  const [activeCall, setActiveCall] = useState<{
-    id: string;
-    channelId: string | null;
-    channelName: string | null;
-    callerName: string;
-    startedAt: string;
-  } | null>(null);
+  const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
+  const [activeCall, setActiveCall] = useState<ActiveCall | null>(null);
   const [showSettings, setShowSettings] = useState(false);
 
   useEffect(() => {
@@ -109,6 +176,7 @@ export function ChatRoom() {
     };
   }, [user?.id, profile?.username, toast]);
 
+  // Username gate
   if (!profile?.username) {
     return (
       <Card className="mx-auto mt-8 max-w-md">
@@ -157,190 +225,6 @@ export function ChatRoom() {
 
   const inThread =
     (tab === "channels" && room) || (tab === "messages" && conversation);
-
-  return (
-    <section className="flex flex-col h-full min-h-[calc(100vh-4rem)]">
-      {/* Incoming call notification overlay */}
-      {incomingCall && (
-        <CallNotification
-          call={incomingCall}
-          onAccept={async () => {
-            setActiveCall(incomingCall);
-            setIncomingCall(null);
-          }}
-          onReject={async () => {
-            if (incomingCall.id) {
-              await supabase
-                .from("call_history")
-                .update({ status: "rejected", ended_at: new Date().toISOString() })
-                .eq("id", incomingCall.id);
-            }
-            setIncomingCall(null);
-          }}
-          onIgnore={() => setIncomingCall(null)}
-        />
-      )}
-
-      {/* Active call header bar */}
-      {activeCall && (
-        <div className="sticky top-0 z-50 border-b border-border bg-orange-500/90 text-white px-4 py-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className="h-6 w-6 rounded-full bg-white/20 flex items-center justify-center flex-shrink-0">
-              <Phone className="h-3 w-3" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate">
-                Voice call{activeCall.channelName ? ` · #{activeCall.channelName}` : ""}
-              </p>
-              <p className="text-xs text-orange-100 truncate">
-                With {activeCall.callerName}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setActiveCall(null);
-              }}
-              className="text-white hover:bg-white/20"
-            >
-              <PhoneOff className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Header */}
-      <header className="border-b border-border bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-4 py-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h1 className="text-lg font-bold text-foreground">Ahbee AI Chat</h1>
-          <span className="text-xs text-muted-foreground">Community</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setShowSettings(true)}
-            className="text-xs hidden sm:inline-flex"
-          >
-            <Bell className="h-3 w-3 mr-1" /> Settings
-          </Button>
-          <div className="flex items-center gap-2 p-1 rounded-full bg-muted/50">
-            <Button
-              size="sm"
-              variant={tab === "calls" ? "default" : "outline"}
-              onClick={() => setTab("calls")}
-              className="text-xs px-2 py-1.5 gap-1.5"
-            >
-              <Phone className="h-3 w-3 mr-1" /> Calls
-            </Button>
-            <Button
-              size="sm"
-              variant={tab === "channels" ? "default" : "outline"}
-              onClick={() => { setTab("channels"); setRoom(null); }}
-              className="text-xs px-2 py-1.5 gap-1.5"
-            >
-              <MessageCircle className="h-3 w-3 mr-1" /> Channels
-            </Button>
-            <Button
-              size="sm"
-              variant={tab === "messages" ? "default" : "outline"}
-              onClick={() => { setTab("messages"); setConversation(null); }}
-              className="text-xs px-2 py-1.5 gap-1.5"
-            >
-              <Users className="h-3 w-3 mr-1" /> Messages
-            </Button>
-          </div>
-        </div>
-      </header>
-
-      {/* Settings panel (overlay) */}
-      {showSettings && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm" onClick={() => setShowSettings(false)}>
-          <div className="absolute right-0 top-0 h-full w-full sm:w-96 bg-background border-l border-border p-6 flex flex-col" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-lg font-bold">Notification Settings</h2>
-              <Button size="sm" variant="ghost" onClick={() => setShowSettings(false)}>
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-            <NotificationSettings />
-          </div>
-        </div>
-      )}
-
-      {/* Main content area */}
-      <div className="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)]">
-        {/* Sidebar - only on desktop */}
-        <aside className="lg:block hidden border-r border-border bg-background/50 flex flex-col">
-          <div className="p-3 space-y-1">
-            <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-orange-500/10 text-orange-700 text-xs font-medium cursor-pointer hover:bg-orange-500/20 transition-colors" onClick={() => setTab("calls")}>
-              <Phone className="h-4 w-4" /> Calls
-            </div>
-            <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-white text-stone-700 text-xs font-medium cursor-pointer hover:bg-stone-100 transition-colors" onClick={() => { setTab("channels"); setRoom(null); }}>
-              <MessageCircle className="h-4 w-4" /> Channels
-            </div>
-            <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-stone-600 text-xs font-medium cursor-pointer hover:bg-stone-100 transition-colors" onClick={() => { setTab("messages"); setConversation(null); }}>
-              <Users className="h-4 w-4" /> Messages
-            </div>
-          </div>
-        </aside>
-
-        {/* Content */}
-        <div className="flex-1 min-w-0 overflow-hidden flex flex-col">
-          {tab === "calls" && (
-            <CallsSection
-              isAdmin={isAdmin}
-              onStartCall={(channelId, channelName) => {
-                setTab("calls");
-                void startChannelCall(channelId, channelName);
-              }}
-            />
-          )}
-          {tab === "channels" && (
-            <div className="flex-1 min-w-0 overflow-hidden flex flex-col lg:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]">
-              <aside className="min-w-0 border-r border-border flex flex-col">
-                <div className="p-3 space-y-2">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Channels</h2>
-                  <ChannelList selectedRoomId={room} onSelect={setRoom} />
-                </div>
-              </aside>
-              <div className="flex-1 min-w-0 overflow-hidden flex flex-col">
-                {inThread && (
-                  <Button className="m-2 lg:hidden" size="sm" variant="ghost" onClick={() => setRoom(null)}>
-                    <ArrowLeft className="mr-1 size-4" /> Back
-                  </Button>
-                )}
-                {tab === "channels" && room && <MessageList key={room} roomId={room} />}
-                {!inThread && <p className="p-8 text-muted-foreground text-center">Choose a channel to start chatting.</p>}
-              </div>
-            </div>
-          )}
-          {tab === "messages" && (
-            <div className="flex-1 min-w-0 overflow-hidden flex flex-col lg:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]">
-              <aside className="min-w-0 border-r border-border flex flex-col">
-                <div className="p-3 space-y-2">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Direct Messages</h2>
-                  <DirectMessageList onSelect={setConversation} />
-                </div>
-              </aside>
-              <div className="flex-1 min-w-0 overflow-hidden flex flex-col">
-                {inThread && (
-                  <Button className="m-2 lg:hidden" size="sm" variant="ghost" onClick={() => setConversation(null)}>
-                    <ArrowLeft className="mr-1 size-4" /> Back
-                  </Button>
-                )}
-                {tab === "messages" && conversation && <DirectMessageThread key={conversation} conversationId={conversation} />}
-                {!inThread && <p className="p-8 text-muted-foreground text-center">Choose a conversation to start messaging.</p>}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </section>
-  );
 
   async function startChannelCall(channelId: string, channelName: string) {
     if (!user?.id) return;
@@ -397,4 +281,246 @@ export function ChatRoom() {
       });
     }
   }
+
+  return (
+    <section className="flex flex-col h-full min-h-[calc(100vh-4rem)] bg-background">
+      {/* Desktop: Left rail navigation */}
+      {!isMobile && (
+        <aside className="hidden lg:flex flex-col w-16 border-r border-border bg-background/50 flex-shrink-0">
+          <div className="flex flex-col items-center gap-3 p-2 pt-4">
+            <NavButton
+              icon={<Phone className="h-4 w-4" />}
+              label="Calls"
+              active={tab === "calls"}
+              onClick={() => setTab("calls")}
+            />
+            <NavButton
+              icon={<MessageCircle className="h-4 w-4" />}
+              label="Channels"
+              active={tab === "channels"}
+              onClick={() => { setTab("channels"); setRoom(null); }}
+            />
+            <NavButton
+              icon={<Users className="h-4 w-4" />}
+              label="Messages"
+              active={tab === "messages"}
+              onClick={() => { setTab("messages"); setConversation(null); }}
+            />
+            <Separator orientation="vertical" className="mx-1 my-2" />
+            <NavButton
+              icon={<Settings className="h-4 w-4" />}
+              label="Settings"
+              active={tab === "settings"}
+              onClick={() => setTab("settings")}
+            />
+          </div>
+        </aside>
+      )}
+
+      {/* Main content area */}
+      <div className="flex-1 min-w-0 overflow-hidden relative flex flex-col">
+        {/* Mobile: Top header */}
+        {isMobile && (
+          <header className="border-b border-border bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-20 px-4 py-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-bold text-foreground">Ahbee AI Chat</h1>
+              <span className="text-xs text-muted-foreground">Community</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setTab("settings")}
+                className="text-xs"
+              >
+                <Bell className="h-3 w-3 mr-1" /> Settings
+              </Button>
+            </div>
+          </header>
+        )}
+
+        {/* Tab content */}
+        <div className="flex-1 min-w-0 overflow-hidden">
+          {tab === "calls" && (
+            <div className="p-4 lg:p-6">
+              <CallsSection
+                isAdmin={isAdmin}
+                onStartCall={startChannelCall}
+              />
+            </div>
+          )}
+          {tab === "channels" && (
+            <div className="flex-1 min-w-0 overflow-hidden flex flex-col lg:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]">
+              <aside className="min-w-0 border-r border-border flex flex-col">
+                <div className="p-3 space-y-2">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Channels
+                  </h2>
+                  <ChannelList selectedRoomId={room} onSelect={setRoom} />
+                </div>
+              </aside>
+              <div className="flex-1 min-w-0 overflow-hidden flex flex-col">
+                {room && (
+                  <Button
+                    className="m-2 lg:hidden"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setRoom(null)}
+                  >
+                    <ArrowLeft className="mr-1 size-4" /> Back
+                  </Button>
+                )}
+                {tab === "channels" && room && <MessageList key={room} roomId={room} />}
+                {!room && (
+                  <p className="p-8 text-muted-foreground text-center">
+                    Choose a channel to start chatting.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+          {tab === "messages" && (
+            <div className="flex-1 min-w-0 overflow-hidden flex flex-col lg:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]">
+              <aside className="min-w-0 border-r border-border flex flex-col">
+                <div className="p-3 space-y-2">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Direct Messages
+                  </h2>
+                  <DirectMessageList onSelect={setConversation} />
+                </div>
+              </aside>
+              <div className="flex-1 min-w-0 overflow-hidden flex flex-col">
+                {conversation && (
+                  <Button
+                    className="m-2 lg:hidden"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setConversation(null)}
+                  >
+                    <ArrowLeft className="mr-1 size-4" /> Back
+                  </Button>
+                )}
+                {tab === "messages" && conversation && (
+                  <DirectMessageThread key={conversation} conversationId={conversation} />
+                )}
+                {!conversation && (
+                  <p className="p-8 text-muted-foreground text-center">
+                    Choose a conversation to start messaging.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+          {tab === "settings" && (
+            <div className="p-4 lg:p-6">
+              <h1 className="text-2xl font-bold mb-6">Notification Settings</h1>
+              <NotificationSettings />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Mobile: Bottom tab navigation */}
+      {isMobile && (
+        <nav className="border-t border-border bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/80 px-3 py-2.5 flex-shrink-0">
+          <div className="flex justify-around items-center">
+            <BottomTab
+              icon={<Phone className="h-4 w-4" />}
+              label="Calls"
+              active={tab === "calls"}
+              onClick={() => setTab("calls")}
+            />
+            <BottomTab
+              icon={<MessageCircle className="h-4 w-4" />}
+              label="Channels"
+              active={tab === "channels"}
+              onClick={() => { setTab("channels"); setRoom(null); }}
+            />
+            <BottomTab
+              icon={<Users className="h-4 w-4" />}
+              label="Messages"
+              active={tab === "messages"}
+              onClick={() => { setTab("messages"); setConversation(null); }}
+            />
+            <BottomTab
+              icon={<Settings className="h-4 w-4" />}
+              label="Settings"
+              active={tab === "settings"}
+              onClick={() => setTab("settings")}
+            />
+          </div>
+        </nav>
+      )}
+
+      {/* Incoming call notification overlay */}
+      {incomingCall && (
+        <CallNotification
+          call={incomingCall}
+          onAccept={async () => {
+            setActiveCall(incomingCall);
+            setIncomingCall(null);
+          }}
+          onReject={async () => {
+            if (incomingCall.id) {
+              await supabase
+                .from("call_history")
+                .update({ status: "rejected", ended_at: new Date().toISOString() })
+                .eq("id", incomingCall.id);
+            }
+            setIncomingCall(null);
+          }}
+          onIgnore={() => setIncomingCall(null)}
+        />
+      )}
+
+      {/* Active call header bar */}
+      {activeCall && (
+        <div className="sticky top-0 z-50 border-b border-border bg-orange-500/90 text-white px-4 py-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 flex-1 min-w-0">
+            <div className="h-6 w-6 rounded-full bg-white/20 flex items-center justify-center flex-shrink-0">
+              <Phone className="h-3 w-3" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium truncate">
+                Voice call{activeCall.channelName ? ` · #{activeCall.channelName}` : ""}
+              </p>
+              <p className="text-xs text-orange-100 truncate">
+                With {activeCall.callerName}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setActiveCall(null);
+              }}
+              className="text-white hover:bg-white/20"
+            >
+              <PhoneOff className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Settings panel (overlay) */}
+      {showSettings && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm" onClick={() => setShowSettings(false)}>
+          <div
+            className={`absolute right-0 top-0 h-full ${isMobile ? "w-full" : "sm:w-96"} bg-background border-l border-border p-6 flex flex-col`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-lg font-bold">Notification Settings</h2>
+              <Button size="sm" variant="ghost" onClick={() => setShowSettings(false)}>
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <NotificationSettings />
+          </div>
+        </div>
+      )}
+    </section>
+  );
 }
