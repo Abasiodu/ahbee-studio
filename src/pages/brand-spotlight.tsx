@@ -57,12 +57,10 @@ import {
 } from "lucide-react";
 
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
-const MAX_VIDEO_BYTES = 30 * 1024 * 1024;
-const MAX_VIDEO_SECONDS = 60;
 
 const sampleParagraphs = [
-  "Sponsored cards appear where they fit the experience.",
-  "Promotions are clearly labelled and can be dismissed.",
+  "When you ask the assistant for ideas, it answers in short blocks of text so the advice stays easy to scan. A sponsored card can sit between those blocks when it genuinely fits what you are working on.",
+  "That is the idea here. Businesses upload a product, service, brand or offer once. Ahbee Advertising shows it as a clearly labelled card between text, never hidden and never pretending to be part of the answer.",
 ];
 
 export default function BrandSpotlightPage() {
@@ -76,7 +74,6 @@ export default function BrandSpotlightPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
-  const [mediaType, setMediaType] = useState<"image" | "video">("image");
 
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<AdKind>("product");
@@ -120,35 +117,31 @@ export default function BrandSpotlightPage() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || !user) return;
-    const type = file.type.startsWith("video/") ? "video" : "image";
-    const allowed = type === "video" ? ["video/mp4", "video/webm", "video/quicktime"] : ["image/jpeg", "image/png", "image/webp"];
-    if (!allowed.includes(file.type)) { setError("Use JPG, PNG or WebP images, or MP4, WebM or MOV videos."); return; }
-    if (file.size > (type === "video" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES)) { setError(type === "video" ? "Video must be 30 MB or smaller." : "Image must be 3 MB or smaller."); return; }
-    if (type === "video") {
-      const objectUrl = URL.createObjectURL(file);
-      const durationValid = await new Promise<boolean>((resolve) => {
-        const video = document.createElement("video");
-        video.preload = "metadata";
-        video.onloadedmetadata = () => { resolve(Number.isFinite(video.duration) && video.duration <= MAX_VIDEO_SECONDS); URL.revokeObjectURL(objectUrl); };
-        video.onerror = () => { resolve(false); URL.revokeObjectURL(objectUrl); };
-        video.src = objectUrl;
-      });
-      if (!durationValid) { setError("Video must be playable and no longer than 60 seconds."); return; }
+    if (!file.type.startsWith("image/")) {
+      setError("Please choose an image file such as JPG, PNG or WebP.");
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setError("Image must be 3 MB or smaller.");
+      return;
     }
     setUploadingImage(true);
     setError(null);
     try {
-      const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || (type === "video" ? "mp4" : "jpg");
+      const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
       const path = `${user.id}/ad-${Date.now()}.${ext}`;
-      const { error: uploadError } = await supabase.storage.from("advertisement-media").upload(path, file, { upsert: false, cacheControl: "3600" });
-            if (uploadError) throw uploadError;
-            const { data } = supabase.storage.from("advertisement-media").getPublicUrl(path);
+      const { error: uploadError } = await supabase.storage
+        .from("avatars")
+        .upload(path, file, { upsert: true, cacheControl: "3600" });
+      if (uploadError) throw uploadError;
+      const { data } = supabase.storage.from("avatars").getPublicUrl(path);
       setImageUrl(data.publicUrl);
-      setMediaType(type);
-      setNotice(`${type === "video" ? "Video" : "Image"} uploaded.`);
+      setNotice("Image uploaded. It will appear on your ad card.");
     } catch (err: any) {
-      setError(err?.message || "Could not upload this media.");
-    } finally { setUploadingImage(false); }
+      setError(err?.message || "Could not upload the image. You can paste an image link instead.");
+    } finally {
+      setUploadingImage(false);
+    }
   };
 
   const handleCreate = async () => {
@@ -162,9 +155,7 @@ export default function BrandSpotlightPage() {
         title,
         kind,
         description: description || null,
-        imageUrl: mediaType === "image" ? imageUrl || null : null,
-        mediaUrl: imageUrl || null,
-        mediaType,
+        imageUrl: imageUrl || null,
         linkUrl: linkUrl || null,
         priceLabel: priceLabel || null,
         category: category || null,
@@ -240,9 +231,7 @@ export default function BrandSpotlightPage() {
     title: title.trim() || "Your product or service name",
     kind,
     description: description.trim() || "A short, honest line about what you offer and who it helps.",
-    image_url: mediaType === "image" ? imageUrl || null : null,
-    media_url: imageUrl || null,
-    media_type: mediaType,
+    image_url: imageUrl || null,
     link_url: linkUrl || null,
     price_label: priceLabel || null,
     category: category || null,
@@ -257,7 +246,10 @@ export default function BrandSpotlightPage() {
         <h1 className="flex items-center gap-2 text-2xl font-bold">
           <Megaphone className="h-6 w-6 text-orange-500" /> Ahbee Advertising
         </h1>
-        <p className="text-muted-foreground">Create and manage your sponsored listings.</p>
+        <p className="text-muted-foreground">
+          Upload a product, service, brand, business or offer. Live ads appear as sponsored cards
+          between blocks of text, clearly labelled, just like ads inside chat answers.
+        </p>
       </div>
 
       {error && (
@@ -314,16 +306,16 @@ export default function BrandSpotlightPage() {
               </div>
 
               <div className="space-y-2">
-                <Label>Image or video</Label>
+                <Label>Image</Label>
                 <div className="flex gap-2">
                   <Button type="button" variant="outline" onClick={() => fileRef.current?.click()} disabled={uploadingImage} className="shrink-0">
                     {uploadingImage ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImagePlus className="mr-2 h-4 w-4" />}
-                    Upload media
+                    Upload image
                   </Button>
-                  <Input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="...or paste a media link" />
+                  <Input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="...or paste an image link" />
                 </div>
-                <p className="text-xs text-muted-foreground">JPG, PNG, WebP up to 3 MB; MP4, WebM, MOV up to 30 MB and 60 seconds.</p>
-                <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" className="hidden" onChange={handleImage} />
+                <p className="text-xs text-muted-foreground">JPG, PNG or WebP up to 3 MB. Square images look best.</p>
+                <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleImage} />
               </div>
 
               <div className="grid grid-cols-2 gap-3">

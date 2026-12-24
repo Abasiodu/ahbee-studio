@@ -222,9 +222,7 @@ export function VoiceCall({ scope, id }: VoiceCallProps) {
   const acquireMic = async () => {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Microphone calling requires HTTPS and a supported browser.");
     try {
-      streamRef.current = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
+      streamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
       const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "PermissionDeniedError");
       throw new Error(denied ? "Allow microphone access to join the voice call." : "Could not access your microphone.");

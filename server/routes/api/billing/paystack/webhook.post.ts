@@ -3,7 +3,6 @@ import { createError, getRequestHeader, readRawBody } from "nitro/h3";
 import { getServiceClient } from "../../../../utils/gsc";
 import { buildWebhookEventId, claimWebhookEvent, findUserIdByPaystackSubscription, getSubscriptionRow, recordBillingFromTransaction, verifyPaystackSignature } from "../../../../utils/paystack";
 import { applyVerifiedPaystackPayment, findConfirmedPaystackUser, verifiedPaystackPlanCode } from "../../../../utils/paystack-verified-payment";
-import { applyVerifiedWalletFunding, markWalletFundingFailed } from "../../../../utils/wallet-payments";
 
 export default defineHandler(async (event) => {
   const rawBody = await readRawBody(event);
@@ -20,13 +19,7 @@ export default defineHandler(async (event) => {
   if (typeof type !== "string" || !data) throw createError({ statusCode: 400, statusMessage: "Missing event" });
 
   if (type === "charge.success" || type === "invoice.paid") {
-    const reference = data.reference || data.transaction?.reference;
-    const walletFunded = await applyVerifiedWalletFunding(reference);
-    if (!walletFunded) await applyVerifiedPaystackPayment(reference);
-    return { received: true };
-  }
-  if (type === "charge.failed") {
-    await markWalletFundingFailed(data.reference);
+    await applyVerifiedPaystackPayment(data.reference || data.transaction?.reference);
     return { received: true };
   }
 

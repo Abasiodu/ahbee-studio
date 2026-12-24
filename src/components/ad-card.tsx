@@ -17,8 +17,6 @@ export interface AdItem extends AdContacts {
   kind?: string | null;
   description?: string | null;
   image_url?: string | null;
-  media_url?: string | null;
-  media_type?: "image" | "video";
   link_url?: string | null;
   price_label?: string | null;
   category?: string | null;
@@ -124,12 +122,13 @@ export function AdCard({ ad, className }: { ad: AdItem; className?: string }) {
   const inner = (
     <>
       <div className="flex items-start gap-3">
-        {(ad.media_url || ad.image_url) ? (
-          ad.media_type === "video" ? (
-            <video src={ad.media_url || ad.image_url || undefined} className="h-14 w-14 shrink-0 rounded-xl object-cover" muted playsInline controls preload="metadata" aria-label={`${ad.title} advertisement video`} />
-          ) : (
-            <img src={ad.media_url || ad.image_url || undefined} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" loading="lazy" />
-          )
+        {ad.image_url ? (
+          <img
+            src={ad.image_url}
+            alt=""
+            className="h-14 w-14 shrink-0 rounded-xl object-cover"
+            loading="lazy"
+          />
         ) : (
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-orange-500/15 text-orange-600">
             <Megaphone className="h-6 w-6" />
