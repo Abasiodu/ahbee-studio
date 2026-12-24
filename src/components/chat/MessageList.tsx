@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useChat } from "@/hooks/useChat";
 import { supabase } from "@/lib/supabase";
-import { getVoiceNoteStoragePath, isChatAdmin, type ChatMessage } from "@/lib/chat";
+import { blockUser, getVoiceNoteStoragePath, isChatAdmin, type ChatMessage } from "@/lib/chat";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { MessageItem } from "@/components/chat/MessageItem";
@@ -36,6 +36,23 @@ export function MessageList({ roomId }: { roomId: string }) {
     return data;
   }, refetchInterval: 30000 });
   const shown = query ? result.data || [] : messages;
+
+  async function blockMember(userId: string) {
+    if (!window.confirm(channel.data?.admin ? "Block this member from Ahbee chat?" : "Block this member from sending you direct messages?")) return;
+    setActionError("");
+    try {
+      if (channel.data?.admin) {
+        const { error } = await supabase.rpc("admin_block_community_user", { target_user: userId });
+        if (error) throw error;
+        setActionError("Member blocked from Ahbee chat.");
+      } else {
+        await blockUser(userId);
+        setActionError("Member blocked. They can no longer start or send you direct messages.");
+      }
+    } catch {
+      setActionError("Could not block this member.");
+    }
+  }
 
   async function announce() {
     const text = window.prompt("Announcement for this channel")?.trim();
@@ -118,6 +135,7 @@ export function MessageList({ roomId }: { roomId: string }) {
               onReact={(item, emoji) => { void toggleReaction(item.id, emoji).then(() => refresh()); }}
               onEdit={(item) => void mutate(item, false)}
               onDelete={(item) => void mutate(item, true)}
+              onBlockUser={(userId) => void blockMember(userId)}
             />
             {channel.data?.admin && (
               <Button

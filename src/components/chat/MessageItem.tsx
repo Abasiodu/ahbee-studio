@@ -21,13 +21,14 @@ function Attachment({ path, image }: { path: string; image: boolean }) {
   return image ? <img src={url} alt="Message attachment" className="mt-2 max-h-48 max-w-full rounded-lg" loading="lazy" /> : <a href={url} target="_blank" rel="noopener noreferrer" className="mt-2 flex items-center gap-1 underline"><Paperclip className="size-4" /> Open attachment</a>;
 }
 
-export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, onDelete, reportScope, isAdmin = false }: {
+export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, onDelete, onBlockUser, reportScope, isAdmin = false }: {
   message: ChatMessage;
   currentUserId: string;
   onReply?: (message: ChatMessage) => void;
   onReact?: (message: ChatMessage, emoji: string) => void;
   onEdit?: (message: ChatMessage) => void;
   onDelete?: (message: ChatMessage) => void;
+  onBlockUser?: (userId: string) => void;
   reportScope?: "room" | "dm";
   isAdmin?: boolean;
 }) {
@@ -45,6 +46,7 @@ export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, 
           {own && onEdit && <DropdownMenuItem onClick={() => onEdit(message)}>Edit message</DropdownMenuItem>}
           {onDelete && (own || isAdmin) && <DropdownMenuItem onClick={() => onDelete(message)}>Delete message</DropdownMenuItem>}
           {!own && reportScope && <DropdownMenuItem onClick={() => { setReportStatus(""); setReportOpen(true); }}>Report message</DropdownMenuItem>}
+          {!own && onBlockUser && <DropdownMenuItem className="text-destructive" onClick={() => onBlockUser(message.user_id)}>Block user</DropdownMenuItem>}
         </DropdownMenuContent></DropdownMenu>}
       </header>
       <div className={`rounded-xl px-3 py-2 text-left text-sm ${own ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
@@ -63,7 +65,7 @@ export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, 
     </div>
     <Dialog open={reportOpen} onOpenChange={setReportOpen}><DialogContent><DialogHeader><DialogTitle>Report message</DialogTitle><DialogDescription>Only authorized moderators will receive the report and this message’s text.</DialogDescription></DialogHeader>
       <form className="space-y-3" onSubmit={async (event) => { event.preventDefault(); if (!reportScope) return; const { error } = await supabase.rpc("report_community_message", { message: message.id, message_scope: reportScope, report_reason: reason }); setReportStatus(error ? "Could not submit this report." : "Reported to moderators."); }}>
-        <label className="block text-sm">Reason <select className="ml-2 rounded-md border bg-background p-2" value={reason} onChange={(event) => setReason(event.target.value)}><option value="inappropriate">Inappropriate message</option><option value="harassment">Harassment</option><option value="spam">Spam</option><option value="abuse">Abusive user</option><option value="attachment">Inappropriate attachment</option></select></label>
+        <label className="block text-sm">Reason <select className="ml-2 rounded-md border bg-background p-2" value={reason} onChange={(event) => setReason(event.target.value)}><option value="inappropriate">Inappropriate message</option><option value="harassment">Harassment</option><option value="spam">Spam</option><option value="scam">Scam / fraud</option><option value="abuse">Abusive user</option><option value="attachment">Inappropriate attachment</option></select></label>
         {reportStatus && <p role="status" className="text-sm">{reportStatus}</p>}<Button type="submit" disabled={reportStatus === "Reported to moderators."}>Submit report</Button>
       </form>
     </DialogContent></Dialog>

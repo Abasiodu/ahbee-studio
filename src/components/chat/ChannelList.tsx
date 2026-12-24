@@ -110,15 +110,6 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
   }, [loadAll]);
 
   const handleDeleteRoom = async (room: ChatRoom) => {
-    if (room.is_default) {
-      toast({
-        title: "Default channel",
-        description: "Default channels cannot be deleted.",
-        variant: "destructive",
-      });
-      return;
-    }
-
     if (!window.confirm(`Are you sure you want to delete #${room.name}? All messages and member records will be permanently removed.`)) {
       return;
     }
@@ -283,10 +274,14 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
-                  <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                    Open
-                  </span>
+                <div className="flex items-center gap-1 shrink-0" onClick={(event) => event.stopPropagation()}>
+                  {isAdmin ? (
+                    <Button size="sm" variant="ghost" onClick={() => handleDeleteRoom(room)} className="h-8 w-8 p-0 text-stone-500 hover:text-destructive" title="Delete channel" aria-label={`Delete ${room.name} channel`}>
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  ) : (
+                    <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">Open</span>
+                  )}
                 </div>
               </div>
             );

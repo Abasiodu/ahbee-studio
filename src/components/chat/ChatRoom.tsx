@@ -153,6 +153,20 @@ export function ChatRoom() {
         filter: `user_id=eq.${user.id}`,
       }, (payload: any) => { void receiveCall(payload.new.call_id); })
       .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "notifications",
+        filter: `user_id=eq.${user.id}`,
+      }, (payload: any) => {
+        const item = payload.new;
+        const title = item.type === "direct_message" ? "New direct message" : item.type === "channel_message" || item.type === "reply" ? "New channel message" : null;
+        if (!title) return;
+        toast({ title, description: "You have a new message in Ahbee AI." });
+        if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+          new Notification("Ahbee AI", { body: title, icon: "/favicon.ico" });
+        }
+      })
+      .on("postgres_changes", {
         event: "UPDATE",
         schema: "public",
         table: "call_history",

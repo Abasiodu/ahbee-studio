@@ -613,6 +613,8 @@ export type Database = {
     };
     Functions: {
       create_channel_call_recipients: { Args: { p_call_id: string }; Returns: number };
+      admin_block_community_user: { Args: { target_user: string }; Returns: undefined };
+      admin_unblock_community_user: { Args: { target_user: string }; Returns: undefined };
     };
     Enums: {
       [_ in never]: never;

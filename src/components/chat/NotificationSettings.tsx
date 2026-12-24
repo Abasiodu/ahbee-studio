@@ -137,7 +137,7 @@ export function NotificationSettings() {
 
   const showTestNotification = () => {
     if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-    new Notification("Ahbee AI Chat", {
+    new Notification("Ahbee AI", {
       body: "This is a test notification.",
       icon: "/favicon.ico",
     });
