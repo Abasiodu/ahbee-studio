@@ -2,16 +2,6 @@ import { getFreshAccessToken } from "@/lib/supabase";
 
 export type PlanKey = "growth" | "business_pro";
 
-/**
- * Hosted Paystack payment links. Checkout redirects straight to these
- * pages, so opening checkout never requires Paystack API credentials
- * on the server. Subscription activation after payment is still
- * confirmed server-side by the existing verify/webhook flow.
- */
-export const HOSTED_PAYSTACK_LINKS: Record<PlanKey, string> = {
-  growth: "https://paystack.shop/pay/0t29g2whbh",
-  business_pro: "https://paystack.shop/pay/1mubyrn-tr",
-};
 
 export type BillingStatus = {
   plan: string;

@@ -4,10 +4,7 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { getBillingStatus } from "@/lib/billing";
-import {
-  HOSTED_PAYSTACK_LINKS,
-  type PlanKey as PaystackPlanKey,
-} from "@/lib/paystack";
+import { startPaystackCheckout, type PlanKey as PaystackPlanKey } from "@/lib/paystack";
 import {
   Card,
   CardContent,
@@ -93,17 +90,20 @@ export default function PricingPage() {
     };
   }, [isAuthenticated]);
 
-  // Checkout opens the hosted Paystack payment link for the plan, so
-  // customers can pay without any server API credentials being needed
-  // just to reach the payment page.
-  const handlePaystackCheckout = (plan: PaystackPlanKey) => {
+  const handlePaystackCheckout = async (plan: PaystackPlanKey) => {
     if (!isAuthenticated) {
       navigate("/auth/login");
       return;
     }
     setCheckoutError(null);
     setCheckoutPlan(plan);
-    window.location.href = HOSTED_PAYSTACK_LINKS[plan];
+    try {
+      const authorizationUrl = await startPaystackCheckout(plan);
+      window.location.assign(authorizationUrl);
+    } catch (error) {
+      setCheckoutError(error instanceof Error ? error.message : "Could not start Paystack checkout.");
+      setCheckoutPlan(null);
+    }
   };
 
   return (
