@@ -26,7 +26,7 @@ const ICE_SERVERS: RTCIceServer[] = [
   { urls: "stun:stun1.l.google.com:19302" },
 ];
 
-export function VoiceCall({ scope, id }: VoiceCallProps) {
+export function VoiceCall({ scope, id, launchMode }: VoiceCallProps) {
   const { user, profile } = useAuth();
   const { toast } = useToast();
   const [status, setStatus] = useState<"idle" | "calling" | "incoming" | "active" | "rejected">("idle");
