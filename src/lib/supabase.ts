@@ -564,6 +564,11 @@ export type Database = {
           user_id?: string | null;
         };
       };
+      call_recipients: {
+        Row: { call_id: string; user_id: string; status: string; created_at: string; updated_at: string };
+        Insert: { call_id: string; user_id: string; status?: string; created_at?: string; updated_at?: string };
+        Update: { call_id?: string; user_id?: string; status?: string; created_at?: string; updated_at?: string };
+      };
       call_history: {
         Row: {
           id: string;

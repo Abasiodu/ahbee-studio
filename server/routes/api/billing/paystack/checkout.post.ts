@@ -4,7 +4,6 @@ import { verifyUser, getServiceClient } from "../../../../utils/gsc";
 import {
   PLANS,
   paystackFetch,
-  ensurePaystackPlanCode,
   getSubscriptionRow,
   isPremiumActive,
   type PlanKey,
@@ -43,7 +42,6 @@ export default defineHandler(async (event) => {
   }
 
   const plan = PLANS[planKey];
-  const planCode = await ensurePaystackPlanCode(planKey);
   const origin = getRequestURL(event).origin;
   const reference = `ahbee_${planKey}_${userId}_${Date.now()}`;
 
@@ -52,14 +50,13 @@ export default defineHandler(async (event) => {
     body: JSON.stringify({
       email: userData.user.email,
       amount: plan.amountKobo,
-      currency: plan.currency,
-      plan: planCode, // <-- recurring monthly subscription
+      currency: "NGN",
+      channels: ["card", "bank", "bank_transfer", "ussd", "payattitude", "apple_pay"],
       reference,
       callback_url: `${origin}/api/billing/paystack/verify`,
       metadata: {
         user_id: userId,
         plan: planKey,
-        plan_code: planCode,
       },
     }),
   });

@@ -22,7 +22,9 @@ export async function applyVerifiedPaystackPayment(reference: unknown) {
   if (!data.paid_at || !Number.isFinite(paidAt.getTime())) return null;
 
   const planCode = verifiedPaystackPlanCode(data);
-  const plan = planKeyFromPlanCode(planCode, await getKnownPlanCodes());
+  const metadataPlan = data?.metadata?.plan;
+  const plan = planKeyFromPlanCode(planCode, await getKnownPlanCodes()) ||
+    (metadataPlan === "growth" || metadataPlan === "business_pro" ? metadataPlan : null);
   if (!plan || data.amount !== PLANS[plan].amountKobo) return null;
   const userId = await findConfirmedPaystackUser(data.customer?.email);
   if (!userId) return null;

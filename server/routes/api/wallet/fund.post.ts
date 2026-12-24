@@ -35,6 +35,7 @@ export default defineHandler(async (event) => {
         email: userData.user.email,
         amount: amountKobo,
         currency: "NGN",
+        channels: ["card", "bank", "bank_transfer", "ussd", "payattitude", "apple_pay"],
         reference,
         callback_url: `${getRequestURL(event).origin}/dashboard?wallet=funding`,
         metadata: { user_id: userId, purpose: "wallet_funding" },

@@ -68,12 +68,14 @@ export function CallsSection({ isAdmin, onStartCall }: CallsSectionProps) {
 
       if (error) throw error;
 
-      const enriched = (data || []).map((row: any) => ({
+      const { data: recipientRows } = await supabase.from("call_recipients").select("call_id, status").eq("user_id", user.id);
+      const recipientStatus = new Map((recipientRows || []).map((row: any) => [row.call_id, row.status]));
+      const enriched = (data || []).filter((row: any) => row.caller_id === user.id || recipientStatus.has(row.id)).map((row: any) => ({
         id: row.id,
         channel_id: row.channel_id,
         caller_id: row.caller_id,
         call_type: row.call_type,
-        status: row.status,
+        status: recipientStatus.get(row.id) === "missed" ? "missed" : recipientStatus.get(row.id) === "rejected" ? "rejected" : row.status,
         started_at: row.started_at,
         ended_at: row.ended_at,
         duration_seconds: row.duration_seconds ?? 0,
@@ -102,6 +104,9 @@ export function CallsSection({ isAdmin, onStartCall }: CallsSectionProps) {
     const channel = supabase.channel("call-history-updates");
     channel
       .on("postgres_changes", { event: "*", schema: "public", table: "call_history" }, () => {
+        void loadCalls();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "call_recipients", filter: `user_id=eq.${user?.id}` }, () => {
         void loadCalls();
       })
       .subscribe();

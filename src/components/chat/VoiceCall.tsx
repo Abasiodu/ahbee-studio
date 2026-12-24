@@ -9,6 +9,7 @@ import { isChatAdmin } from "@/lib/chat";
 type VoiceCallProps = {
   scope: "room" | "dm";
   id: string;
+  launchMode?: "outgoing" | "incoming";
 };
 
 type Signal = {
@@ -35,6 +36,7 @@ export function VoiceCall({ scope, id }: VoiceCallProps) {
   const [peerIds, setPeerIds] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const launchedRef = useRef(false);
   const incomingCallerRef = useRef<string | null>(null);
   const channelRef = useRef<any>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -286,6 +288,13 @@ export function VoiceCall({ scope, id }: VoiceCallProps) {
     stopMedia();
     setStatus("idle");
   };
+
+  useEffect(() => {
+    if (!ready || !launchMode || launchedRef.current || (launchMode === "outgoing" && !isAdmin)) return;
+    launchedRef.current = true;
+    if (launchMode === "outgoing") void startCall();
+    else void acceptCall();
+  }, [ready, launchMode, isAdmin]);
 
   const toggleMute = () => {
     const next = !muted;

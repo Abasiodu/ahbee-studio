@@ -27,6 +27,7 @@ import { MessageList } from "@/components/chat/MessageList";
 import { DirectMessageThread } from "@/components/chat/DirectMessageThread";
 import { CallsSection } from "@/components/chat/CallsSection";
 import { CallNotification } from "@/components/chat/CallNotification";
+import { VoiceCall } from "@/components/chat/VoiceCall";
 import { NotificationSettings } from "@/components/chat/NotificationSettings";
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -47,6 +48,7 @@ type ActiveCall = {
   channelName: string | null;
   callerName: string;
   startedAt: string;
+  launchMode: "outgoing" | "incoming";
 };
 
 function NavButton({
@@ -132,36 +134,35 @@ export function ChatRoom() {
     };
     void load();
 
-    // Listen for incoming call signals via Supabase Realtime
     const channel = supabase.channel(`chat-calls:${user.id}`);
     channel
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "call_history",
-          filter: `status=eq.ongoing`,
-        },
-        (payload: any) => {
-          const call = payload.new as any;
-          if (call.caller_id === user.id) return; // own call
-          if (active) {
-            setIncomingCall({
-              id: call.id,
-              channelId: call.channel_id,
-              channelName: null,
-              callerName: "A chat participant",
-              callerId: call.caller_id,
-              startedAt: call.started_at,
-            });
-            toast({
-              title: "Incoming voice call",
-              description: "Someone is calling you.",
-            });
-          }
-        }
-      )
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "call_recipients",
+        filter: `user_id=eq.${user.id}`,
+      }, async (payload: any) => {
+        const recipient = payload.new;
+        const { data: call } = await supabase.from("call_history").select("id, channel_id, caller_id, started_at").eq("id", recipient.call_id).maybeSingle();
+        if (!active || !call || call.caller_id === user.id) return;
+        const [{ data: roomData }, { data: caller }] = await Promise.all([
+          supabase.from("chat_rooms").select("name").eq("id", call.channel_id).maybeSingle(),
+          supabase.from("profiles").select("username, full_name").eq("id", call.caller_id).maybeSingle(),
+        ]);
+        setIncomingCall({ id: call.id, channelId: call.channel_id, channelName: roomData?.name || null,
+          callerName: caller?.full_name || caller?.username || "A chat participant", callerId: call.caller_id, startedAt: call.started_at });
+      })
+      .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "call_history",
+      }, async (payload: any) => {
+        const ended = payload.new;
+        if (!active || ended.status === "ongoing") return;
+        setIncomingCall((current) => current?.id === ended.id ? null : current);
+        await supabase.from("call_recipients").update({ status: "missed", updated_at: new Date().toISOString() })
+          .eq("call_id", ended.id).eq("user_id", user.id).eq("status", "ringing");
+      })
       .subscribe();
 
     return () => {
@@ -243,18 +244,13 @@ export function ChatRoom() {
         .eq("room_id", channelId);
 
       if (members) {
-        const notifications = members
-          .filter((m: any) => m.user_id !== user.id)
-          .map((m: any) => ({
-            user_id: m.user_id,
-            type: "voice_call",
-            actor_id: user.id,
-            entity_type: "channel",
-            entity_id: channelId,
-          }));
-
-        if (notifications.length > 0) {
-          await supabase.from("notifications").insert(notifications);
+        const recipients = members.filter((member: any) => member.user_id !== user.id).map((member: any) => ({ call_id: data.id, user_id: member.user_id }));
+        if (recipients.length) {
+          const { error: recipientError } = await supabase.from("call_recipients").insert(recipients);
+          if (recipientError) throw recipientError;
+          await supabase.from("notifications").insert(recipients.map((recipient: any) => ({
+            user_id: recipient.user_id, type: "voice_call", actor_id: user.id, entity_type: "channel", entity_id: channelId,
+          })));
         }
       }
 
@@ -264,6 +260,7 @@ export function ChatRoom() {
         channelName,
         callerName: profile?.full_name || profile?.username || "You",
         startedAt: data.started_at,
+        launchMode: "outgoing",
       });
     } catch (err: any) {
       toast({
@@ -417,23 +414,28 @@ export function ChatRoom() {
         <CallNotification
           call={incomingCall}
           onAccept={async () => {
-            setActiveCall(incomingCall);
+            await supabase.from("call_recipients").update({ status: "answered", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
+            setActiveCall({ ...incomingCall, launchMode: "incoming" });
             setIncomingCall(null);
           }}
           onReject={async () => {
-            if (incomingCall.id) {
-              await supabase
-                .from("call_history")
-                .update({ status: "rejected", ended_at: new Date().toISOString() })
-                .eq("id", incomingCall.id);
-            }
+            await supabase.from("call_recipients").update({ status: "rejected", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
             setIncomingCall(null);
           }}
-          onIgnore={() => setIncomingCall(null)}
+          onIgnore={async () => {
+            await supabase.from("call_recipients").update({ status: "missed", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
+            setIncomingCall(null);
+          }}
         />
       )}
 
       {/* Active call header bar */}
+      {activeCall && activeCall.channelId && (
+        <div className="fixed bottom-4 right-4 z-50 w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-border bg-background p-3 shadow-xl">
+          <VoiceCall scope="room" id={activeCall.channelId} launchMode={activeCall.launchMode} />
+          <Button className="mt-2 w-full" size="sm" variant="ghost" onClick={() => setActiveCall(null)}>Close call controls</Button>
+        </div>
+      )}
       {activeCall && (
         <div className="sticky top-0 z-50 border-b border-border bg-orange-500/90 text-white px-4 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -453,7 +455,8 @@ export function ChatRoom() {
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => {
+              onClick={async () => {
+                await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", activeCall.id);
                 setActiveCall(null);
               }}
               className="text-white hover:bg-white/20"
