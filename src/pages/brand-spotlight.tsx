@@ -495,9 +495,7 @@ export default function BrandSpotlightPage() {
             </CardHeader>
             <CardContent>
               <div className="mx-auto max-w-xl space-y-4 rounded-2xl border border-border bg-muted/30 p-5">
-                <p className="text-sm leading-relaxed text-muted-foreground">{sampleParagraphs[0]}</p>
                 <AdCard ad={feedAds[0]} className="bg-background" />
-                <p className="text-sm leading-relaxed text-muted-foreground">{sampleParagraphs[1]}</p>
                 {feedAds[1] && <AdCard ad={feedAds[1]} className="bg-background" />}
                 <p className="text-center text-[11px] text-muted-foreground">
                   Sponsored cards are always labelled. They never change the answer itself.
