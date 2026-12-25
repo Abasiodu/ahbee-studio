@@ -607,6 +607,11 @@ export type Database = {
           created_at?: string;
         };
       };
+      call_history_hidden: {
+        Row: { user_id: string; call_id: string; created_at: string };
+        Insert: { user_id: string; call_id: string; created_at?: string };
+        Update: { user_id?: string; call_id?: string; created_at?: string };
+      };
     };
     Views: {
       [_ in never]: never;

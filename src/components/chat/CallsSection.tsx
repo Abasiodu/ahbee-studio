@@ -60,14 +60,17 @@ export function CallsSection({ isAdmin, onStartCall, onJoinCall }: CallsSectionP
   const [historyCleared, setHistoryCleared] = useState(false);
   const loadVersion = useRef(0);
 
-  useEffect(() => {
-    setHistoryCleared(user?.id ? sessionStorage.getItem(`call-history-cleared:${user.id}`) === "true" : false);
-  }, [user?.id]);
-
-  const clearHistoryFromView = () => {
-    if (!user?.id) return;
-    sessionStorage.setItem(`call-history-cleared:${user.id}`, "true");
+  const clearHistoryFromView = async () => {
+    if (!user?.id || calls.length === 0) return;
+    const { error } = await supabase.from("call_history_hidden").insert(
+      calls.map((call) => ({ user_id: user.id, call_id: call.id })),
+    );
+    if (error) {
+      toast({ title: "Could not clear call history", description: error.message, variant: "destructive" });
+      return;
+    }
     setHistoryCleared(true);
+    setCalls([]);
   };
 
   const loadCalls = useCallback(async () => {
@@ -82,9 +85,13 @@ export function CallsSection({ isAdmin, onStartCall, onJoinCall }: CallsSectionP
 
       if (error) throw error;
 
-      const { data: recipientRows } = await supabase.from("call_recipients").select("call_id, status").eq("user_id", user.id);
+      const [{ data: recipientRows }, { data: hiddenRows }] = await Promise.all([
+        supabase.from("call_recipients").select("call_id, status").eq("user_id", user.id),
+        supabase.from("call_history_hidden").select("call_id").eq("user_id", user.id),
+      ]);
       const recipientStatus = new Map((recipientRows || []).map((row: any) => [row.call_id, row.status]));
-      const enriched = (data || []).filter((row: any) => row.caller_id === user.id || recipientStatus.has(row.id)).map((row: any) => ({
+      const hiddenCallIds = new Set((hiddenRows || []).map((row) => row.call_id));
+      const enriched = (data || []).filter((row: any) => !hiddenCallIds.has(row.id) && (row.caller_id === user.id || recipientStatus.has(row.id))).map((row: any) => ({
         id: row.id,
         channel_id: row.channel_id,
         direct_message_conversation_id: row.direct_message_conversation_id,
@@ -101,7 +108,10 @@ export function CallsSection({ isAdmin, onStartCall, onJoinCall }: CallsSectionP
         caller_avatar_url: null,
       }));
 
-      if (requestVersion === loadVersion.current) setCalls(enriched);
+      if (requestVersion === loadVersion.current) {
+        setCalls(enriched);
+        if (enriched.length > 0) setHistoryCleared(false);
+      }
     } catch (err: any) {
       if (requestVersion === loadVersion.current) {
         toast({

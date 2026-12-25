@@ -11,6 +11,7 @@ type CallNotificationProps = {
   call: {
     id: string;
     channelId: string | null;
+    conversationId: string | null;
     channelName: string | null;
     callerName: string;
     callerId: string;
@@ -47,7 +48,7 @@ export function CallNotification({ call, onAccept, onReject, onIgnore }: CallNot
     else stopRingtone();
     if (typeof Notification !== "undefined" && Notification.permission === "granted") {
       new Notification("Incoming voice call", {
-        body: `${call.callerName}${call.channelName ? ` · #${call.channelName}` : ""} is calling`,
+        body: `${call.callerName} · ${call.conversationId ? "Direct message call" : `Channel call in #${call.channelName}`}`,
         icon: "/favicon.ico",
       });
     }
@@ -59,7 +60,7 @@ export function CallNotification({ call, onAccept, onReject, onIgnore }: CallNot
       navigator.vibrate?.(0);
       stopRingtone();
     };
-  }, [call.id, call.callerName, call.channelName, ringtone, soundsEnabled, settingsReady]);
+  }, [call.id, call.callerName, call.channelName, call.conversationId, ringtone, soundsEnabled, settingsReady]);
 
   const enableAudio = async () => {
     const started = await startRingtone(ringtone);
@@ -70,9 +71,9 @@ export function CallNotification({ call, onAccept, onReject, onIgnore }: CallNot
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/65 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-sm" onClick={onIgnore}>
       <div role="dialog" aria-modal="true" aria-labelledby="incoming-call-title" className="w-full max-w-sm rounded-3xl border border-orange-200 bg-background p-6 text-center shadow-2xl animate-in fade-in zoom-in duration-200 sm:p-8" onClick={(event) => event.stopPropagation()}>
         <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-orange-500/10 text-orange-600 ring-8 ring-orange-500/5"><PhoneIncoming className="h-9 w-9 animate-pulse" /></div>
-        <p className="mb-1 text-xs font-semibold uppercase tracking-[0.18em] text-orange-700">Incoming call</p>
+        <p className="mb-1 text-xs font-semibold uppercase tracking-[0.18em] text-orange-700">Incoming {call.conversationId ? "DM" : "channel"} call</p>
         <h2 id="incoming-call-title" className="mb-2 text-2xl font-bold text-foreground">{call.callerName}</h2>
-        <p className="mb-5 text-muted-foreground">{call.channelName ? `Calling in #${call.channelName}` : "Voice call"}</p>
+        <p className="mb-5 text-muted-foreground">{call.conversationId ? "Direct message voice call" : `Calling in #${call.channelName || "channel"}`}</p>
         {audioBlocked && soundsEnabled && <Button type="button" variant="outline" size="sm" className="mb-5" onClick={() => void enableAudio()}><Volume2 className="mr-2 h-4 w-4" /> Enable ringtone</Button>}
         <div className="grid grid-cols-2 gap-3">
           <Button size="lg" variant="outline" onClick={onReject} className="h-12 rounded-full border-destructive/30 text-destructive hover:bg-destructive/10"><X className="mr-2 h-4 w-4" /> Decline</Button>

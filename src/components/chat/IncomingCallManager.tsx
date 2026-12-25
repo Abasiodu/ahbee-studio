@@ -48,6 +48,7 @@ export function IncomingCallManager() {
   useEffect(() => {
     if (!user?.id) return;
     let mounted = true;
+    pendingCallIds.current.clear();
 
     const clearIncoming = (callId: string) => {
       if (incomingRef.current?.id !== callId) return;
@@ -61,11 +62,9 @@ export function IncomingCallManager() {
       pendingCallIds.current.add(callId);
       try {
         const [{ data: call }, { data: recipient }] = await Promise.all([
-          supabase.from("call_history")
-            .select("id, channel_id, direct_message_conversation_id, caller_id, started_at, status")
+          supabase.from("call_history").select("id, channel_id, direct_message_conversation_id, caller_id, started_at, status")
             .eq("id", callId).maybeSingle(),
-          supabase.from("call_recipients").select("status")
-            .eq("call_id", callId).eq("user_id", user.id).maybeSingle(),
+          supabase.from("call_recipients").select("status").eq("call_id", callId).eq("user_id", user.id).maybeSingle(),
         ]);
         if (!mounted || !call || recipient?.status !== "ringing" || call.status !== "ongoing"
           || call.caller_id === user.id || (!call.channel_id && !call.direct_message_conversation_id)) return;
@@ -94,30 +93,31 @@ export function IncomingCallManager() {
       }
     };
 
+    const reconcile = async () => {
+      if (!mounted) return;
+      const { data } = await supabase.from("call_recipients").select("call_id, status")
+        .eq("user_id", user.id).eq("status", "ringing").order("created_at", { ascending: false }).limit(20);
+      if (!mounted) return;
+      data?.forEach((row) => { void receiveCall(row.call_id); });
+      const current = incomingRef.current;
+      if (current) {
+        const { data: call } = await supabase.from("call_history").select("status")
+          .eq("id", current.id).maybeSingle();
+        const { data: recipient } = await supabase.from("call_recipients").select("status")
+          .eq("call_id", current.id).eq("user_id", user.id).maybeSingle();
+        if (mounted && (call?.status !== "ongoing" || recipient?.status !== "ringing")) clearIncoming(current.id);
+      }
+    };
+
     const channel = supabase.channel(`chat-calls:${user.id}`);
     channel
-      .on("postgres_changes", {
-        event: "INSERT",
-        schema: "public",
-        table: "call_recipients",
-        filter: `user_id=eq.${user.id}`,
-      }, (payload: any) => { void receiveCall(payload.new.call_id); })
-      .on("postgres_changes", {
-        event: "UPDATE",
-        schema: "public",
-        table: "call_recipients",
-        filter: `user_id=eq.${user.id}`,
-      }, (payload: any) => {
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "call_recipients", filter: `user_id=eq.${user.id}` }, (payload: any) => { void receiveCall(payload.new.call_id); })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "call_recipients", filter: `user_id=eq.${user.id}` }, (payload: any) => {
         if (payload.new.status !== "ringing") clearIncoming(payload.new.call_id);
       })
-      .on("postgres_changes", {
-        event: "UPDATE",
-        schema: "public",
-        table: "call_history",
-      }, (payload: any) => {
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "call_history" }, (payload: any) => {
         if (payload.new.status === "ongoing") return;
-        const missedChannelCall = incomingRef.current?.id === payload.new.id && !incomingRef.current.conversationId;
-        if (missedChannelCall) {
+        if (incomingRef.current?.id === payload.new.id && !incomingRef.current.conversationId) {
           void supabase.from("call_recipients").update({ status: "missed", updated_at: new Date().toISOString() })
             .eq("call_id", payload.new.id).eq("user_id", user.id).eq("status", "ringing");
         }
@@ -127,16 +127,17 @@ export function IncomingCallManager() {
           setActiveCall(null);
         }
       })
-      .subscribe((status) => {
-        if (status !== "SUBSCRIBED") return;
-        void supabase.from("call_recipients").select("call_id")
-          .eq("user_id", user.id).eq("status", "ringing")
-          .order("created_at", { ascending: false }).limit(20)
-          .then(({ data }) => { data?.forEach((row) => { void receiveCall(row.call_id); }); });
-      });
+      .subscribe((status) => { if (status === "SUBSCRIBED") void reconcile(); });
+
+    const retryTimer = window.setInterval(() => { void reconcile(); }, 3000);
+    const onVisible = () => { if (document.visibilityState === "visible") void reconcile(); };
+    document.addEventListener("visibilitychange", onVisible);
 
     return () => {
       mounted = false;
+      window.clearInterval(retryTimer);
+      document.removeEventListener("visibilitychange", onVisible);
+      pendingCallIds.current.clear();
       incomingRef.current = null;
       activeRef.current = null;
       setIncomingCall(null);
@@ -170,10 +171,8 @@ export function IncomingCallManager() {
         return;
       }
     } else {
-      const { data, error } = await supabase.from("call_recipients")
-        .update({ status: "answered", updated_at: new Date().toISOString() })
-        .eq("call_id", call.id).eq("user_id", user.id).eq("status", "ringing")
-        .select("call_id").maybeSingle();
+      const { data, error } = await supabase.from("call_recipients").update({ status: "answered", updated_at: new Date().toISOString() })
+        .eq("call_id", call.id).eq("user_id", user.id).eq("status", "ringing").select("call_id").maybeSingle();
       if (error || !data) {
         toast({ title: "Could not answer call", description: "This call may have ended.", variant: "destructive" });
         clearCurrentIncoming(call.id);
@@ -201,9 +200,7 @@ export function IncomingCallManager() {
       ? await supabase.rpc("respond_to_dm_voice_call", { p_call_id: call.id, p_status: status })
       : await supabase.from("call_recipients").update({ status, updated_at: new Date().toISOString() })
         .eq("call_id", call.id).eq("user_id", user.id).eq("status", "ringing");
-    if (response.error) {
-      toast({ title: status === "rejected" ? "Could not decline call" : "Could not dismiss call", description: "This call may have ended.", variant: "destructive" });
-    }
+    if (response.error) toast({ title: status === "rejected" ? "Could not decline call" : "Could not dismiss call", description: "This call may have ended.", variant: "destructive" });
     clearCurrentIncoming(call.id);
   };
 

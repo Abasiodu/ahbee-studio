@@ -242,7 +242,10 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMod
             void stopCall(false);
           }
         }).subscribe();
-        timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - new Date(0).getTime()) / 1000)), 1000);
+        const callStartedAt = startedAt ? new Date(startedAt).getTime() : Date.now();
+        const updateElapsed = () => setElapsed(Math.max(0, Math.floor((Date.now() - callStartedAt) / 1000)));
+        updateElapsed();
+        timer = window.setInterval(updateElapsed, 1000);
       } catch (error) {
         if (mounted) setStatus(error instanceof Error ? error.message : "Could not start the voice call.");
       }
@@ -263,7 +266,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMod
       if (stateChannel) void supabase.removeChannel(stateChannel);
       channelRef.current = null;
     };
-  }, [callId, createPeer, handleSignal, id, launchMode, scope, sendSignal, user?.id]);
+  }, [callId, createPeer, handleSignal, id, launchMode, scope, sendSignal, startedAt, user?.id]);
 
   const stopCall = useCallback(async (sendLeave: boolean) => {
     if (sendLeave && scope === "dm" && callId) {
