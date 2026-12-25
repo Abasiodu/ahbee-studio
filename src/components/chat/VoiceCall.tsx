@@ -82,6 +82,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
   const peers = useRef(new Map<string, RTCPeerConnection>());
   const creatingPeers = useRef(new Map<string, Promise<RTCPeerConnection | null>>());
   const audioElements = useRef(new Map<string, HTMLAudioElement>());
+  const statsTimers = useRef(new Map<string, number>());
   const pendingCandidates = useRef(new Map<string, RTCIceCandidateInit[]>());
   const iceServers = useRef<RTCIceServer[]>(STUN_SERVERS);
 
@@ -91,6 +92,9 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
   }, [user?.id]);
 
   const closePeer = useCallback((peerId: string) => {
+    const statsTimer = statsTimers.current.get(peerId);
+    if (statsTimer !== undefined) window.clearInterval(statsTimer);
+    statsTimers.current.delete(peerId);
     peers.current.get(peerId)?.close();
     peers.current.delete(peerId);
     const audio = audioElements.current.get(peerId);
@@ -122,6 +126,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
         }
       }
       const peer = new RTCPeerConnection({ iceServers: iceServers.current });
+      if (hasValidTurnServers(iceServers.current)) setDiagnostics((items) => [...items.slice(-7), "TURN ICE servers accepted by peer configuration"]);
       peers.current.set(peerId, peer);
       peer.onicecandidate = (event) => {
         if (event.candidate) void sendSignal({ kind: "ice", to: peerId, candidate: event.candidate.toJSON() })
@@ -176,6 +181,40 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
           setDiagnostics((items) => [...items.slice(-7), "Remote audio playback blocked"]);
         });
       };
+      const statsTimer = window.setInterval(() => {
+        void peer.getStats().then((report) => {
+          let sent = 0;
+          let received = 0;
+          let route = "unselected";
+          report.forEach((stat: any) => {
+            if ((stat.type === "outbound-rtp" || stat.type === "inbound-rtp")
+              && (stat.kind === "audio" || stat.mediaType === "audio")) {
+              if (stat.type === "outbound-rtp") sent += stat.bytesSent || 0;
+              if (stat.type === "inbound-rtp") received += stat.bytesReceived || 0;
+            }
+            if (stat.type === "candidate-pair" && (stat.selected || stat.nominated && stat.state === "succeeded")) {
+              const local = report.get(stat.localCandidateId) as any;
+              const remote = report.get(stat.remoteCandidateId) as any;
+              route = `${local?.candidateType || "unknown"} → ${remote?.candidateType || "unknown"}`;
+            }
+          });
+          const localTrack = localStream.current?.getAudioTracks()[0];
+          const remoteTrack = audioElements.current.get(peerId)?.srcObject instanceof MediaStream
+            ? (audioElements.current.get(peerId)?.srcObject as MediaStream).getAudioTracks()[0]
+            : undefined;
+          const audio = audioElements.current.get(peerId);
+          const lines = [
+            `Local mic: ${localTrack?.readyState || "missing"}, ${localTrack?.enabled ? "enabled" : "disabled"}`,
+            `Remote audio: ${remoteTrack ? `${remoteTrack.readyState}, ${remoteTrack.muted ? "muted" : "unmuted"}` : "not received"}`,
+            `Audio bytes: sent ${sent} · received ${received}`,
+            `ICE: ${peer.iceConnectionState} · selected candidate pair: ${route}`,
+            `TURN: ${hasValidTurnServers(iceServers.current) ? "credentials configured" : "not available"}`,
+            `Playback: ${audio ? `${audio.paused ? "paused" : "playing"}, ${audio.muted ? "muted" : "unmuted"}` : "no audio element"}`,
+          ];
+          setDiagnostics(lines);
+        }).catch(() => undefined);
+      }, 1500);
+      statsTimers.current.set(peerId, statsTimer);
       if (makeOffer) {
         const offer = await peer.createOffer();
         await peer.setLocalDescription(offer);
@@ -291,6 +330,8 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       mounted = false;
       if (timer !== undefined) window.clearInterval(timer);
       localStream.current?.getTracks().forEach((track) => track.stop());
+      statsTimers.current.forEach((statsTimer) => window.clearInterval(statsTimer));
+      statsTimers.current.clear();
       peers.current.forEach((peer) => peer.close());
       peers.current.clear();
       creatingPeers.current.clear();
