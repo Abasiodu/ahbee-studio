@@ -237,7 +237,7 @@ export function CallsSection({ isAdmin, onStartCall, onJoinCall }: CallsSectionP
           </p>
         </div>
         <div className="flex items-center gap-2 lg:ml-auto">
-          {!historyCleared && calls.length > 0 && <Button type="button" variant="outline" onClick={clearHistoryFromView}>Clear from view</Button>}
+          {!historyCleared && calls.length > 0 && <Button type="button" variant="outline" onClick={clearHistoryFromView}>Clear History</Button>}
           {isAdmin && (
             <Button onClick={handleStartCall}>
               <Phone className="h-4 w-4 mr-2" /> Start Call
@@ -370,7 +370,7 @@ export function CallsSection({ isAdmin, onStartCall, onJoinCall }: CallsSectionP
         )}
       </div>
       </>}
-      {historyCleared && <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Call history cleared for this browser session. Your call records have not been deleted.</p>}
+      {historyCleared && <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Call history cleared.</p>}
 
       {/* Start call dialog (admin only) */}
       <Dialog open={startDialogOpen} onOpenChange={setStartDialogOpen}>
