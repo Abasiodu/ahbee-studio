@@ -1,22 +1,29 @@
 import { useEffect, useState } from "react";
+import { Phone } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useDirectMessages } from "@/hooks/useDirectMessages";
 import { MessageItem } from "@/components/chat/MessageItem";
 import { MessageComposer } from "@/components/chat/MessageComposer";
-import { VoiceCall } from "@/components/chat/VoiceCall";
 import { Button } from "@/components/ui/button";
 import { blockUser, getVoiceNoteStoragePath, isChatAdmin, isUserBlocked, unblockUser, type ChatMessage } from "@/lib/chat";
 import { supabase } from "@/lib/supabase";
 
-export function DirectMessageThread({ conversationId }: { conversationId: string }) {
+type DirectMessageThreadProps = {
+  conversationId: string;
+  onStartVoiceCall?: (conversationId: string, participantId: string, participantName: string) => Promise<void>;
+};
+
+export function DirectMessageThread({ conversationId, onStartVoiceCall }: DirectMessageThreadProps) {
   const { user } = useAuth();
   const { messages, loading, error, sendMessage, refresh } = useDirectMessages(conversationId);
   const [participant, setParticipant] = useState<string>();
+  const [participantName, setParticipantName] = useState("Chat participant");
   const [blocked, setBlocked] = useState(false);
   const [blockError, setBlockError] = useState("");
   const [reply, setReply] = useState<ChatMessage>();
   const [isAdmin, setIsAdmin] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [startingCall, setStartingCall] = useState(false);
 
   async function react(message: ChatMessage, emoji: string) {
     const table = supabase.from("direct_message_reactions");
@@ -28,10 +35,17 @@ export function DirectMessageThread({ conversationId }: { conversationId: string
     if (!user?.id) return;
     let active = true;
     void (async () => {
-      const { data } = await supabase.from("direct_message_participants").select("user_id").eq("conversation_id", conversationId).neq("user_id", user.id).limit(1).maybeSingle();
+      const { data } = await supabase.from("direct_message_participants")
+        .select("user_id, profiles:community_person(username, full_name)")
+        .eq("conversation_id", conversationId).neq("user_id", user.id).limit(1).maybeSingle();
       if (!data) return;
       const saved = await isUserBlocked(data.user_id);
-      if (active) { setParticipant(data.user_id); setBlocked(saved); }
+      const profile = data.profiles as { username?: string | null; full_name?: string | null } | null;
+      if (active) {
+        setParticipant(data.user_id);
+        setParticipantName(profile?.full_name || profile?.username || "Chat participant");
+        setBlocked(saved);
+      }
     })();
     return () => { active = false; };
   }, [conversationId, user?.id]);
@@ -68,13 +82,33 @@ export function DirectMessageThread({ conversationId }: { conversationId: string
     void refresh();
   }
 
+  async function startCall() {
+    if (!participant || !onStartVoiceCall || blocked || startingCall) return;
+    setStartingCall(true);
+    setBlockError("");
+    try {
+      await onStartVoiceCall(conversationId, participant, participantName);
+    } catch {
+      setBlockError("Could not start the voice call.");
+    } finally {
+      setStartingCall(false);
+    }
+  }
+
   return <div className="flex min-h-[32rem] flex-col">
-    <div className="flex items-center justify-between gap-2 border-b px-4 py-2"><h2 className="font-semibold">Direct message</h2>{participant && <Button size="sm" variant="outline" onClick={async () => {
-      setBlockError("");
-      try { if (blocked) await unblockUser(participant); else await blockUser(participant); setBlocked(!blocked); }
-      catch { setBlockError("Could not change the blocked status."); }
-    }}>{blocked ? "Unblock user" : "Block user"}</Button>}</div>
-    <div className="border-b p-3"><VoiceCall scope="dm" id={conversationId} /></div>
+    <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+      <h2 className="font-semibold">Direct message</h2>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {participant && onStartVoiceCall && <Button size="sm" variant="outline" disabled={blocked || startingCall} onClick={() => void startCall()} aria-label="Start voice call">
+          <Phone className="mr-2 h-4 w-4" />{startingCall ? "Calling…" : "Voice call"}
+        </Button>}
+        {participant && <Button size="sm" variant="outline" onClick={async () => {
+          setBlockError("");
+          try { if (blocked) await unblockUser(participant); else await blockUser(participant); setBlocked(!blocked); }
+          catch { setBlockError("Could not change the blocked status."); }
+        }}>{blocked ? "Unblock user" : "Block user"}</Button>}
+      </div>
+    </div>
     <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
       {loading && !messages.length && <p>Loading conversation…</p>}
       {!loading && !messages.length && !error && <p className="text-muted-foreground">No messages yet.</p>}

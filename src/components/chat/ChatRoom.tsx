@@ -37,6 +37,7 @@ type Tab = "calls" | "channels" | "messages" | "settings";
 type IncomingCall = {
   id: string;
   channelId: string | null;
+  conversationId: string | null;
   channelName: string | null;
   callerName: string;
   callerId: string;
@@ -45,9 +46,14 @@ type IncomingCall = {
 
 type ActiveCall = {
   id: string;
+  scope: "room" | "dm";
+  scopeId: string;
   channelId: string | null;
+  conversationId: string | null;
   channelName: string | null;
   callerName: string;
+  peerName: string;
+  recipientId?: string;
   startedAt: string;
   launchMode: "outgoing" | "incoming";
 };
@@ -147,14 +153,20 @@ export function ChatRoom() {
     void load();
 
     const receiveCall = async (callId: string) => {
-      const { data: call } = await supabase.from("call_history").select("id, channel_id, caller_id, started_at, status").eq("id", callId).maybeSingle();
-      if (!active || !call || call.status !== "ongoing" || call.caller_id === user.id) return;
-      const [{ data: roomData }, { data: caller }] = await Promise.all([
-        supabase.from("chat_rooms").select("name").eq("id", call.channel_id).maybeSingle(),
-        supabase.from("profiles").select("username, full_name").eq("id", call.caller_id).maybeSingle(),
+      const { data: call } = await supabase.from("call_history")
+        .select("id, channel_id, direct_message_conversation_id, caller_id, started_at, status")
+        .eq("id", callId).maybeSingle();
+      if (!active || !call || call.status !== "ongoing" || call.caller_id === user.id || (!call.channel_id && !call.direct_message_conversation_id)) return;
+      const [{ data: roomData }, { data: callers }] = await Promise.all([
+        call.channel_id
+          ? supabase.from("chat_rooms").select("name").eq("id", call.channel_id).maybeSingle()
+          : Promise.resolve({ data: null }),
+        supabase.rpc("community_people", { ids: [call.caller_id], keyword: null }),
       ]);
-      setIncomingCall({ id: call.id, channelId: call.channel_id, channelName: roomData?.name || null,
-        callerName: caller?.full_name || caller?.username || "A chat participant", callerId: call.caller_id, startedAt: call.started_at });
+      const caller = callers?.[0];
+      setIncomingCall({ id: call.id, channelId: call.channel_id, conversationId: call.direct_message_conversation_id,
+        channelName: roomData?.name || null, callerName: caller?.full_name || caller?.username || "A chat participant",
+        callerId: call.caller_id, startedAt: call.started_at || new Date().toISOString() });
     };
     const channel = supabase.channel(`chat-calls:${user.id}`);
     channel
@@ -214,6 +226,14 @@ export function ChatRoom() {
       void supabase.removeChannel(channel);
     };
   }, [user?.id, profile?.username, toast]);
+
+  useEffect(() => {
+    if (!activeCall || activeCall.scope !== "dm" || activeCall.launchMode !== "outgoing" || !activeCall.recipientId) return;
+    const timer = window.setTimeout(() => {
+      void supabase.rpc("expire_dm_voice_call", { p_call_id: activeCall.id });
+    }, 45_000);
+    return () => window.clearTimeout(timer);
+  }, [activeCall?.id, activeCall?.launchMode, activeCall?.recipientId, activeCall?.scope]);
 
   // Username gate
   if (!profile?.username) {
@@ -289,9 +309,13 @@ export function ChatRoom() {
 
       setActiveCall({
         id: data.id,
+        scope: "room",
+        scopeId: channelId,
         channelId,
+        conversationId: null,
         channelName,
         callerName: profile?.full_name || profile?.username || "You",
+        peerName: channelName,
         startedAt: data.started_at,
         launchMode: "outgoing",
       });
@@ -302,6 +326,88 @@ export function ChatRoom() {
         variant: "destructive",
       });
     }
+  }
+
+  async function startDMCall(conversationId: string, participantId: string, participantName: string) {
+    if (!user?.id) return;
+    try {
+      const { data: memberRows, error: membersError } = await supabase.from("direct_message_participants")
+        .select("user_id").eq("conversation_id", conversationId);
+      if (membersError) throw membersError;
+      const participantIds = [...new Set((memberRows || []).map((row) => row.user_id))];
+      if (participantIds.length !== 2 || !participantIds.includes(user.id) || !participantIds.includes(participantId)) {
+        throw new Error("This conversation is unavailable.");
+      }
+
+      const { data, error } = await supabase.from("call_history").insert({
+        channel_id: null,
+        direct_message_conversation_id: conversationId,
+        caller_id: user.id,
+        call_type: "voice",
+        status: "ongoing",
+        started_at: new Date().toISOString(),
+        participants: participantIds,
+      }).select().single();
+      if (error) throw error;
+
+      const { error: recipientError } = await supabase.from("call_recipients").insert({ call_id: data.id, user_id: participantId });
+      if (recipientError) {
+        await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", data.id).eq("status", "ongoing");
+        throw recipientError;
+      }
+
+      setActiveCall({
+        id: data.id,
+        scope: "dm",
+        scopeId: conversationId,
+        channelId: null,
+        conversationId,
+        channelName: null,
+        callerName: profile?.full_name || profile?.username || "You",
+        peerName: participantName,
+        recipientId: participantId,
+        startedAt: data.started_at || new Date().toISOString(),
+        launchMode: "outgoing",
+      });
+    } catch (err: any) {
+      toast({ title: "Could not start call", description: err?.message || "Please try again.", variant: "destructive" });
+    }
+  }
+
+  async function joinExistingCall(call: {
+    id: string;
+    channel_id: string | null;
+    direct_message_conversation_id: string | null;
+    started_at: string;
+    channel_name: string | null;
+    caller_username: string | null;
+  }) {
+    if (call.direct_message_conversation_id) {
+      const { data: recipient } = await supabase.from("call_recipients").select("status")
+        .eq("call_id", call.id).eq("user_id", user?.id).maybeSingle();
+      if (recipient?.status === "ringing") {
+        const { error } = await supabase.rpc("respond_to_dm_voice_call", { p_call_id: call.id, p_status: "answered" });
+        if (error) {
+          toast({ title: "This call is no longer available", variant: "destructive" });
+          return;
+        }
+      }
+      setActiveCall({ id: call.id, scope: "dm", scopeId: call.direct_message_conversation_id, channelId: null,
+        conversationId: call.direct_message_conversation_id, channelName: null,
+        callerName: call.caller_username || "Chat participant", peerName: call.caller_username || "Chat participant",
+        startedAt: call.started_at, launchMode: "incoming" });
+      return;
+    }
+    if (!call.channel_id) return;
+    const { error } = await supabase.from("call_recipients").update({ status: "answered", updated_at: new Date().toISOString() })
+      .eq("call_id", call.id).eq("user_id", user?.id).eq("status", "ringing");
+    if (error) {
+      toast({ title: "This call is no longer available", variant: "destructive" });
+      return;
+    }
+    setActiveCall({ id: call.id, scope: "room", scopeId: call.channel_id, channelId: call.channel_id,
+      conversationId: null, channelName: call.channel_name, callerName: call.caller_username || "Channel member",
+      peerName: call.channel_name || "Channel members", startedAt: call.started_at, launchMode: "incoming" });
   }
 
   return (
@@ -367,10 +473,7 @@ export function ChatRoom() {
               <CallsSection
                 isAdmin={isAdmin}
                 onStartCall={startChannelCall}
-                onJoinCall={(call) => {
-                  if (!call.channel_id) return;
-                  setActiveCall({ id: call.id, channelId: call.channel_id, channelName: call.channel_name, callerName: call.caller_username || "Channel member", startedAt: call.started_at, launchMode: "incoming" });
-                }}
+                onJoinCall={(call) => { void joinExistingCall(call); }}
               />
             </div>
           )}
@@ -395,7 +498,16 @@ export function ChatRoom() {
                     <ArrowLeft className="mr-1 size-4" /> Back
                   </Button>
                 )}
-                {tab === "channels" && room && <MessageList key={room} roomId={room} onJoinCall={(call) => setActiveCall({ id: call.id, channelId: room, channelName: call.channel_name || "Channel", callerName: "Channel member", startedAt: call.started_at, launchMode: "incoming" })} />}
+                {tab === "channels" && room && <MessageList key={room} roomId={room} onJoinCall={(call) => {
+                  void supabase.from("call_recipients").update({ status: "answered", updated_at: new Date().toISOString() })
+                    .eq("call_id", call.id).eq("user_id", user?.id).eq("status", "ringing").then(({ error }) => {
+                      if (error) {
+                        toast({ title: "This call is no longer available", variant: "destructive" });
+                        return;
+                      }
+                      setActiveCall({ id: call.id, scope: "room", scopeId: room, channelId: room, conversationId: null, channelName: call.channel_name || "Channel", callerName: "Channel member", peerName: call.channel_name || "Channel members", startedAt: call.started_at, launchMode: "incoming" });
+                    });
+                }} />}
                 {!room && (
                   <p className="p-8 text-muted-foreground text-center">
                     Choose a channel to start chatting.
@@ -426,7 +538,7 @@ export function ChatRoom() {
                   </Button>
                 )}
                 {tab === "messages" && conversation && (
-                  <DirectMessageThread key={conversation} conversationId={conversation} />
+                  <DirectMessageThread key={conversation} conversationId={conversation} onStartVoiceCall={startDMCall} />
                 )}
                 {!conversation && (
                   <p className="p-8 text-muted-foreground text-center">
@@ -452,28 +564,44 @@ export function ChatRoom() {
           call={incomingCall}
           onAccept={async () => {
             stopRingtone();
-            await supabase.from("call_recipients").update({ status: "answered", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
-            setActiveCall({ ...incomingCall, launchMode: "incoming" });
+            const response = incomingCall.conversationId
+              ? await supabase.rpc("respond_to_dm_voice_call", { p_call_id: incomingCall.id, p_status: "answered" })
+              : await supabase.from("call_recipients").update({ status: "answered", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
+            if (response.error) {
+              toast({ title: "Could not answer call", description: "This call may have ended.", variant: "destructive" });
+              setIncomingCall(null);
+              return;
+            }
+            const scope = incomingCall.conversationId ? "dm" : "room";
+            const scopeId = incomingCall.conversationId || incomingCall.channelId || "";
+            setActiveCall({ ...incomingCall, scope, scopeId, peerName: incomingCall.callerName, launchMode: "incoming" });
             setIncomingCall(null);
           }}
           onReject={async () => {
             stopRingtone();
-            await supabase.from("call_recipients").update({ status: "rejected", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
+            if (incomingCall.conversationId) {
+              await supabase.rpc("respond_to_dm_voice_call", { p_call_id: incomingCall.id, p_status: "rejected" });
+            } else {
+              await supabase.from("call_recipients").update({ status: "rejected", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
+            }
             setIncomingCall(null);
           }}
           onIgnore={async () => {
             stopRingtone();
-            await supabase.from("call_recipients").update({ status: "missed", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
+            if (incomingCall.conversationId) {
+              await supabase.rpc("respond_to_dm_voice_call", { p_call_id: incomingCall.id, p_status: "missed" });
+            } else {
+              await supabase.from("call_recipients").update({ status: "missed", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
+            }
             setIncomingCall(null);
           }}
         />
       )}
 
       {/* Active call header bar */}
-      {activeCall && activeCall.channelId && (
+      {activeCall && (
         <div className="fixed bottom-4 right-4 z-50 w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-border bg-background p-3 shadow-xl">
-          <VoiceCall scope="room" id={activeCall.channelId} callId={activeCall.id} channelName={activeCall.channelName} startedAt={activeCall.startedAt} launchMode={activeCall.launchMode} />
-          <Button className="mt-2 w-full" size="sm" variant="ghost" onClick={() => setActiveCall(null)}>Close call controls</Button>
+          <VoiceCall scope={activeCall.scope} id={activeCall.scopeId} callId={activeCall.id} channelName={activeCall.channelName} callTitle={activeCall.scope === "dm" ? `Direct call · ${activeCall.peerName}` : undefined} startedAt={activeCall.startedAt} launchMode={activeCall.launchMode} />
         </div>
       )}
       {activeCall && (
@@ -484,10 +612,10 @@ export function ChatRoom() {
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium truncate">
-                Voice call{activeCall.channelName ? ` · #{activeCall.channelName}` : ""}
+                {activeCall.scope === "dm" ? "Direct voice call" : `Voice call · #${activeCall.channelName || "Channel"}`}
               </p>
               <p className="text-xs text-orange-100 truncate">
-                With {activeCall.callerName}
+                With {activeCall.peerName}
               </p>
             </div>
           </div>
@@ -496,12 +624,22 @@ export function ChatRoom() {
               size="sm"
               variant="ghost"
               onClick={async () => {
-                if (isAdmin) {
-                  await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", activeCall.id);
+                if (activeCall.scope === "dm") {
+                  const { error } = await supabase.rpc("end_dm_voice_call", { p_call_id: activeCall.id });
+                  if (error) {
+                    toast({ title: "Could not end the call", variant: "destructive" });
+                    return;
+                  }
+                } else if (isAdmin) {
+                  const { error } = await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", activeCall.id);
+                  if (error) {
+                    toast({ title: "Could not end the call", variant: "destructive" });
+                    return;
+                  }
                 }
                 setActiveCall(null);
               }}
-              aria-label={isAdmin ? "End call" : "Leave call"}
+              aria-label={activeCall.scope === "dm" || isAdmin ? "End call" : "Leave call"}
               className="text-white hover:bg-white/20"
             >
               <PhoneOff className="h-4 w-4" />

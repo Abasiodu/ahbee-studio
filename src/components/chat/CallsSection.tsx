@@ -27,6 +27,7 @@ import { Label } from "@/components/ui/label";
 type CallRecord = {
   id: string;
   channel_id: string | null;
+  direct_message_conversation_id: string | null;
   caller_id: string;
   call_type: string;
   status: "ongoing" | "ended" | "missed" | "rejected" | "no_answer";
@@ -74,9 +75,10 @@ export function CallsSection({ isAdmin, onStartCall, onJoinCall }: CallsSectionP
       const enriched = (data || []).filter((row: any) => row.caller_id === user.id || recipientStatus.has(row.id)).map((row: any) => ({
         id: row.id,
         channel_id: row.channel_id,
+        direct_message_conversation_id: row.direct_message_conversation_id,
         caller_id: row.caller_id,
         call_type: row.call_type,
-        status: row.status === "ongoing" ? "ongoing" : recipientStatus.get(row.id) === "missed" ? "missed" : recipientStatus.get(row.id) === "rejected" ? "rejected" : row.status,
+        status: recipientStatus.get(row.id) === "missed" ? "missed" : recipientStatus.get(row.id) === "rejected" ? "rejected" : row.status,
         started_at: row.started_at,
         ended_at: row.ended_at,
         duration_seconds: row.duration_seconds ?? 0,
@@ -268,13 +270,12 @@ export function CallsSection({ isAdmin, onStartCall, onJoinCall }: CallsSectionP
         <Card className="p-4">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-orange-500" /> Administrator Calls Only
+              <Users className="h-4 w-4 text-orange-500" /> Channel Calls Are Admin-Started
             </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground">
-              Only the chat administrator can initiate voice calls. As a member,
-              you can view call history and join active calls when invited.
+              Only administrators can start shared channel calls. Any participant can start or receive a direct voice call from a two-person DM.
             </p>
           </CardContent>
         </Card>

@@ -12,6 +12,7 @@ type VoiceCallProps = {
   id: string;
   callId?: string;
   channelName?: string | null;
+  callTitle?: string;
   startedAt?: string;
   launchMode?: "outgoing" | "incoming";
 };
@@ -28,7 +29,7 @@ type Signal = {
 type Participant = { userId: string; name: string };
 const STUN_SERVERS: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
 
-export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMode }: VoiceCallProps) {
+export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt, launchMode }: VoiceCallProps) {
   const { user, profile } = useAuth();
   const localStreamRef = useRef<MediaStream | null>(null);
   const iceServersRef = useRef<RTCIceServer[]>(STUN_SERVERS);
@@ -151,7 +152,7 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
   }, [callId, closePeer, createPeer, sendSignal, userId]);
 
   useEffect(() => {
-    if (!userId || !callId || scope !== "room") return;
+    if (!userId || !callId) return;
     let cancelled = false;
     let callChannel: ReturnType<typeof supabase.channel> | null = null;
     let stateChannel: ReturnType<typeof supabase.channel> | null = null;
@@ -172,7 +173,7 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
           headers: { Authorization: `Bearer ${session.access_token}` },
         });
         if (response.status === 403 || response.status === 404) {
-          setStatus("This call has ended or you are not a channel member");
+          setStatus("This call has ended or you are not authorized to join");
           return;
         }
         if (response.ok) {
@@ -200,7 +201,7 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
         return;
       }
 
-      callChannel = supabase.channel(`voice-call:room:${id}`, {
+      callChannel = supabase.channel(`voice-call:${scope}:${id}`, {
         config: { private: true, broadcast: { self: false }, presence: { key: userId } },
       });
       channelRef.current = callChannel;
@@ -275,6 +276,12 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
   }, [left]);
 
   const leaveCall = async () => {
+    if (scope === "dm" && callId) {
+      const { error } = await supabase.rpc("end_dm_voice_call", { p_call_id: callId });
+      if (error) setStatus("Could not end the call");
+      else setLeft(true);
+      return;
+    }
     if (admin && callId) {
       try { await sendSignal({ kind: "end" }); } catch { setStatus("Ending call…"); }
       const { error } = await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString(), duration_seconds: elapsed }).eq("id", callId).eq("status", "ongoing");
@@ -307,7 +314,7 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
     <section className="flex flex-col gap-4 rounded-2xl border border-orange-200 bg-orange-50 p-4 text-left" aria-label="Voice call">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-semibold">{channelName ? `#${channelName}` : "Voice call"}</p>
+          <p className="font-semibold">{channelName ? `#${channelName}` : callTitle || "Voice call"}</p>
           <p className="text-sm text-muted-foreground">{shownStatus} · {time}</p>
         </div>
         <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-orange-800">{participantCount} {participantCount === 1 ? "participant" : "participants"}</span>
@@ -332,7 +339,7 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
           {speakerEnabled ? <Volume2 className="mr-2 h-4 w-4" /> : <VolumeX className="mr-2 h-4 w-4" />}{audioNeedsGesture ? "Tap to enable audio" : speakerEnabled ? "Speaker on" : "Speaker off"}
         </Button>
         <Button size="sm" variant="destructive" disabled={left} onClick={() => void leaveCall()}>
-          <PhoneOff className="mr-2 h-4 w-4" />{admin ? "End for everyone" : "Leave call"}
+          <PhoneOff className="mr-2 h-4 w-4" />{scope === "dm" ? "End call" : admin ? "End for everyone" : "Leave call"}
         </Button>
       </div>
       {turnWarning && <p className="text-xs text-amber-800">No TURN relay is configured. Some networks may block direct audio; configure NITRO_TURN_URLS and NITRO_TURN_SHARED_SECRET on the server for reliable connectivity.</p>}

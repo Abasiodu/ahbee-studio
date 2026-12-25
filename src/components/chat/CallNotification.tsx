@@ -36,6 +36,7 @@ export function CallNotification({ call, onAccept, onReject, onIgnore }: CallNot
       const preferences = data?.notifications as Record<string, unknown> | null;
       setRingtone(["classic", "gentle", "bright"].includes(String(preferences?.call_ringtone)) ? String(preferences?.call_ringtone) : "classic");
       setSoundsEnabled(preferences?.notifications_enabled !== false && preferences?.incoming_voice_calls !== false && preferences?.call_sounds_enabled !== false);
+      setSettingsReady(true);
     }, () => { if (mounted) setSettingsReady(true); });
     return () => { mounted = false; };
   }, [user?.id]);

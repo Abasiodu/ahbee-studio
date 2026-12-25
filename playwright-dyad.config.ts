@@ -16,7 +16,10 @@ export default defineConfig({
     // Slow motion: Dyad sets DYAD_TEST_SLOW_MO (milliseconds between
     // actions) while the Tests panel's slow-motion toggle is on, so a run is
     // easy to follow. Unset means full speed.
-    launchOptions: { slowMo: Number(process.env.DYAD_TEST_SLOW_MO) || 0 },
+    launchOptions: {
+      slowMo: Number(process.env.DYAD_TEST_SLOW_MO) || 0,
+      args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+    },
     channel: "chrome",
     // Off for a preview run: tracing expects browser-global CDP access, which
     // the preview-only automation broker deliberately rejects. The fixture
