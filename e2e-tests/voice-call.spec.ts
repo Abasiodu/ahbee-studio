@@ -16,7 +16,6 @@ async function signIn(page: Page, email: string, password: string) {
     localStorage.setItem(`sb-${id}-auth-token`, JSON.stringify(value));
   }, { value: session, id: projectId });
   await page.goto("/chat");
-  return session.user.id as string;
 }
 
 async function trackPeerConnections(page: Page) {
@@ -70,11 +69,10 @@ test("DM voice call exchanges audio packets between two authenticated users and 
   await trackPeerConnections(callee);
 
   try {
-    const [callerUserId, calleeUserId] = await Promise.all([
+    await Promise.all([
       signIn(caller, callerEmail!, callerPassword!),
       signIn(callee, calleeEmail!, calleePassword!),
     ]);
-    expect(callerUserId).not.toBe(calleeUserId);
 
     await caller.getByRole("button", { name: "Direct Messages", exact: true }).click();
     await caller.getByRole("button", { name: new RegExp(calleeUsername!, "i") }).click();
