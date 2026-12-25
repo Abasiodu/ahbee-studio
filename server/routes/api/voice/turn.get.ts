@@ -1,6 +1,5 @@
 import { createHmac } from "node:crypto";
 import { defineHandler } from "nitro";
-import { useRuntimeConfig } from "nitro/runtime-config";
 import { createError, getQuery } from "nitro/h3";
 import { verifyUserWithClient } from "../../../utils/integrations";
 
@@ -83,7 +82,10 @@ export default defineHandler(async (event) => {
     throw createError({ statusCode: 429, statusMessage: "Too many TURN credential requests. Try again shortly." });
   }
 
-  const config = useRuntimeConfig(event);
-  const turnServers = configuredTurnCredentials(String(config.turnUrls || ""), String(config.turnSharedSecret || ""), userId);
+  const cloudflareEnv = (event.context as { cloudflare?: { env?: Record<string, unknown> } }).cloudflare?.env;
+  const nodeEnv = typeof process !== "undefined" ? process.env : undefined;
+  const turnUrls = String(cloudflareEnv?.NITRO_TURN_URLS ?? nodeEnv?.NITRO_TURN_URLS ?? "");
+  const turnSecret = String(cloudflareEnv?.NITRO_TURN_SHARED_SECRET ?? nodeEnv?.NITRO_TURN_SHARED_SECRET ?? "");
+  const turnServers = configuredTurnCredentials(turnUrls, turnSecret, userId);
   return { iceServers: turnServers || [], turnConfigured: Boolean(turnServers) };
 });
