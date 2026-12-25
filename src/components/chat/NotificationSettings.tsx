@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/use-toast";
 import { Bell, Phone, MessageCircle, CheckCircle2, Play } from "lucide-react";
 import { previewRingtone } from "@/lib/ringtone";
+import { showBrowserNotification } from "@/lib/browser-notifications";
 
 type ChatNotificationPrefs = {
   notifications_enabled: boolean;
@@ -130,26 +131,32 @@ export function NotificationSettings() {
       });
       return;
     }
-    const permission = await Notification.requestPermission();
-    setBrowserPermission(permission);
-    if (permission === "granted") {
-      togglePref("browser_notifications", true);
-    } else {
+    try {
+      const permission = await Notification.requestPermission();
+      setBrowserPermission(permission);
+      if (permission === "granted") {
+        togglePref("browser_notifications", true);
+      } else {
+        togglePref("browser_notifications", false);
+        toast({
+          title: "Notifications blocked",
+          description: "You can enable them in your browser settings.",
+          variant: "destructive",
+        });
+      }
+    } catch {
+      setBrowserPermission("unsupported");
       togglePref("browser_notifications", false);
-      toast({
-        title: "Notifications blocked",
-        description: "You can enable them in your browser settings.",
-        variant: "destructive",
-      });
+      toast({ title: "Notifications unavailable", description: "This browser could not request notification permission.", variant: "destructive" });
     }
   };
 
-  const showTestNotification = () => {
-    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-    new Notification("Ahbee AI", {
+  const showTestNotification = async () => {
+    const shown = await showBrowserNotification("Ahbee AI", {
       body: "This is a test notification.",
       icon: "/favicon.ico",
     });
+    if (!shown) toast({ title: "Notification unavailable", description: "Check browser permission and service worker availability." });
   };
 
   if (loading) {

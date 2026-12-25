@@ -27,6 +27,7 @@ import { MessageList } from "@/components/chat/MessageList";
 import { DirectMessageThread } from "@/components/chat/DirectMessageThread";
 import { CallsSection } from "@/components/chat/CallsSection";
 import { VoiceCall } from "@/components/chat/VoiceCall";
+import { showBrowserNotification } from "@/lib/browser-notifications";
 import { NotificationSettings } from "@/components/chat/NotificationSettings";
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -140,9 +141,7 @@ export function ChatRoom() {
         const title = item.type === "direct_message" ? "New direct message" : item.type === "channel_message" || item.type === "reply" ? "New channel message" : null;
         if (!title) return;
         toast({ title, description: "You have a new message in Ahbee AI." });
-        if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-          new Notification("Ahbee AI", { body: title, icon: "/favicon.ico" });
-        }
+        void showBrowserNotification("Ahbee AI", { body: title, icon: "/favicon.ico" });
       })
       .on("postgres_changes", {
         event: "UPDATE",

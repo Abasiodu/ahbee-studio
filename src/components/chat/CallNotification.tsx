@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { startRingtone, stopRingtone } from "@/lib/ringtone";
+import { showBrowserNotification } from "@/lib/browser-notifications";
 
 type CallNotificationProps = {
   call: {
@@ -56,19 +57,11 @@ export function CallNotification({ call, onAccept, onReject, onIgnore }: CallNot
       stopRingtone();
       console.info("[CallNotification] Ringtone disabled by user settings");
     }
-    if (typeof Notification !== "undefined") {
-      console.info("[CallNotification] Browser notification permission", { permission: Notification.permission });
-      if (Notification.permission === "granted") {
-        try {
-          new Notification("Incoming voice call", {
-            body: `${call.callerName} · ${call.conversationId ? "Direct message call" : `Channel call in #${call.channelName}`}`,
-            icon: "/favicon.ico",
-          });
-        } catch {
-          console.warn("[CallNotification] Desktop notification could not be created");
-        }
-      }
-    }
+    void showBrowserNotification("Incoming voice call", {
+      body: `${call.callerName} · ${call.conversationId ? "Direct message call" : `Channel call in #${call.channelName}`}`,
+      icon: "/favicon.ico",
+      tag: `incoming-call-${call.id}`,
+    });
     const vibrate = () => navigator.vibrate?.([350, 180, 350, 900]);
     vibrate();
     const interval = window.setInterval(vibrate, 2200);
