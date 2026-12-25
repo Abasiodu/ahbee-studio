@@ -6,6 +6,7 @@ export default defineConfig({
   runtimeConfig: {
     turnUrls: "",
     turnSharedSecret: "",
+    turnixApiToken: "",
   },
   vercel: {
     functions: {

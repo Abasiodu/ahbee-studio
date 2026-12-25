@@ -4,11 +4,13 @@ Ahbee AI uses Turnix to request temporary WebRTC ICE credentials from the server
 
 ## Vercel configuration
 
-Add this server environment variable to the Ahbee AI Vercel project and redeploy:
+Add the server environment variable to the Ahbee AI Vercel project and redeploy:
 
 ```text
 TURNIX_API_TOKEN=<your Turnix API token>
 ```
+
+The endpoint also reads Nitro's mapped runtime variable `NITRO_TURNIX_API_TOKEN`; either name is server-only. The Turnix route logs only whether a token is configured, the provider HTTP status/content type, and whether the ICE response passed validation. It never logs the token, response body, or temporary credentials.
 
 Do not use a `VITE_` prefix or put the token in client code. The server sends it as a Bearer token to `https://turnix.io/api/v1/credentials/ice` with `{ "ttl": 3600 }`. Only validated temporary `iceServers` are returned to an authenticated, authorized call participant. The browser needs those temporary usernames and credentials to configure WebRTC; the long-lived Turnix API token is never returned.
 

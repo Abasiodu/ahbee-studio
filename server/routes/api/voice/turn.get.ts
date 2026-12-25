@@ -1,6 +1,5 @@
 import { createHmac } from "node:crypto";
-import { defineHandler } from "nitro";
-import { useRuntimeConfig } from "nitro/runtime-config";
+import { defineHandler, useRuntimeConfig } from "nitro";
 import { createError, getQuery } from "nitro/h3";
 import { verifyUserWithClient } from "../../../utils/integrations";
 
@@ -100,8 +99,9 @@ export default defineHandler(async (event) => {
     throw createError({ statusCode: 429, statusMessage: "Too many TURN credential requests. Try again shortly." });
   }
 
-  const config = useRuntimeConfig();
-  const turnixToken = process.env.TURNIX_API_TOKEN?.trim();
+  const config = useRuntimeConfig(event);
+  const turnixToken = (process.env.TURNIX_API_TOKEN || config.turnixApiToken || "").trim();
+  console.info("[voice-turn] Turnix token configuration", { configured: Boolean(turnixToken) });
   let turnixFailed = false;
 
   if (turnixToken) {
@@ -111,26 +111,52 @@ export default defineHandler(async (event) => {
         headers: {
           Authorization: `Bearer ${turnixToken}`,
           "Content-Type": "application/json",
+          Accept: "application/json",
         },
         body: JSON.stringify({ ttl: 3600 }),
         signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok) {
+        console.error("[voice-turn] Turnix rejected credential request", {
+          status: response.status,
+          contentType: response.headers.get("content-type"),
+        });
         turnixFailed = true;
       } else {
-        const result = await response.json() as { iceServers?: unknown };
-        if (hasValidTurnCredentials(result.iceServers)) {
-          return { iceServers: result.iceServers, turnConfigured: true };
+        try {
+          const result = await response.json() as { iceServers?: unknown } | null;
+          const servers = result?.iceServers;
+          if (hasValidTurnCredentials(servers)) {
+            console.info("[voice-turn] Turnix credentials validated", { serverCount: servers.length });
+            return { iceServers: servers, turnConfigured: true };
+          }
+          console.error("[voice-turn] Turnix returned an invalid ICE server shape", {
+            iceServersIsArray: Array.isArray(servers),
+            serverCount: Array.isArray(servers) ? servers.length : 0,
+          });
+          turnixFailed = true;
+        } catch (error) {
+          console.error("[voice-turn] Could not parse Turnix JSON response", {
+            errorType: error instanceof Error ? error.name : "unknown",
+          });
+          turnixFailed = true;
         }
-        turnixFailed = true;
       }
-    } catch {
+    } catch (error) {
+      console.error("[voice-turn] Turnix request failed", {
+        errorType: error instanceof Error ? error.name : "unknown",
+      });
       turnixFailed = true;
     }
+  } else {
+    console.warn("[voice-turn] Turnix token is not configured in the server runtime");
   }
 
   const fallback = legacyTurnCredentials(String(config.turnUrls || ""), String(config.turnSharedSecret || ""), userId);
-  if (fallback) return { iceServers: fallback, turnConfigured: true };
+  if (fallback) {
+    console.warn("[voice-turn] Returning legacy TURN fallback after Turnix was unavailable", { turnixFailed });
+    return { iceServers: fallback, turnConfigured: true };
+  }
   if (!turnixToken) return { iceServers: [], turnConfigured: false };
 
   throw createError({
