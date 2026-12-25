@@ -201,7 +201,6 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMod
         stateChannel = supabase.channel(`voice-call-state:${callId}`);
         stateChannel.on("postgres_changes", { event: "UPDATE", schema: "public", table: "call_history", filter: `id=eq.${callId}` }, (payload: { new: { status?: string } }) => {
           if (payload.new.status !== "ongoing") {
-            setStatus("Call ended");
             void stopCall(false);
           }
         }).subscribe();
@@ -228,6 +227,20 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMod
   }, [callId, createPeer, handleSignal, id, launchMode, scope, sendSignal, user?.id]);
 
   const stopCall = useCallback(async (sendLeave: boolean) => {
+    if (sendLeave && scope === "dm" && callId) {
+      const { error } = await supabase.rpc("end_dm_voice_call", { p_call_id: callId });
+      if (error) {
+        setStatus("Could not end the call.");
+        return false;
+      }
+    }
+    if (sendLeave && scope === "room" && admin && callId) {
+      const { error } = await supabase.rpc("end_channel_voice_call", { p_call_id: callId });
+      if (error) {
+        setStatus("Could not end the call.");
+        return false;
+      }
+    }
     if (sendLeave) await sendSignal({ kind: "leave" });
     localStream.current?.getTracks().forEach((track) => track.stop());
     localStream.current = null;
@@ -235,11 +248,8 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMod
     peers.current.clear();
     audioElements.current.forEach((audio) => { audio.pause(); audio.srcObject = null; });
     audioElements.current.clear();
-    if (sendLeave && scope === "dm" && callId) await supabase.rpc("end_dm_voice_call", { p_call_id: callId });
-    if (sendLeave && scope === "room" && admin && callId) {
-      await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString(), duration_seconds: elapsed }).eq("id", callId).eq("status", "ongoing");
-    }
-  }, [admin, callId, elapsed, scope, sendSignal]);
+    return true;
+  }, [admin, callId, scope, sendSignal]);
 
   const toggleMute = () => {
     const next = !muted;
@@ -258,7 +268,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMod
         </div>
         <div className="flex shrink-0 gap-1.5">
           <Button type="button" size="icon" variant="outline" aria-label={muted ? "Unmute microphone" : "Mute microphone"} disabled={!localStream.current} onClick={toggleMute}>{muted ? <MicOff className="size-4" /> : <Mic className="size-4" />}</Button>
-          <Button type="button" size="icon" variant="destructive" aria-label={scope === "dm" ? "End call" : admin ? "End for everyone" : "Leave call"} onClick={async () => { await stopCall(true); onHangup?.(); }}><PhoneOff className="size-4" /></Button>
+          <Button type="button" size="icon" variant="destructive" aria-label={scope === "dm" ? "End call" : admin ? "End for everyone" : "Leave call"} onClick={async () => { if (await stopCall(true)) onHangup?.(); }}><PhoneOff className="size-4" /></Button>
         </div>
       </div>
       {turnWarning && <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-900">{turnWarning === "not-configured" ? "A TURN relay is not configured. Some networks may block direct audio. Set NITRO_TURN_URLS and NITRO_TURN_SHARED_SECRET in Vercel for better connectivity." : "TURN credentials could not be retrieved for this call. Direct audio may still work, but some networks may block it."}</p>}

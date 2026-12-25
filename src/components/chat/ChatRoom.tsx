@@ -493,7 +493,7 @@ export function ChatRoom() {
       {/* Active call header bar */}
       {activeCall && (
         <div className="fixed bottom-4 right-4 z-50 w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-border bg-background p-3 shadow-xl">
-          <VoiceCall scope={activeCall.scope} id={activeCall.scopeId} callId={activeCall.id} channelName={activeCall.channelName} callTitle={activeCall.scope === "dm" ? `Direct call · ${activeCall.peerName}` : undefined} startedAt={activeCall.startedAt} launchMode={activeCall.launchMode} />
+          <VoiceCall scope={activeCall.scope} id={activeCall.scopeId} callId={activeCall.id} channelName={activeCall.channelName} callTitle={activeCall.scope === "dm" ? `Direct call · ${activeCall.peerName}` : undefined} startedAt={activeCall.startedAt} launchMode={activeCall.launchMode} onHangup={() => setActiveCall(null)} />
         </div>
       )}
       {activeCall && (
@@ -523,7 +523,7 @@ export function ChatRoom() {
                     return;
                   }
                 } else if (isAdmin) {
-                  const { error } = await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", activeCall.id);
+                  const { error } = await supabase.rpc("end_channel_voice_call", { p_call_id: activeCall.id });
                   if (error) {
                     toast({ title: "Could not end the call", variant: "destructive" });
                     return;

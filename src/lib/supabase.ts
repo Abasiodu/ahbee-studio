@@ -613,6 +613,7 @@ export type Database = {
     };
     Functions: {
       create_channel_call_recipients: { Args: { p_call_id: string }; Returns: number };
+      end_channel_voice_call: { Args: { p_call_id: string }; Returns: undefined };
       admin_block_community_user: { Args: { target_user: string }; Returns: undefined };
       admin_unblock_community_user: { Args: { target_user: string }; Returns: undefined };
     };
