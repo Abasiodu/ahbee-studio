@@ -68,6 +68,10 @@ export function IncomingCallManager() {
         ]);
         if (!mounted || !call || recipient?.status !== "ringing" || call.status !== "ongoing"
           || call.caller_id === user.id || (!call.channel_id && !call.direct_message_conversation_id)) return;
+        if (call.channel_id && Date.now() - new Date(call.started_at || Date.now()).getTime() > 45_000) {
+          const { data: expired } = await supabase.rpc("expire_channel_voice_call", { p_call_id: call.id });
+          if (expired) return;
+        }
 
         const [{ data: roomData }, { data: callers }] = await Promise.all([
           call.channel_id
@@ -95,10 +99,17 @@ export function IncomingCallManager() {
 
     const reconcile = async () => {
       if (!mounted) return;
-      const { data } = await supabase.from("call_recipients").select("call_id, status")
-        .eq("user_id", user.id).eq("status", "ringing").order("created_at", { ascending: false }).limit(20);
-      if (!mounted) return;
-      data?.forEach((row) => { void receiveCall(row.call_id); });
+      const pageSize = 1000;
+      let offset = 0;
+      while (mounted) {
+        const { data, error } = await supabase.from("call_recipients").select("call_id")
+          .eq("user_id", user.id).eq("status", "ringing")
+          .order("created_at", { ascending: false }).range(offset, offset + pageSize - 1);
+        if (error || !data || !mounted) break;
+        data.forEach((row) => { void receiveCall(row.call_id); });
+        if (data.length < pageSize) break;
+        offset += pageSize;
+      }
       const current = incomingRef.current;
       if (current) {
         const { data: call } = await supabase.from("call_history").select("status")
