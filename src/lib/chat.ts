@@ -34,6 +34,7 @@ export type ChatMessage = {
   voice_duration: number | null;
   created_at: string;
   updated_at: string;
+  deleted_at?: string | null;
   // Joined fields
   username: string | null;
   avatar_url: string | null;
@@ -71,6 +72,7 @@ export type DirectMessage = {
   read_at: string | null;
   created_at: string;
   updated_at: string;
+  deleted_at?: string | null;
   // Joined fields
   sender_username: string | null;
   sender_avatar_url: string | null;

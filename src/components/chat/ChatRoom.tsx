@@ -340,6 +340,10 @@ export function ChatRoom() {
               <CallsSection
                 isAdmin={isAdmin}
                 onStartCall={startChannelCall}
+                onJoinCall={(call) => {
+                  if (!call.channel_id) return;
+                  setActiveCall({ id: call.id, channelId: call.channel_id, channelName: call.channel_name, callerName: call.caller_username || "Channel member", startedAt: call.started_at, launchMode: "incoming" });
+                }}
               />
             </div>
           )}

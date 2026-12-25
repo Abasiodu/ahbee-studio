@@ -44,6 +44,7 @@ type CallRecord = {
 type CallsSectionProps = {
   isAdmin: boolean;
   onStartCall: (channelId: string, channelName: string) => void;
+  onJoinCall: (call: CallRecord) => void;
 };
 
 export function CallsSection({ isAdmin, onStartCall }: CallsSectionProps) {
@@ -329,10 +330,8 @@ export function CallsSection({ isAdmin, onStartCall }: CallsSectionProps) {
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  {call.status === "ongoing" && (
-                    <Button size="sm" variant="outline" onClick={() => {
-                      // Join ongoing call
-                    }}>
+                  {call.status === "ongoing" && !isMyCall(call) && (
+                    <Button size="sm" variant="outline" onClick={() => onJoinCall(call)}>
                       <Phone className="h-3 w-3 mr-1" /> Join
                     </Button>
                   )}

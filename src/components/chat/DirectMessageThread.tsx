@@ -51,7 +51,7 @@ export function DirectMessageThread({ conversationId }: { conversationId: string
     if (!window.confirm("Delete this message?")) return;
     const { error } = await supabase
       .from("direct_messages")
-      .delete()
+      .update({ content: "", image_url: null, file_url: null, file_type: null, file_size: null, deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
       .eq("id", message.id)
       .eq("conversation_id", conversationId);
     if (error) {

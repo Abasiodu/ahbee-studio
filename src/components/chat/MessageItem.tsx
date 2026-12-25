@@ -42,23 +42,25 @@ export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, 
       <header className={`flex items-center gap-2 text-xs ${own ? "justify-end" : ""}`}>
         <strong>{own ? "You" : message.username || "Member"}</strong>
         <time className="text-muted-foreground" dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
-        {((own && (onEdit || onDelete)) || (isAdmin && onDelete) || (!own && reportScope)) && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-6" aria-label="Message options"><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent>
+        {!message.deleted_at && ((own && (onEdit || onDelete)) || (isAdmin && onDelete) || (!own && reportScope)) && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-6" aria-label="Message options"><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent>
           {own && onEdit && <DropdownMenuItem onClick={() => onEdit(message)}>Edit message</DropdownMenuItem>}
           {onDelete && (own || isAdmin) && <DropdownMenuItem onClick={() => onDelete(message)}>Delete message</DropdownMenuItem>}
           {!own && reportScope && <DropdownMenuItem onClick={() => { setReportStatus(""); setReportOpen(true); }}>Report message</DropdownMenuItem>}
           {!own && onBlockUser && <DropdownMenuItem className="text-destructive" onClick={() => onBlockUser(message.user_id)}>Block user</DropdownMenuItem>}
         </DropdownMenuContent></DropdownMenu>}
       </header>
-      <div className={`rounded-xl px-3 py-2 text-left text-sm ${own ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
-        {(message.pinned || message.announcement) && <p className="mb-1 text-xs font-semibold">{message.announcement ? "Announcement" : "Pinned message"}</p>}
-        {message.parent_message_id && <p className="mb-1 flex items-center gap-1 text-xs opacity-75"><Reply className="size-3" /> Reply</p>}
-        <p className="whitespace-pre-wrap break-words">{message.content}</p>
-        {message.image_url && <Attachment path={message.image_url} image />}
-        {message.file_url && message.file_type !== "audio/webm" && !message.voice_url && <Attachment path={message.file_url} image={false} />}
-        {message.file_type === "audio/webm" && message.voice_url && <VoiceNotePlayer voiceUrl={message.voice_url} duration={message.voice_duration ?? 0} className="mt-2" />}
-        {message.file_type === "audio/webm" && !message.voice_url && <p className="mt-2 text-xs text-destructive">Voice note unavailable.</p>}
+      <div className={`rounded-xl px-3 py-2 text-left text-sm ${message.deleted_at ? "bg-muted text-muted-foreground italic" : own ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
+        {message.deleted_at ? <p>This message was deleted.</p> : <>
+          {(message.pinned || message.announcement) && <p className="mb-1 text-xs font-semibold">{message.announcement ? "Announcement" : "Pinned message"}</p>}
+          {message.parent_message_id && <p className="mb-1 flex items-center gap-1 text-xs opacity-75"><Reply className="size-3" /> Reply</p>}
+          <p className="whitespace-pre-wrap break-words">{message.content}</p>
+          {message.image_url && <Attachment path={message.image_url} image />}
+          {message.file_url && message.file_type !== "audio/webm" && !message.voice_url && <Attachment path={message.file_url} image={false} />}
+          {message.file_type === "audio/webm" && message.voice_url && <VoiceNotePlayer voiceUrl={message.voice_url} duration={message.voice_duration ?? 0} className="mt-2" />}
+          {message.file_type === "audio/webm" && !message.voice_url && <p className="mt-2 text-xs text-destructive">Voice note unavailable.</p>}
+        </>}
       </div>
-      {(onReply || onReact) && <div className={`flex flex-wrap items-center gap-1 ${own ? "justify-end" : ""}`}>
+      {!message.deleted_at && (onReply || onReact) && <div className={`flex flex-wrap items-center gap-1 ${own ? "justify-end" : ""}`}>
         {onReact && <><Button variant={message.user_reaction ? "secondary" : "ghost"} size="sm" aria-label="Like message" onClick={() => onReact(message, "👍")}>👍 {message.reaction_count || ""}</Button></>}
         {onReply && <Button variant="ghost" size="sm" onClick={() => onReply(message)}>Reply</Button>}
       </div>}

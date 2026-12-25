@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useChat } from "@/hooks/useChat";
@@ -10,7 +10,7 @@ import { MessageItem } from "@/components/chat/MessageItem";
 import { MessageComposer } from "@/components/chat/MessageComposer";
 import { ChannelShareDialog } from "@/components/chat/ChannelShareDialog";
 import { VoiceCall } from "@/components/chat/VoiceCall";
-import { Share2 } from "lucide-react";
+import { Phone, Share2 } from "lucide-react";
 
 export function MessageList({ roomId }: { roomId: string }) {
   const { user } = useAuth();
@@ -20,6 +20,8 @@ export function MessageList({ roomId }: { roomId: string }) {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  const [ongoingCall, setOngoingCall] = useState<{ id: string; started_at: string } | null>(null);
+  const [joinAttempt, setJoinAttempt] = useState(0);
   const channel = useQuery({ queryKey: ["community-channel-info", roomId, user?.id], queryFn: async () => {
     const [{ data }, admin] = await Promise.all([supabase.from("chat_rooms").select("*").eq("id", roomId).maybeSingle(), isChatAdmin()]);
     return { ...data, admin };
@@ -36,6 +38,20 @@ export function MessageList({ roomId }: { roomId: string }) {
     return data;
   }, refetchInterval: 30000 });
   const shown = query ? result.data || [] : messages;
+
+  useEffect(() => {
+    let active = true;
+    const refreshCall = async () => {
+      const { data } = await supabase.from("call_history").select("id,started_at")
+        .eq("channel_id", roomId).eq("status", "ongoing").order("started_at", { ascending: false }).limit(1).maybeSingle();
+      if (active) setOngoingCall(data || null);
+    };
+    void refreshCall();
+    const callChannel = supabase.channel(`ongoing-channel-call:${roomId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "call_history", filter: `channel_id=eq.${roomId}` }, () => { void refreshCall(); })
+      .subscribe();
+    return () => { active = false; void supabase.removeChannel(callChannel); };
+  }, [roomId]);
 
   async function blockMember(userId: string) {
     if (!window.confirm(channel.data?.admin ? "Block this member from Ahbee chat?" : "Block this member from sending you direct messages?")) return;
@@ -66,8 +82,10 @@ export function MessageList({ roomId }: { roomId: string }) {
     if (deleting && !window.confirm("Delete this message?")) return;
     const content = deleting ? null : window.prompt("Edit message", message.content)?.trim();
     if (!deleting && (!content || content.length > 4000)) return;
-    const table = supabase.from("chat_messages");
-    const result = await (deleting ? table.delete() : table.update({ content, updated_at: new Date().toISOString() })).eq("id", message.id).eq("room_id", roomId);
+    const result = await supabase.from("chat_messages").update(deleting
+      ? { content: "", image_url: null, file_url: null, file_type: null, file_size: null, deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() }
+      : { content: content || "", updated_at: new Date().toISOString() })
+      .eq("id", message.id).eq("room_id", roomId);
     if (result.error) {
       setActionError("Could not update this message.");
       return;
@@ -114,8 +132,19 @@ export function MessageList({ roomId }: { roomId: string }) {
           </details>
         )}
       </header>
+      {ongoingCall && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-orange-500/20 bg-orange-500/10 px-3 py-3 sm:px-4">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-orange-800">Voice call ongoing · #{channel.data?.name || "Channel"}</p>
+            <p className="text-xs text-muted-foreground">Started {new Date(ongoingCall.started_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
+          </div>
+          <Button size="sm" onClick={() => setJoinAttempt((attempt) => attempt + 1)}>
+            <Phone className="mr-2 size-4" /> Join call
+          </Button>
+        </div>
+      )}
       <div className="border-t p-3">
-        <VoiceCall scope="room" id={roomId} />
+        <VoiceCall key={joinAttempt ? `${roomId}:${joinAttempt}` : roomId} scope="room" id={roomId} launchMode={joinAttempt ? "incoming" : undefined} />
       </div>
       <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
         {loading && !messages.length && <p>Loading messages…</p>}
