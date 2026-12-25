@@ -26,23 +26,11 @@ import { DirectMessageList } from "@/components/chat/DirectMessageList";
 import { MessageList } from "@/components/chat/MessageList";
 import { DirectMessageThread } from "@/components/chat/DirectMessageThread";
 import { CallsSection } from "@/components/chat/CallsSection";
-import { CallNotification } from "@/components/chat/CallNotification";
 import { VoiceCall } from "@/components/chat/VoiceCall";
 import { NotificationSettings } from "@/components/chat/NotificationSettings";
-import { unlockRingtoneAudio, stopRingtone } from "@/lib/ringtone";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 type Tab = "calls" | "channels" | "messages" | "settings";
-
-type IncomingCall = {
-  id: string;
-  channelId: string | null;
-  conversationId: string | null;
-  channelName: string | null;
-  callerName: string;
-  callerId: string;
-  startedAt: string;
-};
 
 type ActiveCall = {
   id: string;
@@ -125,19 +113,7 @@ export function ChatRoom() {
   const [username, setUsername] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
   const [activeCall, setActiveCall] = useState<ActiveCall | null>(null);
-
-  useEffect(() => {
-    const unlock = () => { void unlockRingtoneAudio().catch(() => undefined); };
-    window.addEventListener("pointerdown", unlock, { once: true });
-    window.addEventListener("keydown", unlock, { once: true });
-    return () => {
-      window.removeEventListener("pointerdown", unlock);
-      window.removeEventListener("keydown", unlock);
-      stopRingtone();
-    };
-  }, []);
 
   useEffect(() => {
     if (!user?.id || !profile?.username) return;
@@ -152,40 +128,8 @@ export function ChatRoom() {
     };
     void load();
 
-    const receiveCall = async (callId: string) => {
-      const { data: call } = await supabase.from("call_history")
-        .select("id, channel_id, direct_message_conversation_id, caller_id, started_at, status")
-        .eq("id", callId).maybeSingle();
-      if (!active || !call || call.status !== "ongoing" || call.caller_id === user.id || (!call.channel_id && !call.direct_message_conversation_id)) return;
-      const [{ data: roomData }, { data: callers }] = await Promise.all([
-        call.channel_id
-          ? supabase.from("chat_rooms").select("name").eq("id", call.channel_id).maybeSingle()
-          : Promise.resolve({ data: null }),
-        supabase.rpc("community_people", { ids: [call.caller_id], keyword: null }),
-      ]);
-      const caller = callers?.[0];
-      setIncomingCall({ id: call.id, channelId: call.channel_id, conversationId: call.direct_message_conversation_id,
-        channelName: roomData?.name || null, callerName: caller?.full_name || caller?.username || "A chat participant",
-        callerId: call.caller_id, startedAt: call.started_at || new Date().toISOString() });
-    };
-    const channel = supabase.channel(`chat-calls:${user.id}`);
+    const channel = supabase.channel(`chat-notifications:${user.id}`);
     channel
-      .on("postgres_changes", {
-        event: "INSERT",
-        schema: "public",
-        table: "call_recipients",
-        filter: `user_id=eq.${user.id}`,
-      }, (payload: any) => { void receiveCall(payload.new.call_id); })
-      .on("postgres_changes", {
-        event: "UPDATE",
-        schema: "public",
-        table: "call_recipients",
-        filter: `user_id=eq.${user.id}`,
-      }, (payload: any) => {
-        if (payload.new.status === "ringing") return;
-        stopRingtone();
-        setIncomingCall((current) => current?.id === payload.new.call_id ? null : current);
-      })
       .on("postgres_changes", {
         event: "INSERT",
         schema: "public",
@@ -204,22 +148,11 @@ export function ChatRoom() {
         event: "UPDATE",
         schema: "public",
         table: "call_history",
-      }, async (payload: any) => {
-        const ended = payload.new;
-        if (!active || ended.status === "ongoing") return;
-        stopRingtone();
-        setIncomingCall((current) => current?.id === ended.id ? null : current);
-        setActiveCall((current) => current?.id === ended.id ? null : current);
-        await supabase.from("call_recipients").update({ status: "missed", updated_at: new Date().toISOString() })
-          .eq("call_id", ended.id).eq("user_id", user.id).eq("status", "ringing");
+      }, (payload: any) => {
+        if (!active || payload.new.status === "ongoing") return;
+        setActiveCall((current) => current?.id === payload.new.id ? null : current);
       })
-      .subscribe((status) => {
-        if (status !== "SUBSCRIBED") return;
-        void supabase.from("call_recipients").select("call_id").eq("user_id", user.id).eq("status", "ringing")
-          .order("created_at", { ascending: false }).limit(1).then(({ data }) => {
-            if (data?.[0]) void receiveCall(data[0].call_id);
-          });
-      });
+      .subscribe();
 
     return () => {
       active = false;
@@ -556,47 +489,6 @@ export function ChatRoom() {
           )}
         </div>
       </div>
-
-
-      {/* Incoming call notification overlay */}
-      {incomingCall && (
-        <CallNotification
-          call={incomingCall}
-          onAccept={async () => {
-            stopRingtone();
-            const response = incomingCall.conversationId
-              ? await supabase.rpc("respond_to_dm_voice_call", { p_call_id: incomingCall.id, p_status: "answered" })
-              : await supabase.from("call_recipients").update({ status: "answered", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
-            if (response.error) {
-              toast({ title: "Could not answer call", description: "This call may have ended.", variant: "destructive" });
-              setIncomingCall(null);
-              return;
-            }
-            const scope = incomingCall.conversationId ? "dm" : "room";
-            const scopeId = incomingCall.conversationId || incomingCall.channelId || "";
-            setActiveCall({ ...incomingCall, scope, scopeId, peerName: incomingCall.callerName, launchMode: "incoming" });
-            setIncomingCall(null);
-          }}
-          onReject={async () => {
-            stopRingtone();
-            if (incomingCall.conversationId) {
-              await supabase.rpc("respond_to_dm_voice_call", { p_call_id: incomingCall.id, p_status: "rejected" });
-            } else {
-              await supabase.from("call_recipients").update({ status: "rejected", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
-            }
-            setIncomingCall(null);
-          }}
-          onIgnore={async () => {
-            stopRingtone();
-            if (incomingCall.conversationId) {
-              await supabase.rpc("respond_to_dm_voice_call", { p_call_id: incomingCall.id, p_status: "missed" });
-            } else {
-              await supabase.from("call_recipients").update({ status: "missed", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
-            }
-            setIncomingCall(null);
-          }}
-        />
-      )}
 
       {/* Active call header bar */}
       {activeCall && (

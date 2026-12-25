@@ -13,6 +13,7 @@ type VoiceCallProps = {
   callTitle?: string;
   startedAt?: string;
   launchMode?: "outgoing" | "incoming";
+  onHangup?: () => void;
 };
 
 type CallSignal = {
@@ -48,7 +49,7 @@ function hasValidTurnServers(value: unknown): value is RTCIceServer[] {
   });
 }
 
-export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMode }: VoiceCallProps) {
+export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMode, onHangup }: VoiceCallProps) {
   const { user } = useAuth();
   const [muted, setMuted] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -257,7 +258,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMod
         </div>
         <div className="flex shrink-0 gap-1.5">
           <Button type="button" size="icon" variant="outline" aria-label={muted ? "Unmute microphone" : "Mute microphone"} disabled={!localStream.current} onClick={toggleMute}>{muted ? <MicOff className="size-4" /> : <Mic className="size-4" />}</Button>
-          <Button type="button" size="icon" variant="destructive" aria-label={scope === "dm" ? "End call" : admin ? "End for everyone" : "Leave call"} onClick={() => void stopCall(true)}><PhoneOff className="size-4" /></Button>
+          <Button type="button" size="icon" variant="destructive" aria-label={scope === "dm" ? "End call" : admin ? "End for everyone" : "Leave call"} onClick={async () => { await stopCall(true); onHangup?.(); }}><PhoneOff className="size-4" /></Button>
         </div>
       </div>
       {turnWarning && <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-900">{turnWarning === "not-configured" ? "A TURN relay is not configured. Some networks may block direct audio. Set NITRO_TURN_URLS and NITRO_TURN_SHARED_SECRET in Vercel for better connectivity." : "TURN credentials could not be retrieved for this call. Direct audio may still work, but some networks may block it."}</p>}
