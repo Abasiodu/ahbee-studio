@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { defineHandler } from "nitro";
+import { defineHandler, useRuntimeConfig } from "nitro";
 import { createError, getQuery } from "nitro/h3";
 import { verifyUserWithClient } from "../../../utils/integrations";
 
@@ -33,8 +33,9 @@ export default defineHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: "You are not a member of this channel." });
   }
 
-  const urls = (process.env.TURN_URLS || "").split(",").map((value) => value.trim()).filter(Boolean);
-  const secret = process.env.TURN_SHARED_SECRET;
+  const config = useRuntimeConfig();
+  const urls = String(config.turnUrls || "").split(",").map((value) => value.trim()).filter(Boolean);
+  const secret = String(config.turnSharedSecret || "");
   if (!urls.length || !secret) return { iceServers: [], turnConfigured: false };
 
   const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;

@@ -335,7 +335,7 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
           <PhoneOff className="mr-2 h-4 w-4" />{admin ? "End for everyone" : "Leave call"}
         </Button>
       </div>
-      {turnWarning && <p className="text-xs text-amber-800">No TURN relay is configured. Some networks may block direct audio; configure TURN_URLS and TURN_SHARED_SECRET on the server for reliable connectivity.</p>}
+      {turnWarning && <p className="text-xs text-amber-800">No TURN relay is configured. Some networks may block direct audio; configure NITRO_TURN_URLS and NITRO_TURN_SHARED_SECRET on the server for reliable connectivity.</p>}
       {status === "Reconnecting…" || status.startsWith("Connection interrupted") ? <p role="status" className="text-xs text-orange-800">WebRTC is attempting to restore the connection. Check your network and microphone permissions if this continues.</p> : null}
     </section>
   );

@@ -8,6 +8,9 @@ export type AdStatus = "active" | "paused" | "draft";
 export interface Advertisement extends AdItem {
   user_id: string;
   status: AdStatus;
+  display_order: number;
+  starts_at: string | null;
+  expires_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -32,12 +35,16 @@ export async function listMyAds(userId: string): Promise<Advertisement[]> {
 }
 
 export async function listActiveAds(limit = 12): Promise<AdItem[]> {
+  const now = new Date().toISOString();
   const { data, error } = await supabase
     .from("advertisements")
     .select(
-      "id, title, kind, description, image_url, link_url, price_label, category, whatsapp_url, instagram_url, facebook_url, tiktok_url, x_url, email, phone"
+      "id, title, kind, description, image_url, link_url, price_label, category, whatsapp_url, instagram_url, facebook_url, tiktok_url, x_url, email, phone, display_order, starts_at, expires_at"
     )
     .eq("status", "active")
+    .or(`starts_at.is.null,starts_at.lte.${now}`)
+    .or(`expires_at.is.null,expires_at.gt.${now}`)
+    .order("display_order", { ascending: true })
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw error;

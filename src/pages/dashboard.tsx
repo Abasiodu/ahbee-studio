@@ -16,6 +16,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { WalletOverview } from "@/components/wallet-overview";
+import { DashboardAdCarousel } from "@/components/dashboard-ad-carousel";
 import { Badge } from "@/components/ui/badge";
 import {
   LayoutDashboard,
@@ -120,6 +121,24 @@ const quickActions = [
 
 type DayBucket = { label: string; clients: number; audits: number; content: number };
 
+function greetingFor(date: Date) {
+  const hour = date.getHours();
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function nextGreetingChange(date: Date) {
+  const boundaryHours = [5, 12, 17];
+  const boundaries = boundaryHours.map((hour) => {
+    const boundary = new Date(date);
+    boundary.setHours(hour, 0, 0, 0);
+    if (boundary <= date) boundary.setDate(boundary.getDate() + 1);
+    return boundary.getTime();
+  });
+  return Math.min(...boundaries) - date.getTime() + 50;
+}
+
 function buildLast14Days(
   clientDates: string[],
   auditDates: string[],
@@ -156,6 +175,13 @@ export default function Dashboard() {
   const [chartData, setChartData] = useState<DayBucket[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [localTime, setLocalTime] = useState(() => new Date());
+  const displayName = profile?.full_name?.trim() || [profile?.first_name, profile?.last_name].filter(Boolean).join(" ").trim() || profile?.username?.trim() || "there";
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLocalTime(new Date()), nextGreetingChange(localTime));
+    return () => window.clearTimeout(timer);
+  }, [localTime]);
 
   useEffect(() => {
     if (!user || planLoading) return;
@@ -242,13 +268,11 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Dashboard</h1>
-          <p className="text-muted-foreground">
-            Welcome back{profile?.full_name ? `, ${profile.full_name}` : ""}. Here's what's
-            happening with your marketing activities.
-          </p>
+          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-orange-600">Your dashboard</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{greetingFor(localTime)}, {displayName}!</h1>
+          <p className="mt-1 text-muted-foreground">Welcome back to Ahbee AI. Ready to create something amazing today?</p>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="outline">Last 14 days</Badge>
@@ -296,6 +320,7 @@ export default function Dashboard() {
       </div>
 
       <WalletOverview />
+      <DashboardAdCarousel />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2">
