@@ -392,7 +392,7 @@ export function ChatRoom() {
                     <ArrowLeft className="mr-1 size-4" /> Back
                   </Button>
                 )}
-                {tab === "channels" && room && <MessageList key={room} roomId={room} />}
+                {tab === "channels" && room && <MessageList key={room} roomId={room} onJoinCall={(call) => setActiveCall({ id: call.id, channelId: room, channelName: call.channel_name || "Channel", callerName: "Channel member", startedAt: call.started_at, launchMode: "incoming" })} />}
                 {!room && (
                   <p className="p-8 text-muted-foreground text-center">
                     Choose a channel to start chatting.
@@ -469,7 +469,7 @@ export function ChatRoom() {
       {/* Active call header bar */}
       {activeCall && activeCall.channelId && (
         <div className="fixed bottom-4 right-4 z-50 w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-border bg-background p-3 shadow-xl">
-          <VoiceCall scope="room" id={activeCall.channelId} callId={activeCall.id} launchMode={activeCall.launchMode} />
+          <VoiceCall scope="room" id={activeCall.channelId} callId={activeCall.id} channelName={activeCall.channelName} startedAt={activeCall.startedAt} launchMode={activeCall.launchMode} />
           <Button className="mt-2 w-full" size="sm" variant="ghost" onClick={() => setActiveCall(null)}>Close call controls</Button>
         </div>
       )}
