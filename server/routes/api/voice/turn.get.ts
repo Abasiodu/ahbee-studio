@@ -19,24 +19,7 @@ function isValidIceUrl(value: string) {
   }
 }
 
-function hasValidTurnCredentials(value: unknown): value is IceServer[] {
-  if (!Array.isArray(value) || value.length === 0) return false;
-  let hasTurnServer = false;
-  const valid = value.every((server) => {
-    if (!server || typeof server !== "object") return false;
-    const item = server as IceServer;
-    const urls = Array.isArray(item.urls) ? item.urls : [item.urls];
-    if (!urls.length || !urls.every((url) => typeof url === "string" && isValidIceUrl(url))) return false;
-    if (!urls.some((url) => /^(turn|turns):/i.test(url))) return true;
-    if (typeof item.username !== "string" || !item.username.length
-      || typeof item.credential !== "string" || !item.credential.length) return false;
-    hasTurnServer = true;
-    return true;
-  });
-  return valid && hasTurnServer;
-}
-
-function legacyTurnCredentials(urlsValue: string, secretValue: string, userId: string) {
+function configuredTurnCredentials(urlsValue: string, secretValue: string, userId: string) {
   const urls = urlsValue.split(",").map((value) => value.trim()).filter(Boolean);
   const secret = secretValue.trim();
   if (!urls.length || !secret || urls.some((url) => !/^turns?:/i.test(url) || !isValidIceUrl(url))) return null;
@@ -100,67 +83,6 @@ export default defineHandler(async (event) => {
   }
 
   const config = useRuntimeConfig(event);
-  const turnixToken = (process.env.TURNIX_API_TOKEN || config.turnixApiToken || "").trim();
-  console.info("[voice-turn] Turnix token configuration", { configured: Boolean(turnixToken) });
-  let turnixFailed = false;
-
-  if (turnixToken) {
-    try {
-      const response = await fetch("https://turnix.io/api/v1/credentials/ice", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${turnixToken}`,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({ ttl: 3600 }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!response.ok) {
-        console.error("[voice-turn] Turnix rejected credential request", {
-          status: response.status,
-          contentType: response.headers.get("content-type"),
-        });
-        turnixFailed = true;
-      } else {
-        try {
-          const result = await response.json() as { iceServers?: unknown } | null;
-          const servers = result?.iceServers;
-          if (hasValidTurnCredentials(servers)) {
-            console.info("[voice-turn] Turnix credentials validated", { serverCount: servers.length });
-            return { iceServers: servers, turnConfigured: true };
-          }
-          console.error("[voice-turn] Turnix returned an invalid ICE server shape", {
-            iceServersIsArray: Array.isArray(servers),
-            serverCount: Array.isArray(servers) ? servers.length : 0,
-          });
-          turnixFailed = true;
-        } catch (error) {
-          console.error("[voice-turn] Could not parse Turnix JSON response", {
-            errorType: error instanceof Error ? error.name : "unknown",
-          });
-          turnixFailed = true;
-        }
-      }
-    } catch (error) {
-      console.error("[voice-turn] Turnix request failed", {
-        errorType: error instanceof Error ? error.name : "unknown",
-      });
-      turnixFailed = true;
-    }
-  } else {
-    console.warn("[voice-turn] Turnix token is not configured in the server runtime");
-  }
-
-  const fallback = legacyTurnCredentials(String(config.turnUrls || ""), String(config.turnSharedSecret || ""), userId);
-  if (fallback) {
-    console.warn("[voice-turn] Returning legacy TURN fallback after Turnix was unavailable", { turnixFailed });
-    return { iceServers: fallback, turnConfigured: true };
-  }
-  if (!turnixToken) return { iceServers: [], turnConfigured: false };
-
-  throw createError({
-    statusCode: turnixFailed ? 502 : 503,
-    statusMessage: "Valid TURN credentials could not be obtained.",
-  });
+  const turnServers = configuredTurnCredentials(String(config.turnUrls || ""), String(config.turnSharedSecret || ""), userId);
+  return { iceServers: turnServers || [], turnConfigured: Boolean(turnServers) };
 });

@@ -36,7 +36,7 @@ function isValidIceUrl(value: string) {
   }
 }
 
-function hasValidTurnServers(value: unknown): value is RTCIceServer[] {
+function hasValidConfiguredTurnServers(value: unknown): value is RTCIceServer[] {
   if (!Array.isArray(value) || value.length === 0) return false;
   let hasTurnServer = false;
   const valid = value.every((server) => {
@@ -53,7 +53,7 @@ function hasValidTurnServers(value: unknown): value is RTCIceServer[] {
   return valid && hasTurnServer;
 }
 
-async function requestTurnIceServers(callId: string) {
+async function requestCallIceServers(callId: string) {
   try {
     const token = await getFreshAccessToken();
     if (!token) return null;
@@ -62,7 +62,7 @@ async function requestTurnIceServers(callId: string) {
     });
     if (!response.ok) return null;
     const result = await response.json() as { iceServers?: unknown; turnConfigured?: boolean };
-    return result.turnConfigured === true && hasValidTurnServers(result.iceServers) ? result.iceServers : null;
+    return result.turnConfigured === true && hasValidConfiguredTurnServers(result.iceServers) ? result.iceServers : null;
   } catch {
     return null;
   }
@@ -74,7 +74,6 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
   const [elapsed, setElapsed] = useState(0);
   const [status, setStatus] = useState("Connecting to call…");
   const [audioPlaybackBlocked, setAudioPlaybackBlocked] = useState(false);
-  const [turnWarning, setTurnWarning] = useState<"not-configured" | "unavailable" | null>(null);
   const [diagnostics, setDiagnostics] = useState<string[]>([]);
   const [admin, setAdmin] = useState(false);
   const localStream = useRef<MediaStream | null>(null);
@@ -115,18 +114,10 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
 
     const creation = (async () => {
       if (callId) {
-        const freshIceServers = await requestTurnIceServers(callId);
-        if (freshIceServers) {
-          iceServers.current = [...STUN_SERVERS, ...freshIceServers];
-          setTurnWarning(null);
-          setDiagnostics((items) => [...items, "TURN credentials received"]);
-        } else {
-          setTurnWarning("unavailable");
-          setDiagnostics((items) => [...items, "TURN credentials unavailable; attempting STUN/direct fallback"]);
-        }
+        const configuredIceServers = await requestCallIceServers(callId);
+        if (configuredIceServers) iceServers.current = [...STUN_SERVERS, ...configuredIceServers];
       }
       const peer = new RTCPeerConnection({ iceServers: iceServers.current });
-      if (hasValidTurnServers(iceServers.current)) setDiagnostics((items) => [...items.slice(-7), "TURN ICE servers accepted by peer configuration"]);
       peers.current.set(peerId, peer);
       peer.onicecandidate = (event) => {
         if (event.candidate) void sendSignal({ kind: "ice", to: peerId, candidate: event.candidate.toJSON() })
@@ -208,7 +199,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
             `Remote audio: ${remoteTrack ? `${remoteTrack.readyState}, ${remoteTrack.muted ? "muted" : "unmuted"}` : "not received"}`,
             `Audio bytes: sent ${sent} · received ${received}`,
             `ICE: ${peer.iceConnectionState} · selected candidate pair: ${route}`,
-            `TURN: ${hasValidTurnServers(iceServers.current) ? "credentials configured" : "not available"}`,
+            `ICE servers: ${hasValidConfiguredTurnServers(iceServers.current) ? "TURN configured" : "STUN only"}`,
             `Playback: ${audio ? `${audio.paused ? "paused" : "playing"}, ${audio.muted ? "muted" : "unmuted"}` : "no audio element"}`,
           ];
           setDiagnostics(lines);
@@ -397,7 +388,6 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
         </div>
       </div>
       {audioPlaybackBlocked && <Button type="button" size="sm" variant="outline" onClick={() => void enableRemoteAudio()}>Enable call audio</Button>}
-      {turnWarning && <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-900">{turnWarning === "not-configured" ? "A TURN relay is not configured. Some networks may block direct audio. Set NITRO_TURN_URLS and NITRO_TURN_SHARED_SECRET in Vercel for better connectivity." : "TURN credentials could not be retrieved for this call. Direct audio may still work, but some networks may block it."}</p>}
       {diagnostics.length > 0 && <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Connection diagnostics</summary><ul className="mt-1 space-y-0.5">{diagnostics.slice(-8).map((entry, index) => <li key={`${index}-${entry}`}>{entry}</li>)}</ul></details>}
     </section>
   );
