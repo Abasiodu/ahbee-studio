@@ -4,7 +4,7 @@ const projectId = "urkazogwcbpdolklwezk";
 const publishableKey = "sb_publishable_dzY9tahuip82T-VObt1FCA_RLLozKcq";
 const authUrl = `https://${projectId}.supabase.co/auth/v1/token?grant_type=password`;
 
-async function signIn(page: Page, email: string, password: string) {
+async function signIn(page: Page, email: string, password: string): Promise<string> {
   await page.goto("/");
   const response = await page.request.post(authUrl, {
     headers: { apikey: publishableKey },
@@ -12,10 +12,13 @@ async function signIn(page: Page, email: string, password: string) {
   });
   expect(response.ok()).toBeTruthy();
   const session = await response.json();
+  const userId = session.user?.id as string | undefined;
+  expect(userId).toBeTruthy();
   await page.evaluate(({ value, id }) => {
     localStorage.setItem(`sb-${id}-auth-token`, JSON.stringify(value));
   }, { value: session, id: projectId });
   await page.goto("/chat");
+  return userId!;
 }
 
 async function trackPeerConnections(page: Page) {
@@ -51,8 +54,16 @@ async function hasAudioPackets(page: Page) {
   });
 }
 
-test("DM voice call exchanges audio packets between two authenticated users and supports mute", async ({ browser }) => {
-  test.setTimeout(90_000);
+async function audioSenderStates(page: Page) {
+  return page.evaluate(() => {
+    const peers = (window as any).__voicePeers as RTCPeerConnection[];
+    return (peers || []).flatMap((peer) => peer.getSenders())
+      .flatMap((sender) => sender.track?.kind === "audio" ? [sender.track.enabled] : []);
+  });
+}
+
+test("DM voice call exchanges audio packets between two authenticated users and supports mute", async ({ browser, baseURL }) => {
+  test.setTimeout(120_000);
   const callerEmail = process.env.DYAD_VOICE_CALLER_EMAIL;
   const callerPassword = process.env.DYAD_VOICE_CALLER_PASSWORD;
   const calleeEmail = process.env.DYAD_VOICE_CALLEE_EMAIL;
@@ -61,18 +72,19 @@ test("DM voice call exchanges audio packets between two authenticated users and 
   test.skip(!callerEmail || !callerPassword || !calleeEmail || !calleePassword || !calleeUsername,
     "Requires two separate authenticated accounts with an existing DM conversation");
 
-  const callerContext = await browser.newContext({ permissions: ["microphone"] });
-  const calleeContext = await browser.newContext({ permissions: ["microphone"] });
+  const callerContext = await browser.newContext({ baseURL, permissions: ["microphone"] });
+  const calleeContext = await browser.newContext({ baseURL, permissions: ["microphone"] });
   const caller = await callerContext.newPage();
   const callee = await calleeContext.newPage();
   await trackPeerConnections(caller);
   await trackPeerConnections(callee);
 
   try {
-    await Promise.all([
+    const [callerId, calleeId] = await Promise.all([
       signIn(caller, callerEmail!, callerPassword!),
       signIn(callee, calleeEmail!, calleePassword!),
     ]);
+    expect(callerId).not.toBe(calleeId);
 
     await caller.getByRole("button", { name: "Direct Messages", exact: true }).click();
     await caller.getByRole("button", { name: new RegExp(calleeUsername!, "i") }).click();
@@ -89,10 +101,13 @@ test("DM voice call exchanges audio packets between two authenticated users and 
     await expect.poll(() => hasAudioPackets(caller), { timeout: 15_000 }).toBe(true);
     await expect.poll(() => hasAudioPackets(callee), { timeout: 15_000 }).toBe(true);
 
+    await expect.poll(() => audioSenderStates(callee)).toEqual([true]);
     await calleeCall.getByRole("button", { name: "Mute" }).click();
     await expect(calleeCall.getByRole("button", { name: "Unmute" })).toBeVisible();
+    await expect.poll(() => audioSenderStates(callee)).toEqual([false]);
     await calleeCall.getByRole("button", { name: "Unmute" }).click();
     await expect(calleeCall.getByRole("button", { name: "Mute" })).toBeVisible();
+    await expect.poll(() => audioSenderStates(callee)).toEqual([true]);
 
     await callerCall.getByRole("button", { name: "End call" }).click();
     await expect(calleeCall).toContainText("Call ended", { timeout: 10_000 });
