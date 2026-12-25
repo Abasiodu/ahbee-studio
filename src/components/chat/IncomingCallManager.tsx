@@ -131,8 +131,8 @@ export function IncomingCallManager() {
         if (status !== "SUBSCRIBED") return;
         void supabase.from("call_recipients").select("call_id")
           .eq("user_id", user.id).eq("status", "ringing")
-          .order("created_at", { ascending: false }).limit(1)
-          .then(({ data }) => { if (data?.[0]) void receiveCall(data[0].call_id); });
+          .order("created_at", { ascending: false }).limit(20)
+          .then(({ data }) => { data?.forEach((row) => { void receiveCall(row.call_id); }); });
       });
 
     return () => {
