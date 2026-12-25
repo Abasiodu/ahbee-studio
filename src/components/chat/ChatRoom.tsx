@@ -37,7 +37,6 @@ type Tab = "calls" | "channels" | "messages" | "settings";
 type IncomingCall = {
   id: string;
   channelId: string | null;
-  directMessageConversationId: string | null;
   channelName: string | null;
   callerName: string;
   callerId: string;
@@ -47,8 +46,6 @@ type IncomingCall = {
 type ActiveCall = {
   id: string;
   channelId: string | null;
-  directMessageConversationId: string | null;
-  callerId: string | null;
   channelName: string | null;
   callerName: string;
   startedAt: string;
@@ -150,21 +147,14 @@ export function ChatRoom() {
     void load();
 
     const receiveCall = async (callId: string) => {
-      const { data: call } = await supabase.from("call_history").select("id, channel_id, direct_message_conversation_id, caller_id, started_at, status").eq("id", callId).maybeSingle();
+      const { data: call } = await supabase.from("call_history").select("id, channel_id, caller_id, started_at, status").eq("id", callId).maybeSingle();
       if (!active || !call || call.status !== "ongoing" || call.caller_id === user.id) return;
-      const [{ data: caller }, roomData] = await Promise.all([
+      const [{ data: roomData }, { data: caller }] = await Promise.all([
+        supabase.from("chat_rooms").select("name").eq("id", call.channel_id).maybeSingle(),
         supabase.from("profiles").select("username, full_name").eq("id", call.caller_id).maybeSingle(),
-        call.channel_id ? supabase.from("chat_rooms").select("name").eq("id", call.channel_id).maybeSingle() : Promise.resolve({ data: null }),
       ]);
-      setIncomingCall({
-        id: call.id,
-        channelId: call.channel_id,
-        directMessageConversationId: call.direct_message_conversation_id,
-        channelName: roomData?.name || null,
-        callerName: caller?.full_name || caller?.username || "A chat participant",
-        callerId: call.caller_id,
-        startedAt: call.started_at,
-      });
+      setIncomingCall({ id: call.id, channelId: call.channel_id, channelName: roomData?.name || null,
+        callerName: caller?.full_name || caller?.username || "A chat participant", callerId: call.caller_id, startedAt: call.started_at });
     };
     const channel = supabase.channel(`chat-calls:${user.id}`);
     channel
@@ -224,22 +214,6 @@ export function ChatRoom() {
       void supabase.removeChannel(channel);
     };
   }, [user?.id, profile?.username, toast]);
-
-  useEffect(() => {
-    if (!incomingCall) return;
-    const call = incomingCall;
-    const timeout = window.setTimeout(() => {
-      stopRingtone();
-      if (call.directMessageConversationId) {
-        void supabase.rpc("respond_to_dm_voice_call", { p_call_id: call.id, p_status: "missed" });
-      } else if (user?.id) {
-        void supabase.from("call_recipients").update({ status: "missed", updated_at: new Date().toISOString() })
-          .eq("call_id", call.id).eq("user_id", user.id).eq("status", "ringing");
-      }
-      setIncomingCall((current) => current?.id === call.id ? null : current);
-    }, 30_000);
-    return () => window.clearTimeout(timeout);
-  }, [incomingCall, user?.id]);
 
   // Username gate
   if (!profile?.username) {
@@ -316,8 +290,6 @@ export function ChatRoom() {
       setActiveCall({
         id: data.id,
         channelId,
-        directMessageConversationId: null,
-        callerId: user.id,
         channelName,
         callerName: profile?.full_name || profile?.username || "You",
         startedAt: data.started_at,
@@ -329,44 +301,6 @@ export function ChatRoom() {
         description: err?.message || "Please try again.",
         variant: "destructive",
       });
-    }
-  }
-
-  async function startDirectMessageCall(conversationId: string, recipientId: string) {
-    if (!user?.id || !recipientId) return;
-    try {
-      const { data: call, error } = await supabase
-        .from("call_history")
-        .insert({
-          direct_message_conversation_id: conversationId,
-          caller_id: user.id,
-          call_type: "voice",
-          status: "ongoing",
-          started_at: new Date().toISOString(),
-          participants: [user.id, recipientId],
-        })
-        .select("id, started_at")
-        .single();
-      if (error) throw error;
-
-      const { error: recipientError } = await supabase.from("call_recipients").insert({ call_id: call.id, user_id: recipientId });
-      if (recipientError) {
-        await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", call.id).eq("status", "ongoing");
-        throw recipientError;
-      }
-
-      setActiveCall({
-        id: call.id,
-        channelId: null,
-        directMessageConversationId: conversationId,
-        callerId: user.id,
-        channelName: null,
-        callerName: profile?.full_name || profile?.username || "You",
-        startedAt: call.started_at,
-        launchMode: "outgoing",
-      });
-    } catch (err: any) {
-      toast({ title: "Could not start voice call", description: err?.message || "Please try again.", variant: "destructive" });
     }
   }
 
@@ -434,17 +368,8 @@ export function ChatRoom() {
                 isAdmin={isAdmin}
                 onStartCall={startChannelCall}
                 onJoinCall={(call) => {
-                  if (!call.channel_id && !call.direct_message_conversation_id) return;
-                  setActiveCall({
-                    id: call.id,
-                    channelId: call.channel_id,
-                    directMessageConversationId: call.direct_message_conversation_id,
-                    callerId: call.caller_id,
-                    channelName: call.channel_name,
-                    callerName: call.caller_username || "Chat participant",
-                    startedAt: call.started_at,
-                    launchMode: "incoming",
-                  });
+                  if (!call.channel_id) return;
+                  setActiveCall({ id: call.id, channelId: call.channel_id, channelName: call.channel_name, callerName: call.caller_username || "Channel member", startedAt: call.started_at, launchMode: "incoming" });
                 }}
               />
             </div>
@@ -470,7 +395,7 @@ export function ChatRoom() {
                     <ArrowLeft className="mr-1 size-4" /> Back
                   </Button>
                 )}
-                {tab === "channels" && room && <MessageList key={room} roomId={room} onJoinCall={(call) => setActiveCall({ id: call.id, channelId: room, directMessageConversationId: null, callerId: null, channelName: call.channel_name || "Channel", callerName: "Channel member", startedAt: call.started_at, launchMode: "incoming" })} />}
+                {tab === "channels" && room && <MessageList key={room} roomId={room} onJoinCall={(call) => setActiveCall({ id: call.id, channelId: room, channelName: call.channel_name || "Channel", callerName: "Channel member", startedAt: call.started_at, launchMode: "incoming" })} />}
                 {!room && (
                   <p className="p-8 text-muted-foreground text-center">
                     Choose a channel to start chatting.
@@ -501,7 +426,7 @@ export function ChatRoom() {
                   </Button>
                 )}
                 {tab === "messages" && conversation && (
-                  <DirectMessageThread key={conversation} conversationId={conversation} onStartCall={startDirectMessageCall} />
+                  <DirectMessageThread key={conversation} conversationId={conversation} />
                 )}
                 {!conversation && (
                   <p className="p-8 text-muted-foreground text-center">
@@ -527,49 +452,28 @@ export function ChatRoom() {
           call={incomingCall}
           onAccept={async () => {
             stopRingtone();
-            const response = incomingCall.directMessageConversationId
-              ? await supabase.rpc("respond_to_dm_voice_call", { p_call_id: incomingCall.id, p_status: "answered" })
-              : await supabase.from("call_recipients").update({ status: "answered", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
-            if (response.error) {
-              toast({ title: "Could not answer call", description: "The call may have ended. Refresh and try again.", variant: "destructive" });
-              return;
-            }
+            await supabase.from("call_recipients").update({ status: "answered", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
             setActiveCall({ ...incomingCall, launchMode: "incoming" });
             setIncomingCall(null);
           }}
           onReject={async () => {
             stopRingtone();
-            if (incomingCall.directMessageConversationId) {
-              await supabase.rpc("respond_to_dm_voice_call", { p_call_id: incomingCall.id, p_status: "rejected" });
-            } else {
-              await supabase.from("call_recipients").update({ status: "rejected", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
-            }
+            await supabase.from("call_recipients").update({ status: "rejected", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
             setIncomingCall(null);
           }}
           onIgnore={async () => {
             stopRingtone();
-            if (incomingCall.directMessageConversationId) {
-              await supabase.rpc("respond_to_dm_voice_call", { p_call_id: incomingCall.id, p_status: "missed" });
-            } else {
-              await supabase.from("call_recipients").update({ status: "missed", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
-            }
+            await supabase.from("call_recipients").update({ status: "missed", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
             setIncomingCall(null);
           }}
         />
       )}
 
-      {/* Active call controls */}
-      {activeCall && (activeCall.channelId || activeCall.directMessageConversationId) && (
+      {/* Active call header bar */}
+      {activeCall && activeCall.channelId && (
         <div className="fixed bottom-4 right-4 z-50 w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-border bg-background p-3 shadow-xl">
-          <VoiceCall
-            key={activeCall.id}
-            scope={activeCall.directMessageConversationId ? "dm" : "room"}
-            id={activeCall.directMessageConversationId || activeCall.channelId || ""}
-            callId={activeCall.id}
-            callerId={activeCall.callerId}
-            channelName={activeCall.channelName}
-            startedAt={activeCall.startedAt}
-          />
+          <VoiceCall scope="room" id={activeCall.channelId} callId={activeCall.id} channelName={activeCall.channelName} startedAt={activeCall.startedAt} launchMode={activeCall.launchMode} />
+          <Button className="mt-2 w-full" size="sm" variant="ghost" onClick={() => setActiveCall(null)}>Close call controls</Button>
         </div>
       )}
       {activeCall && (
@@ -592,13 +496,12 @@ export function ChatRoom() {
               size="sm"
               variant="ghost"
               onClick={async () => {
-                const canEndForEveryone = activeCall.channelId ? isAdmin : activeCall.callerId === user?.id;
-                if (canEndForEveryone) {
-                  await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", activeCall.id).eq("status", "ongoing");
+                if (isAdmin) {
+                  await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", activeCall.id);
                 }
                 setActiveCall(null);
               }}
-              aria-label={activeCall.channelId ? isAdmin ? "End call" : "Leave call" : activeCall.callerId === user?.id ? "End direct call" : "Leave direct call"}
+              aria-label={isAdmin ? "End call" : "Leave call"}
               className="text-white hover:bg-white/20"
             >
               <PhoneOff className="h-4 w-4" />
