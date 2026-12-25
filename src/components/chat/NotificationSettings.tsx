@@ -10,7 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/use-toast";
-import { Bell, Phone, MessageCircle, CheckCircle2, X } from "lucide-react";
+import { Bell, Phone, MessageCircle, CheckCircle2, Play } from "lucide-react";
+import { previewRingtone } from "@/lib/ringtone";
 
 type ChatNotificationPrefs = {
   notifications_enabled: boolean;
@@ -252,8 +253,11 @@ export function NotificationSettings() {
                       <SelectItem value="bright">Bright ring</SelectItem>
                     </SelectContent>
                   </Select>
+                  <Button type="button" size="sm" variant="outline" disabled={!prefs.call_sounds_enabled} onClick={() => void previewRingtone(prefs.call_ringtone)}>
+                    <Play className="mr-1 h-3.5 w-3.5" /> Preview
+                  </Button>
                 </div>
-                <p className="text-xs text-muted-foreground">Ringtone playback and preview require an audio asset that is not available in this project.</p>
+                <p className="text-xs text-muted-foreground">Preview uses an original ringtone generated locally by your browser. Tap Preview once to enable audio on browsers that require a user gesture.</p>
               </div>
 
               <div className="flex items-center justify-between gap-4">

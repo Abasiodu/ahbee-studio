@@ -29,6 +29,7 @@ import { CallsSection } from "@/components/chat/CallsSection";
 import { CallNotification } from "@/components/chat/CallNotification";
 import { VoiceCall } from "@/components/chat/VoiceCall";
 import { NotificationSettings } from "@/components/chat/NotificationSettings";
+import { unlockRingtoneAudio, stopRingtone } from "@/lib/ringtone";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 type Tab = "calls" | "channels" | "messages" | "settings";
@@ -122,6 +123,17 @@ export function ChatRoom() {
   const [activeCall, setActiveCall] = useState<ActiveCall | null>(null);
 
   useEffect(() => {
+    const unlock = () => { void unlockRingtoneAudio().catch(() => undefined); };
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      stopRingtone();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!user?.id || !profile?.username) return;
     let active = true;
     const load = async () => {
@@ -173,6 +185,7 @@ export function ChatRoom() {
       }, async (payload: any) => {
         const ended = payload.new;
         if (!active || ended.status === "ongoing") return;
+        stopRingtone();
         setIncomingCall((current) => current?.id === ended.id ? null : current);
         await supabase.from("call_recipients").update({ status: "missed", updated_at: new Date().toISOString() })
           .eq("call_id", ended.id).eq("user_id", user.id).eq("status", "ringing");
@@ -424,15 +437,18 @@ export function ChatRoom() {
         <CallNotification
           call={incomingCall}
           onAccept={async () => {
+            stopRingtone();
             await supabase.from("call_recipients").update({ status: "answered", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
             setActiveCall({ ...incomingCall, launchMode: "incoming" });
             setIncomingCall(null);
           }}
           onReject={async () => {
+            stopRingtone();
             await supabase.from("call_recipients").update({ status: "rejected", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
             setIncomingCall(null);
           }}
           onIgnore={async () => {
+            stopRingtone();
             await supabase.from("call_recipients").update({ status: "missed", updated_at: new Date().toISOString() }).eq("call_id", incomingCall.id).eq("user_id", user?.id);
             setIncomingCall(null);
           }}
