@@ -68,7 +68,7 @@ async function requestTurnIceServers(callId: string) {
   }
 }
 
-export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMode, onHangup }: VoiceCallProps) {
+export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt, launchMode, onHangup }: VoiceCallProps) {
   const { user } = useAuth();
   const [muted, setMuted] = useState(false);
   const [elapsed, setElapsed] = useState(0);
