@@ -14,6 +14,8 @@ type VoiceCallProps = {
   channelName?: string | null;
   startedAt?: string;
   launchMode?: "outgoing" | "incoming";
+  callerId?: string | null;
+  onLeave?: () => void;
 };
 
 type Signal = {
@@ -28,7 +30,7 @@ type Signal = {
 type Participant = { userId: string; name: string };
 const STUN_SERVERS: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
 
-export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMode }: VoiceCallProps) {
+export function VoiceCall({ scope, id, callId, channelName, startedAt, callerId, onLeave }: VoiceCallProps) {
   const { user, profile } = useAuth();
   const localStreamRef = useRef<MediaStream | null>(null);
   const iceServersRef = useRef<RTCIceServer[]>(STUN_SERVERS);
@@ -151,7 +153,7 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
   }, [callId, closePeer, createPeer, sendSignal, userId]);
 
   useEffect(() => {
-    if (!userId || !callId || scope !== "room") return;
+    if (!userId || !callId) return;
     let cancelled = false;
     let callChannel: ReturnType<typeof supabase.channel> | null = null;
     let stateChannel: ReturnType<typeof supabase.channel> | null = null;
@@ -172,7 +174,7 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
           headers: { Authorization: `Bearer ${session.access_token}` },
         });
         if (response.status === 403 || response.status === 404) {
-          setStatus("This call has ended or you are not a channel member");
+          setStatus("This call has ended or you are not an authorized participant");
           return;
         }
         if (response.ok) {
@@ -200,7 +202,7 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
         return;
       }
 
-      callChannel = supabase.channel(`voice-call:room:${id}`, {
+      callChannel = supabase.channel(`voice-call:${scope}:${id}`, {
         config: { private: true, broadcast: { self: false }, presence: { key: userId } },
       });
       channelRef.current = callChannel;
@@ -274,15 +276,20 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
     setRemoteStreams({});
   }, [left]);
 
+  const canEndForEveryone = scope === "room" ? admin : callerId === userId;
   const leaveCall = async () => {
-    if (admin && callId) {
+    if (canEndForEveryone && callId) {
       try { await sendSignal({ kind: "end" }); } catch { setStatus("Ending call…"); }
       const { error } = await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString(), duration_seconds: elapsed }).eq("id", callId).eq("status", "ongoing");
       if (error) setStatus("Could not end the call for everyone");
-      if (!error) setLeft(true);
+      if (!error) {
+        setLeft(true);
+        onLeave?.();
+      }
     } else {
       if (userId) await sendSignal({ kind: "leave" });
       setLeft(true);
+      onLeave?.();
     }
   };
 
@@ -332,7 +339,7 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
           {speakerEnabled ? <Volume2 className="mr-2 h-4 w-4" /> : <VolumeX className="mr-2 h-4 w-4" />}{audioNeedsGesture ? "Tap to enable audio" : speakerEnabled ? "Speaker on" : "Speaker off"}
         </Button>
         <Button size="sm" variant="destructive" disabled={left} onClick={() => void leaveCall()}>
-          <PhoneOff className="mr-2 h-4 w-4" />{admin ? "End for everyone" : "Leave call"}
+          <PhoneOff className="mr-2 h-4 w-4" />{canEndForEveryone ? "End for everyone" : "Leave call"}
         </Button>
       </div>
       {turnWarning && <p className="text-xs text-amber-800">No TURN relay is configured. Some networks may block direct audio; configure NITRO_TURN_URLS and NITRO_TURN_SHARED_SECRET on the server for reliable connectivity.</p>}

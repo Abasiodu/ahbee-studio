@@ -71,8 +71,9 @@ For an authenticated user requesting TURN settings for an ongoing call they are 
 - Username: `<expiry-unix-seconds>:<authenticated-user-id>`
 - Password: Base64-encoded HMAC-SHA1 of that username, keyed by `NITRO_TURN_SHARED_SECRET`
 - Expiration: one hour after issuance
+- Request limit: ten credential requests per authenticated user per minute, enforced with a private database-backed counter that works across serverless instances
 
-This matches coturn's REST shared-secret mechanism. The client uses the returned short-lived values with the WebRTC ICE server list alongside the existing Google STUN server. The API does not log the shared secret or generated credential. The short-lived credential is still browser-visible as explained above.
+This matches coturn's REST shared-secret mechanism. The endpoint first verifies an ongoing call and the caller's room/DM participant authorization, then returns short-lived values for the WebRTC ICE server list alongside the existing Google STUN server. The API does not log the shared secret or generated credential. The short-lived credential is still browser-visible as explained above.
 
 ## Local two-user testing
 
@@ -84,4 +85,4 @@ There is currently no Playwright voice-call test. Existing Playwright tests cove
 
 ## Current implementation boundary
 
-Room calls use the TURN endpoint and peer connections. The Direct Message thread currently renders `VoiceCall` with `scope="dm"` but has no call ID or DM call setup; `VoiceCall` intentionally returns before initializing WebRTC unless the scope is `room`. Therefore DM voice calling is not implemented by the current code.
+Room and two-person DM calls use the existing WebRTC component and signaling design. DM invitations and responses reuse the current `call_history` and `call_recipients` tables; a nullable conversation reference was added to `call_history` rather than creating a second call system. Code implementation does not prove working audio: follow `docs/voice-call-e2e.md` with two authenticated users before considering the feature verified.

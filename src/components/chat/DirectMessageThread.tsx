@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
+import { Phone } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useDirectMessages } from "@/hooks/useDirectMessages";
 import { MessageItem } from "@/components/chat/MessageItem";
 import { MessageComposer } from "@/components/chat/MessageComposer";
-import { VoiceCall } from "@/components/chat/VoiceCall";
 import { Button } from "@/components/ui/button";
 import { blockUser, getVoiceNoteStoragePath, isChatAdmin, isUserBlocked, unblockUser, type ChatMessage } from "@/lib/chat";
 import { supabase } from "@/lib/supabase";
 
-export function DirectMessageThread({ conversationId }: { conversationId: string }) {
+export function DirectMessageThread({ conversationId, onStartCall }: { conversationId: string; onStartCall?: (conversationId: string, recipientId: string) => void }) {
   const { user } = useAuth();
   const { messages, loading, error, sendMessage, refresh } = useDirectMessages(conversationId);
   const [participant, setParticipant] = useState<string>();
@@ -69,12 +69,19 @@ export function DirectMessageThread({ conversationId }: { conversationId: string
   }
 
   return <div className="flex min-h-[32rem] flex-col">
-    <div className="flex items-center justify-between gap-2 border-b px-4 py-2"><h2 className="font-semibold">Direct message</h2>{participant && <Button size="sm" variant="outline" onClick={async () => {
-      setBlockError("");
-      try { if (blocked) await unblockUser(participant); else await blockUser(participant); setBlocked(!blocked); }
-      catch { setBlockError("Could not change the blocked status."); }
-    }}>{blocked ? "Unblock user" : "Block user"}</Button>}</div>
-    <div className="border-b p-3"><VoiceCall scope="dm" id={conversationId} /></div>
+    <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+      <h2 className="font-semibold">Direct message</h2>
+      <div className="flex items-center gap-2">
+        <Button size="sm" variant="outline" disabled={!participant || blocked || !onStartCall} onClick={() => participant && onStartCall?.(conversationId, participant)}>
+          <Phone className="mr-2 h-4 w-4" />Call
+        </Button>
+        {participant && <Button size="sm" variant="outline" onClick={async () => {
+          setBlockError("");
+          try { if (blocked) await unblockUser(participant); else await blockUser(participant); setBlocked(!blocked); }
+          catch { setBlockError("Could not change the blocked status."); }
+        }}>{blocked ? "Unblock user" : "Block user"}</Button>}
+      </div>
+    </div>
     <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
       {loading && !messages.length && <p>Loading conversation…</p>}
       {!loading && !messages.length && !error && <p className="text-muted-foreground">No messages yet.</p>}
