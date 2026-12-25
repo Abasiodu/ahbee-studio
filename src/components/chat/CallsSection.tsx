@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import {
   Phone,
   PhoneIncoming,
@@ -57,10 +57,11 @@ export function CallsSection({ isAdmin, onStartCall, onJoinCall }: CallsSectionP
   const [roomsLoading, setRoomsLoading] = useState(false);
   const [startDialogOpen, setStartDialogOpen] = useState(false);
   const [selectedChannel, setSelectedChannel] = useState<string | null>(null);
+  const loadVersion = useRef(0);
 
   const loadCalls = useCallback(async () => {
     if (!user?.id) return;
-    setLoading(true);
+    const requestVersion = ++loadVersion.current;
     try {
       const { data, error } = await supabase
         .from("call_history")
@@ -89,15 +90,17 @@ export function CallsSection({ isAdmin, onStartCall, onJoinCall }: CallsSectionP
         caller_avatar_url: null,
       }));
 
-      setCalls(enriched);
+      if (requestVersion === loadVersion.current) setCalls(enriched);
     } catch (err: any) {
-      toast({
-        title: "Could not load call history",
-        description: err?.message || "Please refresh the page.",
-        variant: "destructive",
-      });
+      if (requestVersion === loadVersion.current) {
+        toast({
+          title: "Could not load call history",
+          description: err?.message || "Please refresh the page.",
+          variant: "destructive",
+        });
+      }
     } finally {
-      setLoading(false);
+      if (requestVersion === loadVersion.current) setLoading(false);
     }
   }, [user?.id, toast]);
 
@@ -186,8 +189,8 @@ export function CallsSection({ isAdmin, onStartCall, onJoinCall }: CallsSectionP
     switch (status) {
       case "ongoing": return "Ongoing";
       case "ended": return "Ended";
-      case "missed": return "Missed";
-      case "no_answer": return "No answer";
+      case "missed":
+      case "no_answer": return "Missed";
       case "rejected": return "Rejected";
       default: return status;
     }
