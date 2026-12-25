@@ -262,10 +262,10 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       if (peer?.remoteDescription) await peer.addIceCandidate(signal.candidate);
       else pendingCandidates.current.set(signal.from, [...(pendingCandidates.current.get(signal.from) || []), signal.candidate]);
       setDiagnostics((items) => [...items.slice(-7), peer?.remoteDescription ? "ICE candidate received and applied" : "ICE candidate queued pending remote description"]);
-    } else if (signal.kind === "join" && launchMode === "outgoing" && user.id.localeCompare(signal.from) < 0) {
+    } else if (signal.kind === "join" && user.id.localeCompare(signal.from) < 0) {
       await createPeer(signal.from, true);
     }
-  }, [closePeer, createPeer, launchMode, sendSignal, user?.id]);
+  }, [closePeer, createPeer, sendSignal, user?.id]);
 
   useEffect(() => {
     if (!user?.id || !callId) return;
@@ -292,11 +292,9 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
         callChannel.on("presence", { event: "sync" }, () => {
           const others = Object.keys(callChannel?.presenceState() || {}).filter((id) => id !== user.id);
           if (others.length) setStatus("Connected to call · waiting for audio");
-          if (launchMode === "outgoing") {
-            for (const peerId of others) {
-              if (user.id.localeCompare(peerId) < 0) {
-                void createPeer(peerId, true).catch(() => setStatus("Could not start the audio connection."));
-              }
+          for (const peerId of others) {
+            if (user.id.localeCompare(peerId) < 0) {
+              void createPeer(peerId, true).catch(() => setStatus("Could not start the audio connection."));
             }
           }
         });
