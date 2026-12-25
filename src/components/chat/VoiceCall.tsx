@@ -75,6 +75,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
   const [status, setStatus] = useState("Connecting to call…");
   const [audioPlaybackBlocked, setAudioPlaybackBlocked] = useState(false);
   const [turnWarning, setTurnWarning] = useState<"not-configured" | "unavailable" | null>(null);
+  const [diagnostics, setDiagnostics] = useState<string[]>([]);
   const [admin, setAdmin] = useState(false);
   const localStream = useRef<MediaStream | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -114,18 +115,48 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
         if (freshIceServers) {
           iceServers.current = [...STUN_SERVERS, ...freshIceServers];
           setTurnWarning(null);
-        } else if (!hasValidTurnServers(iceServers.current)) {
+          setDiagnostics((items) => [...items, "TURN credentials received"]);
+        } else {
           setTurnWarning("unavailable");
+          setDiagnostics((items) => [...items, "TURN credentials unavailable; attempting STUN/direct fallback"]);
         }
       }
       const peer = new RTCPeerConnection({ iceServers: iceServers.current });
       peers.current.set(peerId, peer);
-      localStream.current?.getTracks().forEach((track) => peer.addTrack(track, localStream.current!));
       peer.onicecandidate = (event) => {
         if (event.candidate) void sendSignal({ kind: "ice", to: peerId, candidate: event.candidate.toJSON() })
+          .then(() => setDiagnostics((items) => [...items.slice(-7), "ICE candidate sent"]))
           .catch(() => setStatus("Could not send an ICE candidate."));
       };
+      peer.onicegatheringstatechange = () => setDiagnostics((items) => [...items.slice(-7), `ICE gathering: ${peer.iceGatheringState}`]);
+      peer.oniceconnectionstatechange = () => {
+        setDiagnostics((items) => [...items.slice(-7), `ICE connection: ${peer.iceConnectionState}`]);
+        if (peer.iceConnectionState === "failed") setStatus("ICE connection failed. Check your network or TURN availability.");
+        void peer.getStats().then((report) => {
+          report.forEach((stat: any) => {
+            if (stat.type === "candidate-pair" && (stat.selected || stat.nominated && stat.state === "succeeded")) {
+              const local = report.get(stat.localCandidateId) as any;
+              const remote = report.get(stat.remoteCandidateId) as any;
+              setDiagnostics((items) => [...items.slice(-7), `Route selected: ${local?.candidateType || "unknown"} → ${remote?.candidateType || "unknown"}`]);
+            }
+          });
+        }).catch(() => undefined);
+      };
+      localStream.current?.getTracks().forEach((track) => {
+        peer.addTrack(track, localStream.current!);
+        setDiagnostics((items) => [...items.slice(-7), `Microphone track added (${track.readyState}, enabled: ${track.enabled})`]);
+      });
+      peer.onconnectionstatechange = () => {
+        setDiagnostics((items) => [...items.slice(-7), `Peer connection: ${peer.connectionState}`]);
+        if (peer.connectionState === "connected") setStatus("Connected");
+        if (peer.connectionState === "failed") {
+          setStatus("Call connection failed. Check your network or TURN availability.");
+          closePeer(peerId);
+        }
+        if (peer.connectionState === "closed") closePeer(peerId);
+      };
       peer.ontrack = (event) => {
+        setDiagnostics((items) => [...items.slice(-7), `Remote ${event.track.kind} track received (${event.track.readyState})`]);
         const stream = event.streams[0] || new MediaStream([event.track]);
         let audio = audioElements.current.get(peerId);
         if (!audio) {
@@ -136,26 +167,20 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
           audioElements.current.set(peerId, audio);
         }
         audio.srcObject = stream;
-        void audio.play().then(() => setAudioPlaybackBlocked(false)).catch(() => {
+        void audio.play().then(() => {
+          setAudioPlaybackBlocked(false);
+          setDiagnostics((items) => [...items.slice(-7), "Remote audio playback started"]);
+        }).catch(() => {
           setAudioPlaybackBlocked(true);
           setStatus("Call connected. Audio playback needs your permission.");
+          setDiagnostics((items) => [...items.slice(-7), "Remote audio playback blocked"]);
         });
-      };
-      peer.onconnectionstatechange = () => {
-        if (peer.connectionState === "connected") setStatus("Connected");
-        if (peer.connectionState === "failed") {
-          setStatus("Call connection failed. Check your network or TURN availability.");
-          closePeer(peerId);
-        }
-        if (peer.connectionState === "closed") closePeer(peerId);
-      };
-      peer.oniceconnectionstatechange = () => {
-        if (peer.iceConnectionState === "failed") setStatus("ICE connection failed. Check your network or TURN availability.");
       };
       if (makeOffer) {
         const offer = await peer.createOffer();
         await peer.setLocalDescription(offer);
         await sendSignal({ kind: "offer", to: peerId, sdp: peer.localDescription || undefined });
+        setDiagnostics((items) => [...items.slice(-7), "Offer sent"]);
       }
       return peer;
     })();
@@ -179,18 +204,25 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       const peer = await createPeer(signal.from, false);
       if (!peer) return;
       await peer.setRemoteDescription(signal.sdp);
-      for (const candidate of pendingCandidates.current.get(signal.from) || []) await peer.addIceCandidate(candidate);
+      const queued = pendingCandidates.current.get(signal.from) || [];
+      for (const candidate of queued) await peer.addIceCandidate(candidate);
+      if (queued.length) setDiagnostics((items) => [...items.slice(-7), `${queued.length} queued ICE candidate(s) applied`]);
       pendingCandidates.current.delete(signal.from);
       const answer = await peer.createAnswer();
       await peer.setLocalDescription(answer);
       await sendSignal({ kind: "answer", to: signal.from, sdp: peer.localDescription || undefined });
+      setDiagnostics((items) => [...items.slice(-7), "Answer sent"]);
     } else if (signal.kind === "answer" && signal.sdp) {
       const peer = peers.current.get(signal.from);
-      if (peer) await peer.setRemoteDescription(signal.sdp);
+      if (peer) {
+        await peer.setRemoteDescription(signal.sdp);
+        setDiagnostics((items) => [...items.slice(-7), "Answer received"]);
+      }
     } else if (signal.kind === "ice" && signal.candidate) {
       const peer = peers.current.get(signal.from);
       if (peer?.remoteDescription) await peer.addIceCandidate(signal.candidate);
       else pendingCandidates.current.set(signal.from, [...(pendingCandidates.current.get(signal.from) || []), signal.candidate]);
+      setDiagnostics((items) => [...items.slice(-7), peer?.remoteDescription ? "ICE candidate received and applied" : "ICE candidate queued pending remote description"]);
     } else if (signal.kind === "join" && launchMode === "outgoing" && user.id.localeCompare(signal.from) < 0) {
       await createPeer(signal.from, true);
     }
@@ -206,7 +238,9 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
     const start = async () => {
       try {
         localStream.current = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (!localStream.current.getAudioTracks().length) throw new Error("Microphone access did not provide an audio track.");
+        const microphoneTracks = localStream.current.getAudioTracks();
+        if (!microphoneTracks.length) throw new Error("Microphone access did not provide an audio track.");
+        setDiagnostics((items) => [...items, `Microphone granted; ${microphoneTracks.length} audio track(s), ${microphoneTracks[0].readyState}`]);
         if (!mounted) return;
         setStatus("Waiting for other participants…");
 
@@ -325,6 +359,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       </div>
       {audioPlaybackBlocked && <Button type="button" size="sm" variant="outline" onClick={() => void enableRemoteAudio()}>Enable call audio</Button>}
       {turnWarning && <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-900">{turnWarning === "not-configured" ? "A TURN relay is not configured. Some networks may block direct audio. Set NITRO_TURN_URLS and NITRO_TURN_SHARED_SECRET in Vercel for better connectivity." : "TURN credentials could not be retrieved for this call. Direct audio may still work, but some networks may block it."}</p>}
+      {diagnostics.length > 0 && <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Connection diagnostics</summary><ul className="mt-1 space-y-0.5">{diagnostics.slice(-8).map((entry, index) => <li key={`${index}-${entry}`}>{entry}</li>)}</ul></details>}
     </section>
   );
 }
