@@ -46,6 +46,31 @@ Without those server variables, clients use the configured STUN server only. Dir
 4. End an active call from either authorized DM participant. Verify the other peer sees the call end and both stop microphone capture.
 5. Attempt to start a call after either user blocks the other; the database must reject it. Verify only the two current DM participants can answer, join, exchange signaling, and request TURN credentials.
 
+## Server-side missed-call expiration
+
+The database runs `public.expire_pending_dm_voice_calls()` from the `pg_cron` job named `expire-pending-dm-voice-calls`, scheduled once per minute. The function only selects unanswered, ongoing DM calls whose start time is at least 45 seconds old. It locks candidate call rows with `SKIP LOCKED`, marks the pending recipient `missed`, and changes the call to `no_answer`. Answered, rejected, ended, and already completed calls are excluded. The function is not executable by `anon`, `authenticated`, or `service_role`; the job is owned by the database `postgres` role. It uses the existing call tables and is safe to run repeatedly.
+
+The minute schedule means the 45-second threshold is the earliest eligible time; the database sweep runs on the first cron tick at or after that threshold (normally within one additional minute). The caller's existing browser timer may still update the UI sooner, but the database job does not depend on either browser remaining open. Channel calls are intentionally not expired by this DM-only job. Direct DM recipient and call-history updates are restricted to the participant-checking RPCs; existing channel recipient updates remain available.
+
+Verify the schedule and recent executions in the Supabase SQL Editor:
+
+```sql
+SELECT jobid, jobname, schedule, active, username, command
+FROM cron.job
+WHERE jobname = 'expire-pending-dm-voice-calls';
+
+SELECT status, start_time, end_time, return_message
+FROM cron.job_run_details
+WHERE jobid = (
+  SELECT jobid FROM cron.job
+  WHERE jobname = 'expire-pending-dm-voice-calls'
+)
+ORDER BY start_time DESC
+LIMIT 10;
+```
+
+For an end-to-end check, use a dedicated two-account test DM: start a call, leave it unanswered, close both sessions, then wait until after 45 seconds and the next cron tick. Query that call's `call_history` row and `call_recipients` row; expect `no_answer` and `missed`, respectively. Repeat in separate test calls where the recipient answers, rejects, or a participant ends the call before the threshold; those calls must keep their completed outcome after later cron runs. On a dedicated stale test call, invoking the protected function once as the database owner should expire it; a second invocation should return zero and make no further changes. Do not invoke the sweep against production data solely for testing.
+
 ## TURN and authorization checks
 
 1. With an ongoing private channel call, request `/api/voice/turn?callId=<active-call-id>` as A/B. Verify the response contains temporary credentials for the signed-in user only. Repeat during an ongoing DM call for both DM participants.

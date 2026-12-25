@@ -352,7 +352,7 @@ export function ChatRoom() {
 
       const { error: recipientError } = await supabase.from("call_recipients").insert({ call_id: data.id, user_id: participantId });
       if (recipientError) {
-        await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", data.id).eq("status", "ongoing");
+        await supabase.rpc("end_dm_voice_call", { p_call_id: data.id });
         throw recipientError;
       }
 
