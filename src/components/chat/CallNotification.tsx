@@ -30,6 +30,10 @@ export function CallNotification({ call, onAccept, onReject, onIgnore }: CallNot
   const [audioBlocked, setAudioBlocked] = useState(false);
 
   useEffect(() => {
+    console.info("[CallNotification] Popup rendered", { scope: call.conversationId ? "dm" : "channel" });
+  }, [call.id, call.conversationId]);
+
+  useEffect(() => {
     if (!user?.id) return;
     let mounted = true;
     void supabase.from("user_settings").select("notifications").eq("user_id", user.id).maybeSingle().then(({ data }) => {
@@ -44,13 +48,26 @@ export function CallNotification({ call, onAccept, onReject, onIgnore }: CallNot
 
   useEffect(() => {
     if (!settingsReady) return;
-    if (soundsEnabled) void startRingtone(ringtone).then((started) => setAudioBlocked(!started));
-    else stopRingtone();
-    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-      new Notification("Incoming voice call", {
-        body: `${call.callerName} · ${call.conversationId ? "Direct message call" : `Channel call in #${call.channelName}`}`,
-        icon: "/favicon.ico",
-      });
+    if (soundsEnabled) void startRingtone(ringtone).then((started) => {
+      setAudioBlocked(!started);
+      console.info("[CallNotification] Ringtone playback result", { started });
+    });
+    else {
+      stopRingtone();
+      console.info("[CallNotification] Ringtone disabled by user settings");
+    }
+    if (typeof Notification !== "undefined") {
+      console.info("[CallNotification] Browser notification permission", { permission: Notification.permission });
+      if (Notification.permission === "granted") {
+        try {
+          new Notification("Incoming voice call", {
+            body: `${call.callerName} · ${call.conversationId ? "Direct message call" : `Channel call in #${call.channelName}`}`,
+            icon: "/favicon.ico",
+          });
+        } catch {
+          console.warn("[CallNotification] Desktop notification could not be created");
+        }
+      }
     }
     const vibrate = () => navigator.vibrate?.([350, 180, 350, 900]);
     vibrate();

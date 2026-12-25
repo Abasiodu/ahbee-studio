@@ -234,10 +234,16 @@ export function ChatRoom() {
 
       if (error) throw error;
 
-      const { error: recipientsError } = await supabase.rpc("create_channel_call_recipients", { p_call_id: data.id });
+      const { data: recipientCount, error: recipientsError } = await supabase.rpc("create_channel_call_recipients", { p_call_id: data.id });
       if (recipientsError) {
+        console.error("[ChatRoom] Channel call recipients could not be created", { code: recipientsError.code });
         await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", data.id).eq("status", "ongoing");
         throw recipientsError;
+      }
+      console.info("[ChatRoom] Channel call recipients created", { count: recipientCount ?? 0 });
+      if (!recipientCount) {
+        await supabase.rpc("end_channel_voice_call", { p_call_id: data.id });
+        throw new Error("There are no other eligible users to notify in this channel.");
       }
 
       setActiveCall({

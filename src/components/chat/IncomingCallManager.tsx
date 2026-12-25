@@ -49,6 +49,7 @@ export function IncomingCallManager() {
     if (!user?.id) return;
     let mounted = true;
     pendingCallIds.current.clear();
+    console.info("[IncomingCallManager] Listener starting for authenticated account");
 
     const clearIncoming = (callId: string) => {
       if (incomingRef.current?.id !== callId) return;
@@ -58,16 +59,34 @@ export function IncomingCallManager() {
     };
 
     const receiveCall = async (callId: string) => {
-      if (pendingCallIds.current.has(callId) || incomingRef.current?.id === callId || activeRef.current?.id === callId) return;
+      const shortId = callId.slice(0, 8);
+      if (pendingCallIds.current.has(callId) || incomingRef.current?.id === callId || activeRef.current?.id === callId) {
+        console.info("[IncomingCallManager] Duplicate delivery suppressed", { call: shortId });
+        return;
+      }
       pendingCallIds.current.add(callId);
       try {
-        const [{ data: call }, { data: recipient }] = await Promise.all([
+        const [{ data: call, error: callError }, { data: recipient, error: recipientError }] = await Promise.all([
           supabase.from("call_history").select("id, channel_id, direct_message_conversation_id, caller_id, started_at, status")
             .eq("id", callId).maybeSingle(),
           supabase.from("call_recipients").select("status").eq("call_id", callId).eq("user_id", user.id).maybeSingle(),
         ]);
+        if (callError || recipientError) {
+          console.warn("[IncomingCallManager] Call lookup failed", { call: shortId, callCode: callError?.code, recipientCode: recipientError?.code });
+        }
         if (!mounted || !call || recipient?.status !== "ringing" || call.status !== "ongoing"
-          || call.caller_id === user.id || (!call.channel_id && !call.direct_message_conversation_id)) return;
+          || call.caller_id === user.id || (!call.channel_id && !call.direct_message_conversation_id)) {
+          console.info("[IncomingCallManager] Call rejected before popup", {
+            call: shortId,
+            mounted,
+            callReadable: Boolean(call),
+            recipientStatus: recipient?.status ?? "missing",
+            callStatus: call?.status ?? "missing",
+            callerIsRecipient: call?.caller_id === user.id,
+            validScope: Boolean(call?.channel_id || call?.direct_message_conversation_id),
+          });
+          return;
+        }
         if (call.channel_id && Date.now() - new Date(call.started_at || Date.now()).getTime() > 45_000) {
           const { data: expired } = await supabase.rpc("expire_channel_voice_call", { p_call_id: call.id });
           if (expired) return;
@@ -79,7 +98,15 @@ export function IncomingCallManager() {
             : Promise.resolve({ data: null }),
           supabase.rpc("community_people", { ids: [call.caller_id], keyword: null }),
         ]);
-        if (!mounted || incomingRef.current || activeRef.current) return;
+        if (!mounted || incomingRef.current || activeRef.current) {
+          console.info("[IncomingCallManager] Valid invitation not opened because another call is visible", {
+            call: shortId,
+            mounted,
+            incomingVisible: Boolean(incomingRef.current),
+            activeVisible: Boolean(activeRef.current),
+          });
+          return;
+        }
         const caller = callers?.[0];
         const nextCall: IncomingCall = {
           id: call.id,
@@ -92,6 +119,10 @@ export function IncomingCallManager() {
         };
         incomingRef.current = nextCall;
         setIncomingCall(nextCall);
+        console.info("[IncomingCallManager] Incoming popup queued", {
+          call: shortId,
+          scope: call.direct_message_conversation_id ? "dm" : "channel",
+        });
       } finally {
         pendingCallIds.current.delete(callId);
       }
@@ -105,7 +136,12 @@ export function IncomingCallManager() {
         const { data, error } = await supabase.from("call_recipients").select("call_id")
           .eq("user_id", user.id).eq("status", "ringing")
           .order("created_at", { ascending: false }).range(offset, offset + pageSize - 1);
-        if (error || !data || !mounted) break;
+        if (error) {
+          console.warn("[IncomingCallManager] Reconciliation query failed", { code: error.code });
+          break;
+        }
+        if (!data || !mounted) break;
+        if (offset === 0) console.info("[IncomingCallManager] Reconciliation found ringing recipient rows", { count: data.length });
         data.forEach((row) => { void receiveCall(row.call_id); });
         if (data.length < pageSize) break;
         offset += pageSize;
@@ -122,8 +158,15 @@ export function IncomingCallManager() {
 
     const channel = supabase.channel(`chat-calls:${user.id}`);
     channel
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "call_recipients", filter: `user_id=eq.${user.id}` }, (payload: any) => { void receiveCall(payload.new.call_id); })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "call_recipients", filter: `user_id=eq.${user.id}` }, (payload: any) => {
+        console.info("[IncomingCallManager] Recipient INSERT received", { call: String(payload.new.call_id).slice(0, 8) });
+        void receiveCall(payload.new.call_id);
+      })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "call_recipients", filter: `user_id=eq.${user.id}` }, (payload: any) => {
+        console.info("[IncomingCallManager] Recipient UPDATE received", {
+          call: String(payload.new.call_id).slice(0, 8),
+          status: payload.new.status,
+        });
         if (payload.new.status !== "ringing") clearIncoming(payload.new.call_id);
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "call_history" }, (payload: any) => {
@@ -138,7 +181,10 @@ export function IncomingCallManager() {
           setActiveCall(null);
         }
       })
-      .subscribe((status) => { if (status === "SUBSCRIBED") void reconcile(); });
+      .subscribe((status) => {
+        console.info("[IncomingCallManager] Realtime subscription status", { status });
+        if (status === "SUBSCRIBED") void reconcile();
+      });
 
     const retryTimer = window.setInterval(() => { void reconcile(); }, 3000);
     const onVisible = () => { if (document.visibilityState === "visible") void reconcile(); };
