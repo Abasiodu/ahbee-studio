@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { normalizeWhatsAppUrl } from "@/lib/ad-contacts";
 import type { Advertisement, AdStatus } from "@/lib/advertisements";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,8 +12,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useToast } from "@/components/ui/use-toast";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-type Draft = Pick<Advertisement, "title" | "description" | "image_url" | "link_url" | "status" | "display_order" | "starts_at" | "expires_at">;
-const EMPTY: Draft = { title: "", description: "", image_url: "", link_url: "", status: "active", display_order: 0, starts_at: null, expires_at: null };
+type Draft = Pick<Advertisement, "title" | "description" | "image_url" | "link_url" | "whatsapp_url" | "status" | "display_order" | "starts_at" | "expires_at">;
+const EMPTY: Draft = { title: "", description: "", image_url: "", link_url: "", whatsapp_url: "", status: "active", display_order: 0, starts_at: null, expires_at: null };
 
 function localDateTime(value: string | null) {
   if (!value) return "";
@@ -22,6 +23,17 @@ function localDateTime(value: string | null) {
 
 function dateTimeValue(value: string) {
   return value ? new Date(value).toISOString() : null;
+}
+
+function isValidDestination(value: string) {
+  if (!value) return true;
+  if (value.startsWith("/") && !value.startsWith("//")) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
 }
 
 export function AdminAdvertisementManager({ userId }: { userId: string }) {
@@ -47,7 +59,7 @@ export function AdminAdvertisementManager({ userId }: { userId: string }) {
 
   const edit = (ad: Advertisement) => {
     setEditingId(ad.id);
-    setDraft({ title: ad.title, description: ad.description || "", image_url: ad.image_url || "", link_url: ad.link_url || "", status: ad.status, display_order: ad.display_order || 0, starts_at: localDateTime(ad.starts_at), expires_at: localDateTime(ad.expires_at) });
+    setDraft({ title: ad.title, description: ad.description || "", image_url: ad.image_url || "", link_url: ad.link_url || "", whatsapp_url: ad.whatsapp_url || "", status: ad.status, display_order: ad.display_order || 0, starts_at: localDateTime(ad.starts_at), expires_at: localDateTime(ad.expires_at) });
   };
 
   const uploadImage = async (file?: File) => {
@@ -70,8 +82,15 @@ export function AdminAdvertisementManager({ userId }: { userId: string }) {
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!draft.title.trim()) return;
-    if (draft.link_url && !/^https:\/\//i.test(draft.link_url) && !(draft.link_url.startsWith("/") && !draft.link_url.startsWith("//"))) {
-      toast({ title: "Use an https:// link or an internal path beginning with /", variant: "destructive" });
+    const linkUrl = draft.link_url?.trim() || "";
+    if (!isValidDestination(linkUrl)) {
+      toast({ title: "Enter a valid https:// destination or internal path beginning with /", variant: "destructive" });
+      return;
+    }
+    const whatsappInput = draft.whatsapp_url?.trim() || "";
+    const whatsappUrl = normalizeWhatsAppUrl(whatsappInput);
+    if (whatsappInput && (!whatsappUrl || !/^https:\/\/wa\.me\/\d{7,15}$/.test(whatsappUrl))) {
+      toast({ title: "Enter a valid WhatsApp phone number with its country code", description: "For example: +234 803 123 4567", variant: "destructive" });
       return;
     }
     const start = dateTimeValue(draft.starts_at || "");
@@ -81,7 +100,7 @@ export function AdminAdvertisementManager({ userId }: { userId: string }) {
       return;
     }
     setSaving(true);
-    const values = { title: draft.title.trim(), description: draft.description?.trim() || null, image_url: draft.image_url?.trim() || null, link_url: draft.link_url?.trim() || null, status: draft.status, display_order: Number(draft.display_order) || 0, starts_at: start, expires_at: expiry, updated_at: new Date().toISOString() };
+    const values = { title: draft.title.trim(), description: draft.description?.trim() || null, image_url: draft.image_url?.trim() || null, link_url: linkUrl || null, whatsapp_url: whatsappUrl, status: draft.status, display_order: Number(draft.display_order) || 0, starts_at: start, expires_at: expiry, updated_at: new Date().toISOString() };
     const query = editingId && editingId !== "new"
       ? supabase.from("advertisements").update(values).eq("id", editingId)
       : supabase.from("advertisements").insert({ ...values, user_id: userId, kind: "brand" });
@@ -139,8 +158,9 @@ export function AdminAdvertisementManager({ userId }: { userId: string }) {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="dashboard-ad-title">Headline</Label><Input id="dashboard-ad-title" value={draft.title} maxLength={120} required onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></div>
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="dashboard-ad-description">Short description</Label><Textarea id="dashboard-ad-description" value={draft.description || ""} maxLength={500} rows={3} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></div>
-            <div className="space-y-1.5 sm:col-span-2"><Label>Image</Label><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => fileRef.current?.click()}><ImagePlus className="mr-2 size-4" /> Upload image</Button><Input aria-label="Image URL" value={draft.image_url || ""} placeholder="Or paste an image URL" onChange={(event) => setDraft({ ...draft, image_url: event.target.value })} /></div><input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(event) => { void uploadImage(event.target.files?.[0]); event.currentTarget.value = ""; }} />{draft.image_url && <img src={draft.image_url} alt="Advertisement preview" className="mt-2 max-h-36 w-full rounded-lg object-cover" />}</div>
-            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="dashboard-ad-link">Destination URL (optional)</Label><Input id="dashboard-ad-link" type="text" placeholder="https://example.com or /pricing" value={draft.link_url || ""} onChange={(event) => setDraft({ ...draft, link_url: event.target.value })} /></div>
+            <div className="space-y-1.5 sm:col-span-2"><Label>Image</Label><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => fileRef.current?.click()}><ImagePlus className="mr-2 size-4" /> Upload image</Button><Input aria-label="Image URL" value={draft.image_url || ""} placeholder="Or paste an image URL" onChange={(event) => setDraft({ ...draft, image_url: event.target.value })} /></div><input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(event) => { void uploadImage(event.target.files?.[0]); event.currentTarget.value = ""; }} />{draft.image_url && <div className="mt-2 flex max-h-36 justify-center overflow-hidden rounded-lg bg-muted/20"><img src={draft.image_url} alt="Advertisement preview" className="max-h-36 max-w-full object-contain" /></div>}</div>
+            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="dashboard-ad-link">Website or landing-page URL (optional)</Label><Input id="dashboard-ad-link" type="text" inputMode="url" placeholder="https://example.com or /pricing" value={draft.link_url || ""} onChange={(event) => setDraft({ ...draft, link_url: event.target.value })} /></div>
+            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="dashboard-ad-whatsapp">Advertiser WhatsApp number (optional)</Label><Input id="dashboard-ad-whatsapp" type="tel" inputMode="tel" autoComplete="tel" placeholder="+234 803 123 4567" value={draft.whatsapp_url || ""} onChange={(event) => setDraft({ ...draft, whatsapp_url: event.target.value })} /><p className="text-xs text-muted-foreground">Include the country code; saved links are formatted as wa.me links.</p></div>
             <div className="space-y-1.5"><Label htmlFor="dashboard-ad-order">Display order</Label><Input id="dashboard-ad-order" type="number" step="1" value={draft.display_order} onChange={(event) => setDraft({ ...draft, display_order: Number(event.target.value) })} /></div>
             <div className="space-y-1.5"><Label>Status</Label><select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value as AdStatus })}><option value="active">Active</option><option value="paused">Paused</option><option value="draft">Draft</option></select></div>
             <div className="space-y-1.5"><Label htmlFor="dashboard-ad-start">Start date (optional)</Label><Input id="dashboard-ad-start" type="datetime-local" value={draft.starts_at || ""} onChange={(event) => setDraft({ ...draft, starts_at: event.target.value })} /></div>
@@ -149,7 +169,7 @@ export function AdminAdvertisementManager({ userId }: { userId: string }) {
           <div className="flex flex-wrap gap-2"><Button type="submit" disabled={saving}><Save className="mr-2 size-4" />{saving ? "Saving…" : "Save ad"}</Button><Button type="button" variant="ghost" onClick={reset}><X className="mr-2 size-4" />Cancel</Button></div>
         </form>}
         {loading ? <p className="py-4 text-sm text-muted-foreground">Loading advertisements…</p> : ads.length === 0 ? <p className="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">No advertisements have been added.</p> : <div className="space-y-2">{ads.map((ad, index) => <div key={ad.id} className="flex flex-wrap items-center gap-3 rounded-xl border p-3">
-          {ad.image_url ? <img src={ad.image_url} alt="" className="size-14 shrink-0 rounded-lg object-cover" /> : <div className="size-14 shrink-0 rounded-lg bg-orange-500/10" />}
+          {ad.image_url ? <img src={ad.image_url} alt="" className="size-14 shrink-0 rounded-lg bg-muted/20 object-contain" /> : <div className="size-14 shrink-0 rounded-lg bg-orange-500/10" />}
           <div className="min-w-0 flex-1"><p className="truncate font-medium">{ad.title}</p><p className="text-xs text-muted-foreground">Order {ad.display_order} · {ad.starts_at ? `Starts ${new Date(ad.starts_at).toLocaleString()}` : "No start date"}{ad.expires_at ? ` · Expires ${new Date(ad.expires_at).toLocaleString()}` : ""}</p></div>
           <Badge variant={ad.status === "active" ? "default" : "secondary"}>{ad.status}</Badge>
           <div className="flex flex-wrap gap-1"><Button size="icon" variant="ghost" aria-label={`Move ${ad.title} up`} disabled={index === 0} onClick={() => void move(ad, -1)}><ArrowUp className="size-4" /></Button><Button size="icon" variant="ghost" aria-label={`Move ${ad.title} down`} disabled={index === ads.length - 1} onClick={() => void move(ad, 1)}><ArrowDown className="size-4" /></Button><Button size="icon" variant="ghost" aria-label={`Edit ${ad.title}`} onClick={() => edit(ad)}><Pencil className="size-4" /></Button><Button size="sm" variant="outline" onClick={() => void toggleStatus(ad)}>{ad.status === "active" ? "Pause" : "Activate"}</Button><Button size="icon" variant="ghost" aria-label={`Delete ${ad.title}`} className="text-destructive" onClick={() => void remove(ad)}><Trash2 className="size-4" /></Button></div>

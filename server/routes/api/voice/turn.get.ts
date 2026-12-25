@@ -4,6 +4,16 @@ import { useRuntimeConfig } from "nitro/runtime-config";
 import { createError, getQuery } from "nitro/h3";
 import { verifyUserWithClient } from "../../../utils/integrations";
 
+function isValidTurnUrl(value: string) {
+  if (!/^turns?:/i.test(value)) return false;
+  try {
+    const url = new URL(`https://${value.replace(/^turns?:/i, "")}`);
+    return Boolean(url.hostname) && !url.username && !url.password && url.pathname === "/" && !url.hash;
+  } catch {
+    return false;
+  }
+}
+
 export default defineHandler(async (event) => {
   const { userId, supabase } = await verifyUserWithClient(event);
   const callId = getQuery(event).callId;
@@ -50,9 +60,9 @@ export default defineHandler(async (event) => {
 
   const config = useRuntimeConfig();
   const urls = String(config.turnUrls || "").split(",").map((value) => value.trim()).filter(Boolean);
-  const secret = String(config.turnSharedSecret || "");
+  const secret = String(config.turnSharedSecret || "").trim();
   if (!urls.length || !secret) return { iceServers: [], turnConfigured: false };
-  if (urls.some((url) => !/^turns?:[^\s,]+$/i.test(url))) {
+  if (urls.some((url) => !isValidTurnUrl(url))) {
     throw createError({ statusCode: 503, statusMessage: "TURN service configuration is invalid." });
   }
 

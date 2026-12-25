@@ -1,13 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Megaphone } from "lucide-react";
 import { listActiveAds } from "@/lib/advertisements";
+import { normalizeWhatsAppUrl } from "@/lib/ad-contacts";
 import type { AdItem } from "@/components/ad-card";
 import { Button } from "@/components/ui/button";
 
 function safeDestination(value?: string | null) {
   if (!value) return null;
   if (value.startsWith("/") && !value.startsWith("//")) return value;
-  return /^https:\/\//i.test(value) ? value : null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeWhatsAppDestination(value?: string | null) {
+  const normalized = normalizeWhatsAppUrl(value);
+  if (!normalized) return null;
+  if (/^https:\/\/wa\.me\/\d{7,15}$/.test(normalized)) return normalized;
+  try {
+    const url = new URL(normalized);
+    return url.protocol === "https:" && url.hostname === "chat.whatsapp.com" && url.pathname.length > 1 ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 export function DashboardAdCarousel() {
@@ -40,13 +58,16 @@ export function DashboardAdCarousel() {
   const current = ads[index];
   const destination = safeDestination(current.link_url);
   const external = Boolean(destination?.startsWith("https://"));
+  const whatsapp = safeWhatsAppDestination(current.whatsapp_url);
   const move = (direction: -1 | 1) => setIndex((currentIndex) => (currentIndex + direction + ads.length) % ads.length);
   const content = (
     <>
       {current.image_url ? (
-        <img src={current.image_url} alt="" className="aspect-[16/6] max-h-52 w-full rounded-xl object-cover sm:aspect-[16/5] sm:max-h-60" loading="lazy" />
+        <div className="flex w-full justify-center overflow-hidden rounded-xl bg-muted/20 p-1 sm:p-2">
+          <img src={current.image_url} alt="" className="block h-auto max-h-[min(60vh,28rem)] w-auto max-w-full object-contain" loading="lazy" />
+        </div>
       ) : (
-        <div className="flex aspect-[16/5] max-h-52 w-full items-center justify-center rounded-xl bg-orange-500/10 text-orange-600 sm:max-h-60"><Megaphone className="size-10" /></div>
+        <div className="flex min-h-32 w-full items-center justify-center rounded-xl bg-orange-500/10 text-orange-600"><Megaphone className="size-10" /></div>
       )}
       <div className="mt-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -70,6 +91,7 @@ export function DashboardAdCarousel() {
       <div className="relative">
         <div key={current.id} className="animate-in fade-in duration-300" aria-live="polite">
           {destination ? <a href={destination} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer sponsored" : undefined} className="block rounded-xl outline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-600">{content}</a> : content}
+          {whatsapp && <div className="mt-3"><a href={whatsapp} target="_blank" rel="noopener noreferrer sponsored" className="inline-flex min-h-10 items-center justify-center rounded-full bg-[#25D366] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1eb856] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168a43]">Chat with advertiser on WhatsApp</a></div>}
         </div>
         {ads.length > 1 && <>
           <Button type="button" variant="secondary" size="icon" aria-label="Previous advertisement" onClick={() => move(-1)} className="absolute left-2 top-1/3 size-9 rounded-full bg-background/95 shadow-md"><ArrowLeft className="size-4" /></Button>
