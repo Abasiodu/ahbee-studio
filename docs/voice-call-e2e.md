@@ -1,6 +1,6 @@
 # Ahbee AI voice-call end-to-end verification
 
-This is a manual verification plan, not a record of tests already run. Production two-way-audio verification is still blocked on a configured TURN service and access to separate authenticated test accounts.
+This is a manual verification plan, not a record of tests already run. Production two-way-audio verification is still blocked on a configured TURN service and access to separate authenticated test accounts. For TURN provisioning and Vercel setup, see [Set up TURN for Ahbee AI voice calls](./voice-turn-setup.md).
 
 ## Required setup
 
