@@ -57,7 +57,18 @@ export function CallsSection({ isAdmin, onStartCall, onJoinCall }: CallsSectionP
   const [roomsLoading, setRoomsLoading] = useState(false);
   const [startDialogOpen, setStartDialogOpen] = useState(false);
   const [selectedChannel, setSelectedChannel] = useState<string | null>(null);
+  const [historyCleared, setHistoryCleared] = useState(false);
   const loadVersion = useRef(0);
+
+  useEffect(() => {
+    setHistoryCleared(user?.id ? sessionStorage.getItem(`call-history-cleared:${user.id}`) === "true" : false);
+  }, [user?.id]);
+
+  const clearHistoryFromView = () => {
+    if (!user?.id) return;
+    sessionStorage.setItem(`call-history-cleared:${user.id}`, "true");
+    setHistoryCleared(true);
+  };
 
   const loadCalls = useCallback(async () => {
     if (!user?.id) return;
@@ -225,13 +236,17 @@ export function CallsSection({ isAdmin, onStartCall, onJoinCall }: CallsSectionP
             View and manage your voice call history.
           </p>
         </div>
-        {isAdmin && (
-          <Button onClick={handleStartCall} className="lg:ml-auto">
-            <Phone className="h-4 w-4 mr-2" /> Start Call
-          </Button>
-        )}
+        <div className="flex items-center gap-2 lg:ml-auto">
+          {!historyCleared && calls.length > 0 && <Button type="button" variant="outline" onClick={clearHistoryFromView}>Clear from view</Button>}
+          {isAdmin && (
+            <Button onClick={handleStartCall}>
+              <Phone className="h-4 w-4 mr-2" /> Start Call
+            </Button>
+          )}
+        </div>
       </div>
 
+      {!historyCleared && <>
       {/* Quick stats */}
       <div className="grid gap-3 sm:grid-cols-3">
         <Card className="p-4">
@@ -354,6 +369,8 @@ export function CallsSection({ isAdmin, onStartCall, onJoinCall }: CallsSectionP
           </div>
         )}
       </div>
+      </>}
+      {historyCleared && <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Call history cleared for this browser session. Your call records have not been deleted.</p>}
 
       {/* Start call dialog (admin only) */}
       <Dialog open={startDialogOpen} onOpenChange={setStartDialogOpen}>
