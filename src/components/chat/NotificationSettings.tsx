@@ -58,7 +58,7 @@ export function NotificationSettings() {
         ...DEFAULT_PREFS,
         ...stored,
         call_sounds_enabled: typeof stored.call_sounds_enabled === "boolean" ? stored.call_sounds_enabled : DEFAULT_PREFS.call_sounds_enabled,
-        call_ringtone: typeof stored.call_ringtone === "string" ? stored.call_ringtone : DEFAULT_PREFS.call_ringtone,
+        call_ringtone: ["classic", "gentle", "bright"].includes(String(stored.call_ringtone)) ? String(stored.call_ringtone) : DEFAULT_PREFS.call_ringtone,
       } as ChatNotificationPrefs);
     } catch {
       // Use defaults
@@ -111,6 +111,14 @@ export function NotificationSettings() {
 
   const togglePref = (key: keyof ChatNotificationPrefs, value: boolean) => {
     updatePrefs({ [key]: value });
+  };
+
+  const previewSelectedRingtone = async () => {
+    try {
+      await previewRingtone(prefs.call_ringtone);
+    } catch {
+      toast({ title: "Could not play ringtone", description: "Tap Preview again to allow audio playback in this browser.", variant: "destructive" });
+    }
   };
 
   const requestBrowserPermission = async () => {
@@ -253,7 +261,7 @@ export function NotificationSettings() {
                       <SelectItem value="bright">Bright ring</SelectItem>
                     </SelectContent>
                   </Select>
-                  <Button type="button" size="sm" variant="outline" disabled={!prefs.call_sounds_enabled} onClick={() => void previewRingtone(prefs.call_ringtone)}>
+                  <Button type="button" size="sm" variant="outline" disabled={!prefs.call_sounds_enabled} onClick={() => void previewSelectedRingtone()}>
                     <Play className="mr-1 h-3.5 w-3.5" /> Preview
                   </Button>
                 </div>

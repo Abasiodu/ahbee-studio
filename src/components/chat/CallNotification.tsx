@@ -25,6 +25,7 @@ export function CallNotification({ call, onAccept, onReject, onIgnore }: CallNot
   const { user } = useAuth();
   const [ringtone, setRingtone] = useState("classic");
   const [soundsEnabled, setSoundsEnabled] = useState(true);
+  const [settingsReady, setSettingsReady] = useState(false);
   const [audioBlocked, setAudioBlocked] = useState(false);
 
   useEffect(() => {
@@ -33,13 +34,14 @@ export function CallNotification({ call, onAccept, onReject, onIgnore }: CallNot
     void supabase.from("user_settings").select("notifications").eq("user_id", user.id).maybeSingle().then(({ data }) => {
       if (!mounted) return;
       const preferences = data?.notifications as Record<string, unknown> | null;
-      setRingtone(typeof preferences?.call_ringtone === "string" ? preferences.call_ringtone : "classic");
+      setRingtone(["classic", "gentle", "bright"].includes(String(preferences?.call_ringtone)) ? String(preferences?.call_ringtone) : "classic");
       setSoundsEnabled(preferences?.notifications_enabled !== false && preferences?.incoming_voice_calls !== false && preferences?.call_sounds_enabled !== false);
-    });
+    }, () => { if (mounted) setSettingsReady(true); });
     return () => { mounted = false; };
   }, [user?.id]);
 
   useEffect(() => {
+    if (!settingsReady) return;
     if (soundsEnabled) void startRingtone(ringtone).then((started) => setAudioBlocked(!started));
     else stopRingtone();
     if (typeof Notification !== "undefined" && Notification.permission === "granted") {
@@ -56,7 +58,7 @@ export function CallNotification({ call, onAccept, onReject, onIgnore }: CallNot
       navigator.vibrate?.(0);
       stopRingtone();
     };
-  }, [call.id, call.callerName, call.channelName, ringtone, soundsEnabled]);
+  }, [call.id, call.callerName, call.channelName, ringtone, soundsEnabled, settingsReady]);
 
   const enableAudio = async () => {
     const started = await startRingtone(ringtone);

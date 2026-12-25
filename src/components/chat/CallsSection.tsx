@@ -47,7 +47,7 @@ type CallsSectionProps = {
   onJoinCall: (call: CallRecord) => void;
 };
 
-export function CallsSection({ isAdmin, onStartCall }: CallsSectionProps) {
+export function CallsSection({ isAdmin, onStartCall, onJoinCall }: CallsSectionProps) {
   const { user } = useAuth();
   const { toast } = useToast();
   const [calls, setCalls] = useState<CallRecord[]>([]);
@@ -76,7 +76,7 @@ export function CallsSection({ isAdmin, onStartCall }: CallsSectionProps) {
         channel_id: row.channel_id,
         caller_id: row.caller_id,
         call_type: row.call_type,
-        status: recipientStatus.get(row.id) === "missed" ? "missed" : recipientStatus.get(row.id) === "rejected" ? "rejected" : row.status,
+        status: row.status === "ongoing" ? "ongoing" : recipientStatus.get(row.id) === "missed" ? "missed" : recipientStatus.get(row.id) === "rejected" ? "rejected" : row.status,
         started_at: row.started_at,
         ended_at: row.ended_at,
         duration_seconds: row.duration_seconds ?? 0,

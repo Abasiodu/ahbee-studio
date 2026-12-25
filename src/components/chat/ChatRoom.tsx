@@ -165,6 +165,16 @@ export function ChatRoom() {
         filter: `user_id=eq.${user.id}`,
       }, (payload: any) => { void receiveCall(payload.new.call_id); })
       .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "call_recipients",
+        filter: `user_id=eq.${user.id}`,
+      }, (payload: any) => {
+        if (payload.new.status === "ringing") return;
+        stopRingtone();
+        setIncomingCall((current) => current?.id === payload.new.call_id ? null : current);
+      })
+      .on("postgres_changes", {
         event: "INSERT",
         schema: "public",
         table: "notifications",
@@ -187,6 +197,7 @@ export function ChatRoom() {
         if (!active || ended.status === "ongoing") return;
         stopRingtone();
         setIncomingCall((current) => current?.id === ended.id ? null : current);
+        setActiveCall((current) => current?.id === ended.id ? null : current);
         await supabase.from("call_recipients").update({ status: "missed", updated_at: new Date().toISOString() })
           .eq("call_id", ended.id).eq("user_id", user.id).eq("status", "ringing");
       })
@@ -458,7 +469,7 @@ export function ChatRoom() {
       {/* Active call header bar */}
       {activeCall && activeCall.channelId && (
         <div className="fixed bottom-4 right-4 z-50 w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-border bg-background p-3 shadow-xl">
-          <VoiceCall scope="room" id={activeCall.channelId} launchMode={activeCall.launchMode} />
+          <VoiceCall scope="room" id={activeCall.channelId} callId={activeCall.id} launchMode={activeCall.launchMode} />
           <Button className="mt-2 w-full" size="sm" variant="ghost" onClick={() => setActiveCall(null)}>Close call controls</Button>
         </div>
       )}
@@ -482,9 +493,12 @@ export function ChatRoom() {
               size="sm"
               variant="ghost"
               onClick={async () => {
-                await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", activeCall.id);
+                if (isAdmin) {
+                  await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", activeCall.id);
+                }
                 setActiveCall(null);
               }}
+              aria-label={isAdmin ? "End call" : "Leave call"}
               className="text-white hover:bg-white/20"
             >
               <PhoneOff className="h-4 w-4" />

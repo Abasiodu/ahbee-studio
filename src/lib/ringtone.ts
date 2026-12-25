@@ -3,6 +3,7 @@ type RingtoneName = "classic" | "gentle" | "bright";
 let context: AudioContext | null = null;
 let activeNodes: OscillatorNode[] = [];
 let loopTimer: number | undefined;
+let playbackVersion = 0;
 
 const patterns: Record<RingtoneName, { frequencies: number[]; duration: number; gap: number }> = {
   classic: { frequencies: [440, 480], duration: 0.42, gap: 0.18 },
@@ -48,16 +49,21 @@ export async function unlockRingtoneAudio() {
 
 export async function previewRingtone(name: string) {
   stopRingtone();
+  const version = playbackVersion;
   await unlockRingtoneAudio();
-  playBurst(name as RingtoneName);
+  if (version === playbackVersion) playBurst(name as RingtoneName);
 }
 
 export async function startRingtone(name: string) {
   stopRingtone();
+  const version = playbackVersion;
   try {
     await unlockRingtoneAudio();
+    if (version !== playbackVersion) return false;
     playBurst(name as RingtoneName);
-    loopTimer = window.setInterval(() => playBurst(name as RingtoneName), 2300);
+    loopTimer = window.setInterval(() => {
+      if (version === playbackVersion) playBurst(name as RingtoneName);
+    }, 2300);
     return true;
   } catch {
     return false;
@@ -65,6 +71,7 @@ export async function startRingtone(name: string) {
 }
 
 export function stopRingtone() {
+  playbackVersion += 1;
   if (loopTimer !== undefined) window.clearInterval(loopTimer);
   loopTimer = undefined;
   activeNodes.forEach((node) => {

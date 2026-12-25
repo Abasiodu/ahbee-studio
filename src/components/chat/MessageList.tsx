@@ -143,9 +143,11 @@ export function MessageList({ roomId }: { roomId: string }) {
           </Button>
         </div>
       )}
-      <div className="border-t p-3">
-        <VoiceCall key={joinAttempt ? `${roomId}:${joinAttempt}` : roomId} scope="room" id={roomId} launchMode={joinAttempt ? "incoming" : undefined} />
-      </div>
+      {ongoingCall && joinAttempt > 0 && (
+        <div className="border-t p-3">
+          <VoiceCall key={`${roomId}:${ongoingCall.id}:${joinAttempt}`} scope="room" id={roomId} callId={ongoingCall.id} launchMode="incoming" />
+        </div>
+      )}
       <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
         {loading && !messages.length && <p>Loading messages…</p>}
         {!query && !loading && !messages.length && !error && <p className="text-muted-foreground">No messages yet. Start the conversation.</p>}
