@@ -13,7 +13,7 @@ import { Phone, Share2 } from "lucide-react";
 
 type OngoingCall = { id: string; started_at: string; channel_name?: string | null };
 
-export function MessageList({ roomId, onJoinCall }: { roomId: string; onJoinCall: (call: OngoingCall) => void }) {
+export function MessageList({ roomId, onJoinCall }: { roomId: string; onJoinCall?: (call: OngoingCall) => void }) {
   const { user } = useAuth();
   const { messages, loading, error, sendMessage, toggleReaction, loadMore, hasMore, refresh } = useChat(roomId);
   const [reply, setReply] = useState<ChatMessage>();
@@ -114,7 +114,7 @@ export function MessageList({ roomId, onJoinCall }: { roomId: string; onJoinCall
         </form>
         {!!pinned.data?.length && <details className="rounded-md bg-muted px-3 py-2 text-sm"><summary>Pinned messages ({pinned.data.length})</summary><ul className="mt-2 space-y-2">{pinned.data.map((item) => <li className="break-words" key={item.id}>{item.announcement ? "Announcement: " : ""}{item.content || "Attachment"}</li>)}</ul></details>}
       </header>
-      {ongoingCall && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-orange-500/20 bg-orange-500/10 px-3 py-3 sm:px-4"><div className="min-w-0"><p className="text-sm font-semibold text-orange-800">Voice call ongoing · #{channel.data?.name || "Channel"}</p><p className="text-xs text-muted-foreground">Started {new Date(ongoingCall.started_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p></div><Button size="sm" onClick={() => onJoinCall({ ...ongoingCall, channel_name: channel.data?.name })}><Phone className="mr-2 size-4" /> Join call</Button></div>}
+      {ongoingCall && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-orange-500/20 bg-orange-500/10 px-3 py-3 sm:px-4"><div className="min-w-0"><p className="text-sm font-semibold text-orange-800">Voice call ongoing · #{channel.data?.name || "Channel"}</p><p className="text-xs text-muted-foreground">Started {new Date(ongoingCall.started_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p></div><Button size="sm" disabled={!onJoinCall} onClick={() => onJoinCall?.({ ...ongoingCall, channel_name: channel.data?.name })}><Phone className="mr-2 size-4" /> Join call</Button></div>}
       <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
         {loading && !messages.length && <p>Loading messages…</p>}
         {!query && !loading && !messages.length && !error && <p className="text-muted-foreground">No messages yet. Start the conversation.</p>}

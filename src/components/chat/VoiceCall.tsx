@@ -26,11 +26,12 @@ type Signal = {
 };
 
 type Participant = { userId: string; name: string };
-const ICE_SERVERS: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
+const STUN_SERVERS: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
 
 export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMode }: VoiceCallProps) {
   const { user, profile } = useAuth();
   const localStreamRef = useRef<MediaStream | null>(null);
+  const iceServersRef = useRef<RTCIceServer[]>(STUN_SERVERS);
   const peersRef = useRef(new Map<string, RTCPeerConnection>());
   const pendingIceRef = useRef(new Map<string, RTCIceCandidateInit[]>());
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -39,8 +40,10 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [muted, setMuted] = useState(false);
   const [speakerEnabled, setSpeakerEnabled] = useState(true);
+  const [audioNeedsGesture, setAudioNeedsGesture] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [status, setStatus] = useState("Requesting microphone…");
+  const [turnWarning, setTurnWarning] = useState(false);
   const [admin, setAdmin] = useState(false);
   const [left, setLeft] = useState(false);
   const userId = user?.id;
@@ -75,7 +78,7 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
   const createPeer = useCallback((remoteId: string) => {
     const existing = peersRef.current.get(remoteId);
     if (existing && existing.signalingState !== "closed") return existing;
-    const peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const peer = new RTCPeerConnection({ iceServers: iceServersRef.current });
     peersRef.current.set(remoteId, peer);
     localStreamRef.current?.getTracks().forEach((track) => peer.addTrack(track, localStreamRef.current!));
     peer.onicecandidate = (event) => {
@@ -158,6 +161,31 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
         setStatus("This browser does not support voice calls");
         return;
       }
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        setStatus("Sign in again to join this call");
+        return;
+      }
+      let iceServers = STUN_SERVERS;
+      try {
+        const response = await fetch(`/api/voice/turn?callId=${encodeURIComponent(callId)}`, {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+        if (response.status === 403 || response.status === 404) {
+          setStatus("This call has ended or you are not a channel member");
+          return;
+        }
+        if (response.ok) {
+          const config = await response.json() as { iceServers?: RTCIceServer[]; turnConfigured?: boolean };
+          if (config.turnConfigured && config.iceServers?.length) iceServers = [...STUN_SERVERS, ...config.iceServers];
+          else setTurnWarning(true);
+        } else {
+          setTurnWarning(true);
+        }
+      } catch {
+        setTurnWarning(true);
+      }
+      iceServersRef.current = iceServers;
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
         if (cancelled) {
@@ -200,8 +228,8 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
         });
 
       stateChannel = supabase.channel(`voice-call-state:${callId}`);
-      stateChannel.on("postgres_changes", { event: "UPDATE", schema: "public", table: "call_history", filter: `id=eq.${callId}` }, (payload: any) => {
-        if (payload.new.status !== "ongoing") setLeft(true);
+      stateChannel.on("postgres_changes", { event: "*", schema: "public", table: "call_history", filter: `id=eq.${callId}` }, (payload: any) => {
+        if (payload.eventType === "DELETE" || payload.new?.status !== "ongoing") setLeft(true);
       }).subscribe();
     };
 
@@ -248,7 +276,7 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
 
   const leaveCall = async () => {
     if (admin && callId) {
-      await sendSignal({ kind: "end" });
+      try { await sendSignal({ kind: "end" }); } catch { setStatus("Ending call…"); }
       const { error } = await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString(), duration_seconds: elapsed }).eq("id", callId).eq("status", "ongoing");
       if (error) setStatus("Could not end the call for everyone");
       if (!error) setLeft(true);
@@ -256,6 +284,12 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
       if (userId) await sendSignal({ kind: "leave" });
       setLeft(true);
     }
+  };
+
+  const enableRemoteAudio = async () => {
+    setSpeakerEnabled(true);
+    const results = await Promise.all([...remoteAudioRefs.current.values()].map((audio) => audio.play().then(() => true).catch(() => false)));
+    setAudioNeedsGesture(results.some((result) => !result));
   };
 
   const toggleMute = () => {
@@ -287,19 +321,21 @@ export function VoiceCall({ scope, id, callId, channelName, startedAt, launchMod
           remoteAudioRefs.current.set(remoteId, element);
           if (element.srcObject !== stream) element.srcObject = stream;
           element.muted = !speakerEnabled;
+          void element.play().then(() => setAudioNeedsGesture(false)).catch(() => setAudioNeedsGesture(true));
         }} />
       ))}
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant={muted ? "destructive" : "outline"} disabled={left || !localStreamRef.current} onClick={toggleMute}>
           {muted ? <MicOff className="mr-2 h-4 w-4" /> : <Mic className="mr-2 h-4 w-4" />}{muted ? "Unmute" : "Mute"}
         </Button>
-        <Button size="sm" variant="outline" disabled={!Object.keys(remoteStreams).length} onClick={() => setSpeakerEnabled((enabled) => !enabled)}>
-          {speakerEnabled ? <Volume2 className="mr-2 h-4 w-4" /> : <VolumeX className="mr-2 h-4 w-4" />}{speakerEnabled ? "Speaker on" : "Speaker off"}
+        <Button size="sm" variant="outline" disabled={!Object.keys(remoteStreams).length} onClick={() => audioNeedsGesture ? void enableRemoteAudio() : setSpeakerEnabled((enabled) => !enabled)}>
+          {speakerEnabled ? <Volume2 className="mr-2 h-4 w-4" /> : <VolumeX className="mr-2 h-4 w-4" />}{audioNeedsGesture ? "Tap to enable audio" : speakerEnabled ? "Speaker on" : "Speaker off"}
         </Button>
         <Button size="sm" variant="destructive" disabled={left} onClick={() => void leaveCall()}>
           <PhoneOff className="mr-2 h-4 w-4" />{admin ? "End for everyone" : "Leave call"}
         </Button>
       </div>
+      {turnWarning && <p className="text-xs text-amber-800">No TURN relay is configured. Some networks may block direct audio; configure TURN_URLS and TURN_SHARED_SECRET on the server for reliable connectivity.</p>}
       {status === "Reconnecting…" || status.startsWith("Connection interrupted") ? <p role="status" className="text-xs text-orange-800">WebRTC is attempting to restore the connection. Check your network and microphone permissions if this continues.</p> : null}
     </section>
   );

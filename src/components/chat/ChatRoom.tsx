@@ -282,7 +282,10 @@ export function ChatRoom() {
       if (error) throw error;
 
       const { error: recipientsError } = await supabase.rpc("create_channel_call_recipients", { p_call_id: data.id });
-      if (recipientsError) throw recipientsError;
+      if (recipientsError) {
+        await supabase.from("call_history").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", data.id).eq("status", "ongoing");
+        throw recipientsError;
+      }
 
       setActiveCall({
         id: data.id,
