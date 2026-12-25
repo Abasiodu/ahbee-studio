@@ -1,87 +1,65 @@
-# Set up TURN for Ahbee AI voice calls
+# TURN setup for Ahbee AI voice calls
 
-## Important: browser-visible temporary credentials
+Ahbee AI uses Turnix to request temporary WebRTC ICE credentials from the server-side `/api/voice/turn` endpoint. See the [Turnix ICE credentials API](https://turnix.io/docs/api-reference/credentials) and [authentication documentation](https://turnix.io/docs/api-reference/authentication).
 
-`NITRO_TURN_SHARED_SECRET` is read by the Nitro server and is never included in the client bundle. The server uses it to create a short-lived TURN username and password for an authorized, active call.
+## Vercel configuration
 
-The current direct WebRTC implementation then sends those temporary credentials in the authenticated `/api/voice/turn` response so the browser can pass them to `RTCPeerConnection`. They are therefore visible to that signed-in caller in browser developer tools and to the browser itself. That is necessary for a browser to authenticate directly to a TURN server. The permanent shared secret is not sent to the browser, but the stricter requirement “do not expose generated TURN credentials in browser responses” cannot be met by this direct-browser TURN design. Do not configure TURN if that stricter requirement is mandatory; a different media architecture would be needed.
-
-## What to obtain
-
-This app expects a coturn-compatible service using TURN REST shared-secret authentication. The straightforward option is a small, always-on VPS (for example, a DigitalOcean Droplet) running coturn. Vercel hosts the app/API but is not a TURN server and cannot replace the VPS for UDP media relay.
-
-Obtain or configure:
-
-1. A VPS with a public, stable IPv4 address and firewall controls.
-2. A domain or subdomain such as `turn.example.com`, with an A record pointing to that public IP.
-3. A TLS certificate whose name matches that domain. A certificate from Let's Encrypt is suitable.
-4. A high-entropy shared secret for coturn REST authentication. Configure the same value in coturn and Vercel. Keep it out of source code, `VITE_*` variables, public settings, and logs.
-5. The TURN URLs for that host. With the ports below, the app format is:
-
-   ```text
-   turn:turn.example.com:3478?transport=udp,turns:turn.example.com:5349?transport=tcp
-   ```
-
-   The current server code splits `NITRO_TURN_URLS` on commas and returns the resulting URL list as one `RTCIceServer` entry.
-
-## Configure coturn and the network
-
-Set coturn to use REST shared-secret authentication (`use-auth-secret`) and set `static-auth-secret` to the shared secret from step 4. Also configure the public realm, the server's external IP, the certificate and private-key paths, and a fixed relay port range. For example, the relevant coturn settings could look like this (replace all example values and paths):
+Add this server environment variable to the Ahbee AI Vercel project and redeploy:
 
 ```text
-realm=turn.example.com
-listening-port=3478
-tls-listening-port=5349
-use-auth-secret
-static-auth-secret=<same secret configured in Vercel>
-external-ip=<VPS public IPv4>
-min-port=49160
-max-port=49200
-cert=/etc/letsencrypt/live/turn.example.com/fullchain.pem
-pkey=/etc/letsencrypt/live/turn.example.com/privkey.pem
+TURNIX_API_TOKEN=<your Turnix API token>
 ```
 
-Open these ports in **both** the VPS provider firewall and the operating-system firewall:
+Do not use a `VITE_` prefix or put the token in client code. The server sends it as a Bearer token to `https://turnix.io/api/v1/credentials/ice` with `{ "ttl": 3600 }`. Only validated temporary `iceServers` are returned to an authenticated, authorized call participant. The browser needs those temporary usernames and credentials to configure WebRTC; the long-lived Turnix API token is never returned.
 
-- UDP 3478 for the configured `turn:` URL.
-- TCP 5349 for the configured TLS `turns:` URL.
-- UDP 49160–49200 for relayed media, matching `min-port` and `max-port` above.
+The endpoint preserves the existing ongoing-call, channel-membership, DM-participant, block, and rate-limit checks. Turnix requests time out after 10 seconds. Missing configuration, provider errors, and invalid ICE responses do not produce a successful Turnix result.
 
-Keep coturn and the certificate renewed and monitored. If your VPS is behind NAT, use coturn's documented public/private `external-ip` format for that provider instead of guessing the mapping.
+## Legacy coturn fallback
 
-## Add the values in Vercel
+Until Turnix has been confirmed with a real relay call, the existing coturn shared-secret fallback remains available. It uses the optional server-side `NITRO_TURN_URLS` and `NITRO_TURN_SHARED_SECRET` settings. Remove those only after Turnix has been verified. No database changes are required for Turnix.
 
-1. Open the Ahbee AI project in Vercel.
-2. Go to **Settings → Environment Variables**.
-3. Add `NITRO_TURN_URLS` with the comma-separated TURN URLs, for example:
+## Verification
 
-   ```text
-   turn:turn.example.com:3478?transport=udp,turns:turn.example.com:5349?transport=tcp
-   ```
+A successful API response and valid ICE server data confirm credential retrieval, not that media is using a relay. Confirm a real call and inspect WebRTC candidate-pair statistics to verify a `relay` candidate was selected. The Turnix API token must not appear in browser network responses or logs.
 
-4. Add `NITRO_TURN_SHARED_SECRET` with the exact coturn `static-auth-secret` value. Do not add a `VITE_` prefix.
-5. Select the environments where calls should work (Production; Preview too if you will test preview deployments), save, and create a fresh deployment so Nitro receives the values.
+For the existing two-account call test plan, see [voice-call-e2e.md](./voice-call-e2e.md). Real relay connectivity has not been claimed until tested with a real call and a network that requires TURN.
 
-Do not add these values to frontend/public environment settings or commit them to the repository. The TURN URLs are not credentials, but the shared secret is sensitive.
+For comparison, Ahbee AI's legacy coturn-style credentials use the shared-secret REST mechanism. Keep that fallback only as long as required; it should not be confused with Turnix's API-token credential flow.
 
-## How Ahbee AI creates credentials
+## Temporary credential visibility
 
-For an authenticated user requesting TURN settings for an ongoing call they are allowed to join, the server creates:
+WebRTC browsers must receive temporary TURN usernames and credentials to authenticate to a TURN server. Those temporary values are visible to the authorized browser. The permanent Turnix API token remains server-only.
 
-- Username: `<expiry-unix-seconds>:<authenticated-user-id>`
-- Password: Base64-encoded HMAC-SHA1 of that username, keyed by `NITRO_TURN_SHARED_SECRET`
-- Expiration: one hour after issuance
+## Calling behavior
 
-This matches coturn's REST shared-secret mechanism. The client uses the returned short-lived values with the WebRTC ICE server list alongside the existing Google STUN server. The API does not log the shared secret or generated credential. The short-lived credential is still browser-visible as explained above.
+DM calls and channel calls retain the existing Supabase authorization, signaling, incoming-call notifications, ringtone preferences, and admin controls. The client requests fresh TURN credentials immediately before creating each new peer connection and uses valid returned ICE server entries alongside the existing Google STUN server. If valid TURN credentials cannot be obtained, the current warning remains visible and the call may still attempt direct STUN connectivity.
 
-## Local two-user testing
+Turnix operation and relay selection must be verified with an authorized real call; this document does not claim that a relay call has passed.
 
-Local two-user testing is feasible if the app is running, Supabase is reachable, and you have two separate confirmed test accounts with an existing two-person DM or access to the same channel. Use two isolated browser contexts/profiles or separate devices so each has its own Supabase session. On localhost, browsers generally permit microphone access; on other origins use HTTPS. Grant microphone permission in both sessions and use headphones.
+## Local and browser testing
 
-A local call may connect through STUN without TURN, so that only tests direct connectivity. To test TURN, configure the Nitro server process with the same server-only `NITRO_TURN_URLS` and `NITRO_TURN_SHARED_SECRET` values and test across networks that require relay. Never put the shared secret in React code or a `VITE_*` variable. Verify a successful call and the selected relay path in browser WebRTC diagnostics; do not copy temporary credentials into reports or logs.
+An opt-in two-account Playwright DM smoke test is in `e2e-tests/voice-call.spec.ts`. It requires the test credentials listed in `docs/voice-call-e2e.md` and checks signaling/audio packet exchange, mute, and ending. It does not by itself prove that Turnix relay candidates were selected. Use separate authorized accounts and a restrictive network for relay verification, then inspect WebRTC candidate-pair stats without copying temporary credentials into logs or reports.
 
-An opt-in two-account Playwright DM smoke test is in `e2e-tests/voice-call.spec.ts`. It requires two separate confirmed accounts and an existing two-person DM, configured with `DYAD_VOICE_CALLER_EMAIL`, `DYAD_VOICE_CALLER_PASSWORD`, `DYAD_VOICE_CALLEE_EMAIL`, `DYAD_VOICE_CALLEE_PASSWORD`, and `DYAD_VOICE_CALLEE_USERNAME`. See `docs/voice-call-e2e.md` for its scope and the manual channel, rejection/missed, authorization, TURN-expiry, and browser-compatibility checks.
+The Vercel variable must be available to the Nitro server in the deployment environment being tested. Never expose it in frontend environment variables or commit it to the repository.
 
-## Current implementation boundary
+## Legacy coturn configuration details
 
-Channel calls retain the existing Supabase Realtime signaling and WebRTC mesh path. Direct Message calls now use that path too, with a persistent call record, a two-user recipient row, current two-person membership checks, block checks, and answer/reject/missed/end transitions. TURN credentials are only added when the Nitro server has TURN URLs and the shared secret; otherwise a call can attempt STUN-only connectivity. Neither the automated smoke test nor a real-device two-way audio run has been executed in this audit, so production audio connectivity remains unverified.
+The optional fallback requires a coturn-compatible service using REST shared-secret authentication, `NITRO_TURN_URLS`, and the matching `NITRO_TURN_SHARED_SECRET`. Those settings are not required for Turnix when its credential API is operating. Remove the fallback configuration only after Turnix has been proven with a real relay call.
+
+The direct WebRTC implementation returns temporary credentials to the authorized browser. That is required for browser-to-TURN authentication; the permanent provider token and coturn shared secret remain server-only.
+
+## Test prerequisites
+
+For real call verification, use two separate confirmed accounts, an existing two-person DM or channel membership, HTTPS (or localhost), microphone permission, and independent audio endpoints. To verify relay use rather than direct connectivity, test on networks that require TURN and confirm the selected candidate pair is relayed. Do not mark the integration as working based only on a successful credentials response.
+
+The optional previous coturn variables are server-only and remain supported as fallback until Turnix is verified. No new database tables or signaling paths are part of this integration.
+
+## Turnix API contract used by the endpoint
+
+- `POST https://turnix.io/api/v1/credentials/ice`
+- `Authorization: Bearer <TURNIX_API_TOKEN>`
+- JSON body `{ "ttl": 3600 }`
+- Response must contain an `iceServers` array with at least one valid TURN URL and its temporary username and credential. STUN entries may also be returned.
+
+The endpoint validates this shape before marking TURN configured. If the response is malformed or the provider fails, it attempts the existing coturn fallback; if neither source provides valid credentials, the client keeps the warning visible.
+

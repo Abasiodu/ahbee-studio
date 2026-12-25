@@ -4,14 +4,48 @@ import { useRuntimeConfig } from "nitro/runtime-config";
 import { createError, getQuery } from "nitro/h3";
 import { verifyUserWithClient } from "../../../utils/integrations";
 
-function isValidTurnUrl(value: string) {
-  if (!/^turns?:/i.test(value)) return false;
+type IceServer = {
+  urls: string | string[];
+  username?: string;
+  credential?: string;
+};
+
+function isValidIceUrl(value: string) {
+  if (!/^(stun|stuns|turn|turns):/i.test(value)) return false;
   try {
-    const url = new URL(`https://${value.replace(/^turns?:/i, "")}`);
-    return Boolean(url.hostname) && !url.username && !url.password && url.pathname === "/" && !url.hash;
+    const url = new URL(`https://${value.replace(/^(stun|stuns|turn|turns):/i, "")}`);
+    return Boolean(url.hostname) && !url.username && !url.password && !url.hash;
   } catch {
     return false;
   }
+}
+
+function hasValidTurnCredentials(value: unknown): value is IceServer[] {
+  if (!Array.isArray(value) || value.length === 0) return false;
+  let hasTurnServer = false;
+  const valid = value.every((server) => {
+    if (!server || typeof server !== "object") return false;
+    const item = server as IceServer;
+    const urls = Array.isArray(item.urls) ? item.urls : [item.urls];
+    if (!urls.length || !urls.every((url) => typeof url === "string" && isValidIceUrl(url))) return false;
+    if (!urls.some((url) => /^(turn|turns):/i.test(url))) return true;
+    if (typeof item.username !== "string" || !item.username.length
+      || typeof item.credential !== "string" || !item.credential.length) return false;
+    hasTurnServer = true;
+    return true;
+  });
+  return valid && hasTurnServer;
+}
+
+function legacyTurnCredentials(urlsValue: string, secretValue: string, userId: string) {
+  const urls = urlsValue.split(",").map((value) => value.trim()).filter(Boolean);
+  const secret = secretValue.trim();
+  if (!urls.length || !secret || urls.some((url) => !/^turns?:/i.test(url) || !isValidIceUrl(url))) return null;
+
+  const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
+  const username = `${expiresAt}:${userId}`;
+  const credential = createHmac("sha1", secret).update(username).digest("base64");
+  return [{ urls, username, credential }];
 }
 
 export default defineHandler(async (event) => {
@@ -58,14 +92,6 @@ export default defineHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: "You are not a participant in this call." });
   }
 
-  const config = useRuntimeConfig();
-  const urls = String(config.turnUrls || "").split(",").map((value) => value.trim()).filter(Boolean);
-  const secret = String(config.turnSharedSecret || "").trim();
-  if (!urls.length || !secret) return { iceServers: [], turnConfigured: false };
-  if (urls.some((url) => !isValidTurnUrl(url))) {
-    throw createError({ statusCode: 503, statusMessage: "TURN service configuration is invalid." });
-  }
-
   const { data: withinLimit, error: rateLimitError } = await supabase.rpc("consume_voice_turn_credential_request", { p_user_id: userId });
   if (rateLimitError) {
     throw createError({ statusCode: 503, statusMessage: "TURN credential service is unavailable." });
@@ -74,11 +100,41 @@ export default defineHandler(async (event) => {
     throw createError({ statusCode: 429, statusMessage: "Too many TURN credential requests. Try again shortly." });
   }
 
-  const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
-  const username = `${expiresAt}:${userId}`;
-  const credential = createHmac("sha1", secret).update(username).digest("base64");
-  return {
-    iceServers: [{ urls, username, credential }],
-    turnConfigured: true,
-  };
+  const config = useRuntimeConfig();
+  const turnixToken = process.env.TURNIX_API_TOKEN?.trim();
+  let turnixFailed = false;
+
+  if (turnixToken) {
+    try {
+      const response = await fetch("https://turnix.io/api/v1/credentials/ice", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${turnixToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ ttl: 3600 }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) {
+        turnixFailed = true;
+      } else {
+        const result = await response.json() as { iceServers?: unknown };
+        if (hasValidTurnCredentials(result.iceServers)) {
+          return { iceServers: result.iceServers, turnConfigured: true };
+        }
+        turnixFailed = true;
+      }
+    } catch {
+      turnixFailed = true;
+    }
+  }
+
+  const fallback = legacyTurnCredentials(String(config.turnUrls || ""), String(config.turnSharedSecret || ""), userId);
+  if (fallback) return { iceServers: fallback, turnConfigured: true };
+  if (!turnixToken) return { iceServers: [], turnConfigured: false };
+
+  throw createError({
+    statusCode: turnixFailed ? 502 : 503,
+    statusMessage: "Valid TURN credentials could not be obtained.",
+  });
 });

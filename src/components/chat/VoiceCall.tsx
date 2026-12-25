@@ -26,11 +26,11 @@ type CallSignal = {
 
 const STUN_SERVERS: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
 
-function isValidTurnUrl(value: string) {
-  if (!/^turns?:/i.test(value)) return false;
+function isValidIceUrl(value: string) {
+  if (!/^(stun|stuns|turn|turns):/i.test(value)) return false;
   try {
-    const url = new URL(`https://${value.replace(/^turns?:/i, "")}`);
-    return Boolean(url.hostname) && !url.username && !url.password && url.pathname === "/" && !url.hash;
+    const url = new URL(`https://${value.replace(/^(stun|stuns|turn|turns):/i, "")}`);
+    return Boolean(url.hostname) && !url.username && !url.password && !url.hash;
   } catch {
     return false;
   }
@@ -38,15 +38,34 @@ function isValidTurnUrl(value: string) {
 
 function hasValidTurnServers(value: unknown): value is RTCIceServer[] {
   if (!Array.isArray(value) || value.length === 0) return false;
-  return value.some((server) => {
+  let hasTurnServer = false;
+  const valid = value.every((server) => {
     if (!server || typeof server !== "object") return false;
     const item = server as RTCIceServer;
     const urls = Array.isArray(item.urls) ? item.urls : [item.urls];
-    return urls.length > 0
-      && urls.every((url) => typeof url === "string" && isValidTurnUrl(url))
-      && typeof item.username === "string" && item.username.length > 0
-      && typeof item.credential === "string" && item.credential.length > 0;
+    if (!urls.length || !urls.every((url) => typeof url === "string" && isValidIceUrl(url))) return false;
+    if (!urls.some((url) => /^(turn|turns):/i.test(url))) return true;
+    if (typeof item.username !== "string" || !item.username.length
+      || typeof item.credential !== "string" || !item.credential.length) return false;
+    hasTurnServer = true;
+    return true;
   });
+  return valid && hasTurnServer;
+}
+
+async function requestTurnIceServers(callId: string) {
+  try {
+    const token = await getFreshAccessToken();
+    if (!token) return null;
+    const response = await fetch(`/api/voice/turn?callId=${encodeURIComponent(callId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) return null;
+    const result = await response.json() as { iceServers?: unknown; turnConfigured?: boolean };
+    return result.turnConfigured === true && hasValidTurnServers(result.iceServers) ? result.iceServers : null;
+  } catch {
+    return null;
+  }
 }
 
 export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMode, onHangup }: VoiceCallProps) {
@@ -59,10 +78,10 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMod
   const localStream = useRef<MediaStream | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const peers = useRef(new Map<string, RTCPeerConnection>());
+  const creatingPeers = useRef(new Map<string, Promise<RTCPeerConnection | null>>());
   const audioElements = useRef(new Map<string, HTMLAudioElement>());
   const pendingCandidates = useRef(new Map<string, RTCIceCandidateInit[]>());
   const iceServers = useRef<RTCIceServer[]>(STUN_SERVERS);
-  const callStartedAt = useRef(Date.now());
 
   const sendSignal = useCallback(async (signal: Omit<CallSignal, "from">) => {
     if (!channelRef.current || !user?.id) return;
@@ -82,36 +101,59 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMod
   }, []);
 
   const createPeer = useCallback(async (peerId: string, makeOffer: boolean) => {
-    if (!localStream.current || peers.current.has(peerId)) return peers.current.get(peerId) || null;
-    const peer = new RTCPeerConnection({ iceServers: iceServers.current });
-    peers.current.set(peerId, peer);
-    localStream.current.getTracks().forEach((track) => peer.addTrack(track, localStream.current!));
-    peer.onicecandidate = (event) => {
-      if (event.candidate) void sendSignal({ kind: "ice", to: peerId, candidate: event.candidate.toJSON() });
-    };
-    peer.ontrack = (event) => {
-      const stream = event.streams[0];
-      if (!stream) return;
-      let audio = audioElements.current.get(peerId);
-      if (!audio) {
-        audio = new Audio();
-        audio.autoplay = true;
-        audioElements.current.set(peerId, audio);
+    if (!localStream.current) return null;
+    const existing = peers.current.get(peerId);
+    if (existing) return existing;
+    const pending = creatingPeers.current.get(peerId);
+    if (pending) return pending;
+
+    const creation = (async () => {
+      if (callId) {
+        const freshIceServers = await requestTurnIceServers(callId);
+        if (freshIceServers) {
+          iceServers.current = [...STUN_SERVERS, ...freshIceServers];
+          setTurnWarning(null);
+        } else if (!hasValidTurnServers(iceServers.current)) {
+          setTurnWarning("unavailable");
+        }
       }
-      audio.srcObject = stream;
-      void audio.play().catch(() => setStatus("Tap the page to allow call audio playback."));
-    };
-    peer.onconnectionstatechange = () => {
-      if (peer.connectionState === "connected") setStatus("Connected");
-      if (peer.connectionState === "failed" || peer.connectionState === "closed") closePeer(peerId);
-    };
-    if (makeOffer) {
-      const offer = await peer.createOffer();
-      await peer.setLocalDescription(offer);
-      await sendSignal({ kind: "offer", to: peerId, sdp: peer.localDescription || undefined });
+      const peer = new RTCPeerConnection({ iceServers: iceServers.current });
+      peers.current.set(peerId, peer);
+      localStream.current?.getTracks().forEach((track) => peer.addTrack(track, localStream.current!));
+      peer.onicecandidate = (event) => {
+        if (event.candidate) void sendSignal({ kind: "ice", to: peerId, candidate: event.candidate.toJSON() });
+      };
+      peer.ontrack = (event) => {
+        const stream = event.streams[0];
+        if (!stream) return;
+        let audio = audioElements.current.get(peerId);
+        if (!audio) {
+          audio = new Audio();
+          audio.autoplay = true;
+          audioElements.current.set(peerId, audio);
+        }
+        audio.srcObject = stream;
+        void audio.play().catch(() => setStatus("Tap the page to allow call audio playback."));
+      };
+      peer.onconnectionstatechange = () => {
+        if (peer.connectionState === "connected") setStatus("Connected");
+        if (peer.connectionState === "failed" || peer.connectionState === "closed") closePeer(peerId);
+      };
+      if (makeOffer) {
+        const offer = await peer.createOffer();
+        await peer.setLocalDescription(offer);
+        await sendSignal({ kind: "offer", to: peerId, sdp: peer.localDescription || undefined });
+      }
+      return peer;
+    })();
+
+    creatingPeers.current.set(peerId, creation);
+    try {
+      return await creation;
+    } finally {
+      if (creatingPeers.current.get(peerId) === creation) creatingPeers.current.delete(peerId);
     }
-    return peer;
-  }, [closePeer, sendSignal]);
+  }, [callId, closePeer, sendSignal]);
 
   const handleSignal = useCallback(async (signal: CallSignal) => {
     if (!user?.id || signal.from === user.id) return;
@@ -150,26 +192,6 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMod
 
     const start = async () => {
       try {
-        let configuredIceServers = STUN_SERVERS;
-        const token = await getFreshAccessToken();
-        if (!token) throw new Error("Your session expired.");
-        try {
-          const response = await fetch(`/api/voice/turn?callId=${encodeURIComponent(callId)}`, { headers: { Authorization: `Bearer ${token}` } });
-          if (!response.ok) {
-            setTurnWarning("unavailable");
-          } else {
-            const config = await response.json() as { iceServers?: unknown; turnConfigured?: boolean };
-            if (config.turnConfigured === true && hasValidTurnServers(config.iceServers)) {
-              configuredIceServers = [...STUN_SERVERS, ...config.iceServers];
-              setTurnWarning(null);
-            } else {
-              setTurnWarning(config.turnConfigured === true ? "unavailable" : "not-configured");
-            }
-          }
-        } catch {
-          setTurnWarning("unavailable");
-        }
-        iceServers.current = configuredIceServers;
         localStream.current = await navigator.mediaDevices.getUserMedia({ audio: true });
         if (!mounted) return;
         setStatus("Waiting for other participants…");
@@ -218,6 +240,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMod
       localStream.current?.getTracks().forEach((track) => track.stop());
       peers.current.forEach((peer) => peer.close());
       peers.current.clear();
+      creatingPeers.current.clear();
       audioElements.current.forEach((audio) => { audio.pause(); audio.srcObject = null; });
       audioElements.current.clear();
       if (callChannel) void supabase.removeChannel(callChannel);
