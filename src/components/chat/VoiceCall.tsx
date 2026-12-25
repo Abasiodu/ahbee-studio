@@ -152,16 +152,20 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMod
         let configuredIceServers = STUN_SERVERS;
         const token = await getFreshAccessToken();
         if (!token) throw new Error("Your session expired.");
-        const response = await fetch(`/api/voice/turn?callId=${encodeURIComponent(callId)}`, { headers: { Authorization: `Bearer ${token}` } });
-        if (response.ok) {
-          const config = await response.json() as { iceServers?: unknown; turnConfigured?: boolean };
-          if (config.turnConfigured === true && hasValidTurnServers(config.iceServers)) {
-            configuredIceServers = [...STUN_SERVERS, ...config.iceServers];
-            setTurnWarning(null);
+        try {
+          const response = await fetch(`/api/voice/turn?callId=${encodeURIComponent(callId)}`, { headers: { Authorization: `Bearer ${token}` } });
+          if (!response.ok) {
+            setTurnWarning("unavailable");
           } else {
-            setTurnWarning("not-configured");
+            const config = await response.json() as { iceServers?: unknown; turnConfigured?: boolean };
+            if (config.turnConfigured === true && hasValidTurnServers(config.iceServers)) {
+              configuredIceServers = [...STUN_SERVERS, ...config.iceServers];
+              setTurnWarning(null);
+            } else {
+              setTurnWarning(config.turnConfigured === true ? "unavailable" : "not-configured");
+            }
           }
-        } else {
+        } catch {
           setTurnWarning("unavailable");
         }
         iceServers.current = configuredIceServers;
@@ -196,7 +200,6 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, launchMod
         stateChannel = supabase.channel(`voice-call-state:${callId}`);
         stateChannel.on("postgres_changes", { event: "UPDATE", schema: "public", table: "call_history", filter: `id=eq.${callId}` }, (payload: { new: { status?: string } }) => {
           if (payload.new.status !== "ongoing") {
-            callEnded.current = true;
             setStatus("Call ended");
             void stopCall(false);
           }
