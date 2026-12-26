@@ -361,17 +361,28 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
           cache: "no-store",
           signal: abort.signal,
         });
-        if (!response.ok) throw new Error(`TURN endpoint returned HTTP ${response.status}`);
+        const meteredPresence = {
+          username: response.headers.get("X-Metered-Turn-Username-Present") === "true",
+          password: response.headers.get("X-Metered-Turn-Password-Present") === "true",
+          urls: response.headers.get("X-Metered-Turn-Urls-Present") === "true",
+        };
+        if (!response.ok) {
+          throw new Error(`TURN endpoint HTTP ${response.status} · Metered vars present: username ${meteredPresence.username}, password ${meteredPresence.password}, URLs ${meteredPresence.urls}`);
+        }
         const configured = readTurnServers(await response.json());
         if (!mounted) return;
         if (configured.length) {
           iceServers.current = [...STUN_SERVERS, ...configured];
           setTurnWarning(null);
+          logDiagnostic(`TURN endpoint HTTP ${response.status}; validated ${configured.length} relay server entry`);
         } else {
-          setTurnWarning("TURN is not configured. Some networks may block direct audio.");
+          setTurnWarning(`TURN not configured · Metered vars present: username ${meteredPresence.username}, password ${meteredPresence.password}, URLs ${meteredPresence.urls}`);
+          logDiagnostic(`TURN endpoint HTTP ${response.status}; browser ICE validation accepted no relay servers`);
         }
-      } catch {
-        if (mounted) setTurnWarning("TURN credentials unavailable. Attempting direct audio.");
+      } catch (error: unknown) {
+        if (mounted) setTurnWarning(error instanceof Error && error.name !== "AbortError"
+          ? `${error.message}. Attempting STUN fallback.`
+          : "TURN endpoint unavailable. Attempting STUN fallback.");
       } finally {
         if (timeout !== undefined) window.clearTimeout(timeout);
       }

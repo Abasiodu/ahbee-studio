@@ -61,9 +61,18 @@ export default defineHandler(async (event) => {
   }
 
   const config = useRuntimeConfig();
-  const meteredUrls = String(config.meteredTurnUrls || "").split(",").map((value) => value.trim()).filter(Boolean);
-  const meteredUsername = String(config.meteredTurnUsername || "").trim();
-  const meteredPassword = String(config.meteredTurnPassword || "").trim();
+  const environment = typeof process === "undefined" ? {} : process.env;
+  const meteredUrls = String(config.meteredTurnUrls || environment.NITRO_METERED_TURN_URLS || "").split(",").map((value) => value.trim()).filter(Boolean);
+  const meteredUsername = String(config.meteredTurnUsername || environment.NITRO_METERED_TURN_USERNAME || "").trim();
+  const meteredPassword = String(config.meteredTurnPassword || environment.NITRO_METERED_TURN_PASSWORD || "").trim();
+  const meteredPresence = {
+    username: Boolean(meteredUsername),
+    password: Boolean(meteredPassword),
+    urls: Boolean(meteredUrls.length),
+  };
+  event.res.headers.set("X-Metered-Turn-Username-Present", String(meteredPresence.username));
+  event.res.headers.set("X-Metered-Turn-Password-Present", String(meteredPresence.password));
+  event.res.headers.set("X-Metered-Turn-Urls-Present", String(meteredPresence.urls));
   const hasMeteredConfig = Boolean(meteredUrls.length || meteredUsername || meteredPassword);
   let iceServers: Array<{ urls: string[]; username: string; credential: string }>;
 

@@ -6,8 +6,8 @@ import { createHmac } from "node:crypto";
 import vm from "node:vm";
 
 // Run the actual route with mocked Nitro and Supabase; never contact production.
-async function handlerFor({ userId = "a", callStatus = "ongoing", blocks = [], rate = true, config = {}, auth = true, room = false } = {}) {
-  const context = vm.createContext({ URL, Date, Headers });
+async function handlerFor({ userId = "a", callStatus = "ongoing", blocks = [], rate = true, config = {}, env = {}, auth = true, room = false } = {}) {
+  const context = vm.createContext({ URL, Date, Headers, process: { env } });
   const queried = [];
   const call = { id: "call", caller_id: "a", participants: ["a", "b"], channel_id: room ? "room" : null, direct_message_conversation_id: room ? null : "dm" };
   const createError = ({ statusCode, statusMessage }) => Object.assign(new Error(statusMessage), { statusCode });
@@ -89,9 +89,29 @@ test("Metered credentials are returned directly without coturn HMAC derivation",
   assert.ok(queried.includes("consume_voice_turn_credential_request"));
 });
 
+test("NITRO Metered variables are read when Nitro runtime config has no values", async () => {
+  const { run, headers } = await handlerFor({ env: {
+    NITRO_METERED_TURN_USERNAME: "env-metered-user",
+    NITRO_METERED_TURN_PASSWORD: "env-metered-password",
+    NITRO_METERED_TURN_URLS: "turn:global.relay.metered.ca:80?transport=udp",
+  } });
+  const output = await run();
+  assert.deepEqual(output.iceServers[0], {
+    urls: ["turn:global.relay.metered.ca:80?transport=udp"],
+    username: "env-metered-user",
+    credential: "env-metered-password",
+  });
+  assert.equal(headers.get("X-Metered-Turn-Username-Present"), "true");
+  assert.equal(headers.get("X-Metered-Turn-Password-Present"), "true");
+  assert.equal(headers.get("X-Metered-Turn-Urls-Present"), "true");
+});
+
 test("partial Metered configuration is rejected instead of falling back to a different credential format", async () => {
-  const { run } = await handlerFor({ config: { meteredTurnUsername: "metered-test-user" } });
+  const { run, headers } = await handlerFor({ config: { meteredTurnUsername: "metered-test-user" } });
   await assert.rejects(run, { statusCode: 503 });
+  assert.equal(headers.get("X-Metered-Turn-Username-Present"), "true");
+  assert.equal(headers.get("X-Metered-Turn-Password-Present"), "false");
+  assert.equal(headers.get("X-Metered-Turn-Urls-Present"), "false");
 });
 
 test("unauthenticated, unrelated, blocked and ended calls are denied", async () => {
