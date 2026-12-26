@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, PhoneOff, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { supabase, getFreshAccessToken } from "@/lib/supabase";
+import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
 import { isChatAdmin } from "@/lib/chat";
 
@@ -26,48 +26,6 @@ type CallSignal = {
 
 const STUN_SERVERS: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
 
-function isValidIceUrl(value: string) {
-  if (!/^(stun|stuns|turn|turns):/i.test(value)) return false;
-  try {
-    const url = new URL(`https://${value.replace(/^(stun|stuns|turn|turns):/i, "")}`);
-    return Boolean(url.hostname) && !url.username && !url.password && !url.hash;
-  } catch {
-    return false;
-  }
-}
-
-function hasValidConfiguredTurnServers(value: unknown): value is RTCIceServer[] {
-  if (!Array.isArray(value) || value.length === 0) return false;
-  let hasTurnServer = false;
-  const valid = value.every((server) => {
-    if (!server || typeof server !== "object") return false;
-    const item = server as RTCIceServer;
-    const urls = Array.isArray(item.urls) ? item.urls : [item.urls];
-    if (!urls.length || !urls.every((url) => typeof url === "string" && isValidIceUrl(url))) return false;
-    if (!urls.some((url) => /^(turn|turns):/i.test(url))) return true;
-    if (typeof item.username !== "string" || !item.username.length
-      || typeof item.credential !== "string" || !item.credential.length) return false;
-    hasTurnServer = true;
-    return true;
-  });
-  return valid && hasTurnServer;
-}
-
-async function requestCallIceServers(callId: string) {
-  try {
-    const token = await getFreshAccessToken();
-    if (!token) return null;
-    const response = await fetch(`/api/voice/turn?callId=${encodeURIComponent(callId)}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!response.ok) return null;
-    const result = await response.json() as { iceServers?: unknown; turnConfigured?: boolean };
-    return result.turnConfigured === true && hasValidConfiguredTurnServers(result.iceServers) ? result.iceServers : null;
-  } catch {
-    return null;
-  }
-}
-
 export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt, launchMode, onHangup }: VoiceCallProps) {
   const { user } = useAuth();
   const [muted, setMuted] = useState(false);
@@ -83,7 +41,6 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
   const audioElements = useRef(new Map<string, HTMLAudioElement>());
   const statsTimers = useRef(new Map<string, number>());
   const pendingCandidates = useRef(new Map<string, RTCIceCandidateInit[]>());
-  const iceServers = useRef<RTCIceServer[]>(STUN_SERVERS);
 
   const sendSignal = useCallback(async (signal: Omit<CallSignal, "from">) => {
     if (!channelRef.current || !user?.id) return;
@@ -113,11 +70,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
     if (pending) return pending;
 
     const creation = (async () => {
-      if (callId) {
-        const configuredIceServers = await requestCallIceServers(callId);
-        if (configuredIceServers) iceServers.current = [...STUN_SERVERS, ...configuredIceServers];
-      }
-      const peer = new RTCPeerConnection({ iceServers: iceServers.current });
+      const peer = new RTCPeerConnection({ iceServers: STUN_SERVERS });
       peers.current.set(peerId, peer);
       peer.onicecandidate = (event) => {
         if (event.candidate) void sendSignal({ kind: "ice", to: peerId, candidate: event.candidate.toJSON() })
@@ -127,7 +80,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       peer.onicegatheringstatechange = () => setDiagnostics((items) => [...items.slice(-7), `ICE gathering: ${peer.iceGatheringState}`]);
       peer.oniceconnectionstatechange = () => {
         setDiagnostics((items) => [...items.slice(-7), `ICE connection: ${peer.iceConnectionState}`]);
-        if (peer.iceConnectionState === "failed") setStatus("ICE connection failed. Check your network or TURN availability.");
+        if (peer.iceConnectionState === "failed") setStatus("ICE connection failed. Check your network connection.");
         void peer.getStats().then((report) => {
           report.forEach((stat: any) => {
             if (stat.type === "candidate-pair" && (stat.selected || stat.nominated && stat.state === "succeeded")) {
@@ -146,7 +99,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
         setDiagnostics((items) => [...items.slice(-7), `Peer connection: ${peer.connectionState}`]);
         if (peer.connectionState === "connected") setStatus("Connected");
         if (peer.connectionState === "failed") {
-          setStatus("Call connection failed. Check your network or TURN availability.");
+          setStatus("Call connection failed. Check your network connection.");
           closePeer(peerId);
         }
         if (peer.connectionState === "closed") closePeer(peerId);
@@ -199,7 +152,6 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
             `Remote audio: ${remoteTrack ? `${remoteTrack.readyState}, ${remoteTrack.muted ? "muted" : "unmuted"}` : "not received"}`,
             `Audio bytes: sent ${sent} · received ${received}`,
             `ICE: ${peer.iceConnectionState} · selected candidate pair: ${route}`,
-            `ICE servers: ${hasValidConfiguredTurnServers(iceServers.current) ? "TURN configured" : "STUN only"}`,
             `Playback: ${audio ? `${audio.paused ? "paused" : "playing"}, ${audio.muted ? "muted" : "unmuted"}` : "no audio element"}`,
           ];
           setDiagnostics(lines);
@@ -221,7 +173,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
     } finally {
       if (creatingPeers.current.get(peerId) === creation) creatingPeers.current.delete(peerId);
     }
-  }, [callId, closePeer, sendSignal]);
+  }, [closePeer, sendSignal]);
 
   const handleSignal = useCallback(async (signal: CallSignal) => {
     if (!user?.id || signal.from === user.id) return;
