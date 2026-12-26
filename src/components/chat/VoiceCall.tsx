@@ -234,7 +234,8 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
         });
         callChannel.on("presence", { event: "sync" }, () => {
           const others = Object.keys(callChannel?.presenceState() || {}).filter((id) => id !== user.id);
-          if (others.length) setStatus("Connected to call · waiting for audio");
+          const mediaConnected = [...peers.current.values()].some((peer) => peer.connectionState === "connected");
+          if (others.length && !mediaConnected) setStatus("Connected to call · waiting for audio");
           for (const peerId of others) {
             if (user.id.localeCompare(peerId) < 0) {
               void createPeer(peerId, true).catch(() => setStatus("Could not start the audio connection."));
