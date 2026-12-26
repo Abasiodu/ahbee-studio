@@ -96,6 +96,8 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
   const creatingPeers = useRef(new Map<string, Promise<RTCPeerConnection | null>>());
   const audioElements = useRef(new Map<string, HTMLAudioElement>());
   const statsTimers = useRef(new Map<string, number>());
+  const iceRecoveryTimers = useRef(new Map<string, number>());
+  const iceRecoveryAttempts = useRef(new Map<string, number>());
   const pendingCandidates = useRef(new Map<string, RTCIceCandidateInit[]>());
   const iceServers = useRef<RTCIceServer[]>(STUN_SERVERS);
 
@@ -142,6 +144,10 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
     const statsTimer = statsTimers.current.get(peerId);
     if (statsTimer !== undefined) window.clearInterval(statsTimer);
     statsTimers.current.delete(peerId);
+    const recoveryTimer = iceRecoveryTimers.current.get(peerId);
+    if (recoveryTimer !== undefined) window.clearTimeout(recoveryTimer);
+    iceRecoveryTimers.current.delete(peerId);
+    iceRecoveryAttempts.current.delete(peerId);
     const peer = peers.current.get(peerId);
     peers.current.delete(peerId);
     if (peer) {
@@ -175,8 +181,10 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       peer.onicecandidate = (event) => {
         if (!event.candidate) return;
         setDiagnosticState((current) => ({ ...current, localIceCandidates: current.localIceCandidates + 1 }));
-        logDiagnostic("Local ICE candidate gathered");
-        void sendSignal({ kind: "ice", to: peerId, candidate: event.candidate.toJSON() })
+        const candidateInfo = event.candidate.toJSON();
+        const candidateType = / typ (host|srflx|prflx|relay)(?: |$)/.exec(candidateInfo.candidate || "")?.[1] || "unknown";
+        logDiagnostic(`Local ICE candidate gathered (${candidateType}${candidateInfo.protocol ? `/${candidateInfo.protocol}` : ""})`);
+        void sendSignal({ kind: "ice", to: peerId, candidate: candidateInfo })
           .catch(() => logSignalingError("Could not send an ICE candidate."));
       };
       peer.onsignalingstatechange = () => {
@@ -190,7 +198,41 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       peer.oniceconnectionstatechange = () => {
         updateDiagnosticState({ iceConnectionState: peer.iceConnectionState });
         logDiagnostic(`ICE connection state: ${peer.iceConnectionState}`);
-        if (peer.iceConnectionState === "failed") setStatus("ICE connection failed. Check your network connection.");
+        if (peer.iceConnectionState === "connected" || peer.iceConnectionState === "completed") {
+          const recoveryTimer = iceRecoveryTimers.current.get(peerId);
+          if (recoveryTimer !== undefined) window.clearTimeout(recoveryTimer);
+          iceRecoveryTimers.current.delete(peerId);
+          iceRecoveryAttempts.current.delete(peerId);
+        }
+        if (peer.iceConnectionState === "disconnected" && !iceRecoveryTimers.current.has(peerId)) {
+          logDiagnostic("ICE disconnected; allowing a brief network recovery window");
+          const recoveryTimer = window.setTimeout(() => {
+            iceRecoveryTimers.current.delete(peerId);
+            if (peers.current.get(peerId) !== peer || peer.iceConnectionState !== "disconnected") return;
+            if ((iceRecoveryAttempts.current.get(peerId) || 0) >= 1) {
+              logDiagnostic("ICE recovery attempt already used; waiting for connection failure");
+              return;
+            }
+            iceRecoveryAttempts.current.set(peerId, 1);
+            try {
+              peer.restartIce();
+              void peer.createOffer().then((offer) => peer.setLocalDescription(offer)).then(async () => {
+                if (peers.current.get(peerId) === peer && peer.localDescription) {
+                  await sendSignal({ kind: "offer", to: peerId, sdp: peer.localDescription });
+                  logDiagnostic("ICE restart offer sent");
+                }
+              }).catch(() => logSignalingError("Could not restart the ICE connection."));
+            } catch {
+              logSignalingError("Could not restart the ICE connection.");
+            }
+          }, 5000);
+          iceRecoveryTimers.current.set(peerId, recoveryTimer);
+        }
+        if (peer.iceConnectionState === "failed") {
+          setStatus("ICE connection failed. Closing the failed peer connection.");
+          closePeer(peerId);
+          void sendSignal({ kind: "leave", to: peerId }).catch(() => undefined);
+        }
         void peer.getStats().then((report) => {
           report.forEach((stat: any) => {
             if (stat.type === "candidate-pair" && (stat.selected || stat.nominated && stat.state === "succeeded")) {
@@ -252,7 +294,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
             if (stat.type === "candidate-pair" && (stat.selected || stat.nominated && stat.state === "succeeded")) {
               const local = report.get(stat.localCandidateId) as any;
               const remote = report.get(stat.remoteCandidateId) as any;
-              route = `${local?.candidateType || "unknown"} → ${remote?.candidateType || "unknown"}`;
+              route = `${local?.candidateType || "unknown"}/${local?.protocol || "?"} → ${remote?.candidateType || "unknown"}/${remote?.protocol || "?"}`;
             }
           });
           const localTrack = localStream.current?.getAudioTracks()[0];
@@ -441,7 +483,9 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
           });
           logDiagnostic("Authorization diagnostics request failed");
         });
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
         if (!mounted) {
           stream.getTracks().forEach((track) => track.stop());
           return;
@@ -554,6 +598,9 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       mounted = false;
       abort.abort();
       signalQueues.clear();
+      iceRecoveryTimers.current.forEach((recoveryTimer) => window.clearTimeout(recoveryTimer));
+      iceRecoveryTimers.current.clear();
+      iceRecoveryAttempts.current.clear();
       if (timer !== undefined) window.clearInterval(timer);
       localStream.current?.getTracks().forEach((track) => track.stop());
       localStream.current = null;
