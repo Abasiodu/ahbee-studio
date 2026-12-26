@@ -26,6 +26,23 @@ type CallSignal = {
   candidate?: RTCIceCandidateInit;
 };
 
+type DiagnosticState = {
+  realtime: string;
+  offersSent: number;
+  offersReceived: number;
+  offersApplied: number;
+  answersSent: number;
+  answersReceived: number;
+  answersApplied: number;
+  localIceCandidates: number;
+  remoteIceCandidates: number;
+  signalingState: string;
+  iceGatheringState: string;
+  iceConnectionState: string;
+  peerConnectionState: string;
+  signalingErrors: number;
+};
+
 const STUN_SERVERS: RTCIceServer[] = [
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:stun1.l.google.com:19302" },
@@ -39,6 +56,23 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
   const [audioPlaybackBlocked, setAudioPlaybackBlocked] = useState(false);
   const [turnWarning, setTurnWarning] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<string[]>([]);
+  const [statsDiagnostics, setStatsDiagnostics] = useState<string[]>([]);
+  const [diagnosticState, setDiagnosticState] = useState<DiagnosticState>({
+    realtime: "not connected",
+    offersSent: 0,
+    offersReceived: 0,
+    offersApplied: 0,
+    answersSent: 0,
+    answersReceived: 0,
+    answersApplied: 0,
+    localIceCandidates: 0,
+    remoteIceCandidates: 0,
+    signalingState: "not created",
+    iceGatheringState: "new",
+    iceConnectionState: "new",
+    peerConnectionState: "new",
+    signalingErrors: 0,
+  });
   const [admin, setAdmin] = useState(false);
   const localStream = useRef<MediaStream | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -48,6 +82,20 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
   const statsTimers = useRef(new Map<string, number>());
   const pendingCandidates = useRef(new Map<string, RTCIceCandidateInit[]>());
   const iceServers = useRef<RTCIceServer[]>(STUN_SERVERS);
+
+  const logDiagnostic = useCallback((message: string) => {
+    setDiagnostics((items) => [...items.slice(-79), `${new Date().toLocaleTimeString()} · ${message}`]);
+  }, []);
+
+  const updateDiagnosticState = useCallback((updates: Partial<DiagnosticState>) => {
+    setDiagnosticState((current) => ({ ...current, ...updates }));
+  }, []);
+
+  const logSignalingError = useCallback((message: string) => {
+    setDiagnosticState((current) => ({ ...current, signalingErrors: current.signalingErrors + 1 }));
+    logDiagnostic(`Signaling error: ${message}`);
+    setStatus(message);
+  }, [logDiagnostic]);
 
   const sendSignal = useCallback(async (signal: Omit<CallSignal, "from" | "callId">) => {
     if (!channelRef.current || !user?.id || !callId) throw new Error("Call signaling is not ready.");
@@ -66,6 +114,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       peer.onicecandidate = null;
       peer.oniceconnectionstatechange = null;
       peer.onicegatheringstatechange = null;
+      peer.onsignalingstatechange = null;
       peer.ontrack = null;
       peer.close();
     }
@@ -89,30 +138,41 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       const peer = new RTCPeerConnection({ iceServers: iceServers.current });
       peers.current.set(peerId, peer);
       peer.onicecandidate = (event) => {
-        if (event.candidate) void sendSignal({ kind: "ice", to: peerId, candidate: event.candidate.toJSON() })
-          .then(() => setDiagnostics((items) => [...items.slice(-7), "ICE candidate sent"]))
-          .catch((error: unknown) => setStatus(error instanceof Error ? error.message : "Could not send an ICE candidate."));
+        if (!event.candidate) return;
+        setDiagnosticState((current) => ({ ...current, localIceCandidates: current.localIceCandidates + 1 }));
+        logDiagnostic("Local ICE candidate gathered");
+        void sendSignal({ kind: "ice", to: peerId, candidate: event.candidate.toJSON() })
+          .catch(() => logSignalingError("Could not send an ICE candidate."));
       };
-      peer.onicegatheringstatechange = () => setDiagnostics((items) => [...items.slice(-7), `ICE gathering: ${peer.iceGatheringState}`]);
+      peer.onsignalingstatechange = () => {
+        updateDiagnosticState({ signalingState: peer.signalingState });
+        logDiagnostic(`WebRTC signalingState: ${peer.signalingState}`);
+      };
+      peer.onicegatheringstatechange = () => {
+        updateDiagnosticState({ iceGatheringState: peer.iceGatheringState });
+        logDiagnostic(`ICE gathering state: ${peer.iceGatheringState}`);
+      };
       peer.oniceconnectionstatechange = () => {
-        setDiagnostics((items) => [...items.slice(-7), `ICE connection: ${peer.iceConnectionState}`]);
+        updateDiagnosticState({ iceConnectionState: peer.iceConnectionState });
+        logDiagnostic(`ICE connection state: ${peer.iceConnectionState}`);
         if (peer.iceConnectionState === "failed") setStatus("ICE connection failed. Check your network connection.");
         void peer.getStats().then((report) => {
           report.forEach((stat: any) => {
             if (stat.type === "candidate-pair" && (stat.selected || stat.nominated && stat.state === "succeeded")) {
               const local = report.get(stat.localCandidateId) as any;
               const remote = report.get(stat.remoteCandidateId) as any;
-              setDiagnostics((items) => [...items.slice(-7), `Route selected: ${local?.candidateType || "unknown"} → ${remote?.candidateType || "unknown"}`]);
+              logDiagnostic(`Route selected: ${local?.candidateType || "unknown"} → ${remote?.candidateType || "unknown"}`);
             }
           });
         }).catch(() => undefined);
       };
       localStream.current?.getTracks().forEach((track) => {
         peer.addTrack(track, localStream.current!);
-        setDiagnostics((items) => [...items.slice(-7), `Microphone track added (${track.readyState}, enabled: ${track.enabled})`]);
+        logDiagnostic(`Microphone track added (${track.readyState}, enabled: ${track.enabled})`);
       });
       peer.onconnectionstatechange = () => {
-        setDiagnostics((items) => [...items.slice(-7), `Peer connection: ${peer.connectionState}`]);
+        updateDiagnosticState({ peerConnectionState: peer.connectionState });
+        logDiagnostic(`Peer connection state: ${peer.connectionState}`);
         if (peer.connectionState === "connected") setStatus("Connected");
         if (peer.connectionState === "failed") {
           setStatus("Call connection failed. Check your network connection.");
@@ -121,7 +181,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
         if (peer.connectionState === "closed") closePeer(peerId);
       };
       peer.ontrack = (event) => {
-        setDiagnostics((items) => [...items.slice(-7), `Remote ${event.track.kind} track received (${event.track.readyState})`]);
+        logDiagnostic(`Remote ${event.track.kind} track received (${event.track.readyState})`);
         const stream = event.streams[0] || new MediaStream([event.track]);
         let audio = audioElements.current.get(peerId);
         if (!audio) {
@@ -135,12 +195,12 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
         void audio.play().then(() => {
           if (peers.current.get(peerId) !== peer) return;
           setAudioPlaybackBlocked(false);
-          setDiagnostics((items) => [...items.slice(-7), "Remote audio playback started"]);
+          logDiagnostic("Remote audio playback started");
         }).catch(() => {
           if (peers.current.get(peerId) !== peer) return;
           setAudioPlaybackBlocked(true);
           setStatus("Call connected. Audio playback needs your permission.");
-          setDiagnostics((items) => [...items.slice(-7), "Remote audio playback blocked"]);
+          logDiagnostic("Remote audio playback blocked");
         });
       };
       const statsTimer = window.setInterval(() => {
@@ -172,7 +232,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
             `ICE: ${peer.iceConnectionState} · selected candidate pair: ${route}`,
             `Playback: ${audio ? `${audio.paused ? "paused" : "playing"}, ${audio.muted ? "muted" : "unmuted"}` : "no audio element"}`,
           ];
-          setDiagnostics(lines);
+          setStatsDiagnostics(lines);
         }).catch(() => undefined);
       }, 1500);
       statsTimers.current.set(peerId, statsTimer);
@@ -181,7 +241,8 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
         await peer.setLocalDescription(offer);
         if (peers.current.get(peerId) !== peer) return null;
         await sendSignal({ kind: "offer", to: peerId, sdp: peer.localDescription || undefined });
-        setDiagnostics((items) => [...items.slice(-7), "Offer sent"]);
+        setDiagnosticState((current) => ({ ...current, offersSent: current.offersSent + 1 }));
+        logDiagnostic("Offer sent");
       }
       return peer;
     })();
@@ -195,14 +256,14 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
     } finally {
       if (creatingPeers.current.get(peerId) === creation) creatingPeers.current.delete(peerId);
     }
-  }, [closePeer, sendSignal]);
+  }, [closePeer, logDiagnostic, logSignalingError, sendSignal, updateDiagnosticState]);
 
   const applyQueuedIce = useCallback(async (peerId: string, peer: RTCPeerConnection) => {
     const { applied, failed } = await flushRemoteCandidates(peer, pendingCandidates.current, peerId);
     if (applied || failed) {
-      setDiagnostics((items) => [...items.slice(-7), `Queued ICE: ${applied} applied, ${failed} rejected`]);
+      logDiagnostic(`Queued remote ICE candidates: ${applied} applied, ${failed} rejected`);
     }
-  }, []);
+  }, [logDiagnostic]);
 
   const handleSignal = useCallback(async (signal: CallSignal) => {
     if (!user?.id || signal.from === user.id || signal.callId !== callId) return;
@@ -215,29 +276,33 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       const peer = await createPeer(signal.from, false);
       if (!peer) return;
       await peer.setRemoteDescription(signal.sdp);
+      setDiagnosticState((current) => ({ ...current, offersApplied: current.offersApplied + 1 }));
+      logDiagnostic("Offer applied as remote description");
       await applyQueuedIce(signal.from, peer);
       if (peers.current.get(signal.from) !== peer) return;
       const answer = await peer.createAnswer();
       await peer.setLocalDescription(answer);
       if (peers.current.get(signal.from) !== peer) return;
       await sendSignal({ kind: "answer", to: signal.from, sdp: peer.localDescription || undefined });
-      setDiagnostics((items) => [...items.slice(-7), "Answer sent"]);
+      setDiagnosticState((current) => ({ ...current, answersSent: current.answersSent + 1 }));
+      logDiagnostic("Answer sent");
     } else if (signal.kind === "answer" && signal.sdp) {
       const peer = peers.current.get(signal.from);
       if (peer?.signalingState === "have-local-offer") {
         await peer.setRemoteDescription(signal.sdp);
+        setDiagnosticState((current) => ({ ...current, answersApplied: current.answersApplied + 1 }));
+        logDiagnostic("Answer applied as remote description");
         await applyQueuedIce(signal.from, peer);
-        setDiagnostics((items) => [...items.slice(-7), "Answer received"]);
       }
     } else if (signal.kind === "ice" && signal.candidate) {
       const peer = peers.current.get(signal.from);
       if (peer?.remoteDescription) await peer.addIceCandidate(signal.candidate);
       else pendingCandidates.current.set(signal.from, [...(pendingCandidates.current.get(signal.from) || []), signal.candidate]);
-      setDiagnostics((items) => [...items.slice(-7), peer?.remoteDescription ? "ICE candidate received and applied" : "ICE candidate queued pending remote description"]);
+      logDiagnostic(peer?.remoteDescription ? "Remote ICE candidate applied" : "Remote ICE candidate queued pending remote description");
     } else if (signal.kind === "join" && user.id.localeCompare(signal.from) < 0) {
       await createPeer(signal.from, true);
     }
-  }, [applyQueuedIce, callId, closePeer, createPeer, sendSignal, user?.id]);
+  }, [applyQueuedIce, callId, closePeer, createPeer, logDiagnostic, sendSignal, user?.id]);
 
   useEffect(() => {
     if (!user?.id || !callId) return;
@@ -291,7 +356,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
           localStream.current = null;
           throw new Error("Microphone access did not provide an audio track.");
         }
-        setDiagnostics((items) => [...items, `Microphone granted; ${microphoneTracks.length} audio track(s), ${microphoneTracks[0].readyState}`]);
+        logDiagnostic(`Microphone granted; ${microphoneTracks.length} audio track(s), ${microphoneTracks[0].readyState}`);
         await loadIceServers();
         if (!mounted || localStream.current !== stream) return;
         setStatus("Waiting for other participants…");
@@ -303,13 +368,22 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
           const signal = message.payload;
           if (!mounted || !signal || typeof signal.from !== "string" || signal.from === user.id
             || signal.callId !== callId || (signal.to && signal.to !== user.id)) return;
+          if (signal.kind === "offer") {
+            setDiagnosticState((current) => ({ ...current, offersReceived: current.offersReceived + 1 }));
+            logDiagnostic("Offer received");
+          } else if (signal.kind === "answer") {
+            setDiagnosticState((current) => ({ ...current, answersReceived: current.answersReceived + 1 }));
+            logDiagnostic("Answer received");
+          } else if (signal.kind === "ice" && signal.candidate) {
+            setDiagnosticState((current) => ({ ...current, remoteIceCandidates: current.remoteIceCandidates + 1 }));
+          }
           // Serialize SDP and trickle-ICE for each sender; separate peers remain independent.
           const previous = signalQueues.get(signal.from) || Promise.resolve();
           const next = previous.then(async () => {
             if (mounted && localStream.current) await handleSignal(signal);
-          }).catch((error: unknown) => {
-            if (mounted) setStatus(error instanceof Error ? error.message : "Could not complete the audio connection negotiation.");
-          });
+          }).catch(() => {
+                if (mounted) logSignalingError("Could not complete the audio connection negotiation.");
+              });
           signalQueues.set(signal.from, next);
           void next.then(() => {
             if (signalQueues.get(signal.from) === next) signalQueues.delete(signal.from);
@@ -322,14 +396,18 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
           if (others.length && !mediaConnected) setStatus("Connected to call · waiting for audio");
           for (const peerId of others) {
             if (user.id.localeCompare(peerId) < 0) {
-              void createPeer(peerId, true).catch((error: unknown) => setStatus(error instanceof Error ? error.message : "Could not start the audio connection."));
+              void createPeer(peerId, true).catch(() => logSignalingError("Could not start the audio connection."));
             }
           }
         });
         callChannel.subscribe(async (channelStatus) => {
           if (!mounted || !localStream.current) return;
+          updateDiagnosticState({ realtime: channelStatus });
+          logDiagnostic(`Supabase Realtime: ${channelStatus}`);
           if (channelStatus !== "SUBSCRIBED") {
-            if (channelStatus === "CHANNEL_ERROR" || channelStatus === "TIMED_OUT") setStatus("Could not connect to the secure call channel.");
+            if (channelStatus === "CHANNEL_ERROR" || channelStatus === "TIMED_OUT") {
+              logSignalingError("Could not connect to the secure call channel.");
+            }
             return;
           }
           try {
@@ -337,8 +415,8 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
             if (!mounted) return;
             if (tracked !== "ok") throw new Error("Could not announce call presence.");
             await sendSignal({ kind: "join" });
-          } catch (error) {
-            if (mounted && localStream.current) setStatus(error instanceof Error ? error.message : "Could not announce participation in the call.");
+          } catch {
+            if (mounted && localStream.current) logSignalingError("Could not announce participation in the call.");
           }
         });
 
@@ -377,7 +455,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       if (stateChannel) void supabase.removeChannel(stateChannel);
       channelRef.current = null;
     };
-  }, [callId, closePeer, createPeer, handleSignal, id, launchMode, scope, sendSignal, startedAt, user?.id]);
+  }, [callId, closePeer, createPeer, handleSignal, id, launchMode, logDiagnostic, logSignalingError, scope, sendSignal, startedAt, updateDiagnosticState, user?.id]);
 
   const stopCall = useCallback(async (sendLeave: boolean) => {
     if (sendLeave && scope === "dm" && callId) {
@@ -444,7 +522,22 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       </div>
       {turnWarning && <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-muted-foreground">{turnWarning}</p>}
       {audioPlaybackBlocked && <Button type="button" size="sm" variant="outline" onClick={() => void enableRemoteAudio()}>Enable call audio</Button>}
-      {diagnostics.length > 0 && <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Connection diagnostics</summary><ul className="mt-1 space-y-0.5">{diagnostics.slice(-8).map((entry, index) => <li key={`${index}-${entry}`}>{entry}</li>)}</ul></details>}
+      <details className="text-xs text-muted-foreground">
+        <summary className="cursor-pointer">Connection diagnostics</summary>
+        <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1">
+          <dt>Realtime</dt><dd>{diagnosticState.realtime}</dd>
+          <dt>Offer sent / received / applied</dt><dd>{diagnosticState.offersSent} / {diagnosticState.offersReceived} / {diagnosticState.offersApplied}</dd>
+          <dt>Answer sent / received / applied</dt><dd>{diagnosticState.answersSent} / {diagnosticState.answersReceived} / {diagnosticState.answersApplied}</dd>
+          <dt>Local / remote ICE candidates</dt><dd>{diagnosticState.localIceCandidates} / {diagnosticState.remoteIceCandidates}</dd>
+          <dt>signalingState</dt><dd>{diagnosticState.signalingState}</dd>
+          <dt>ICE gathering</dt><dd>{diagnosticState.iceGatheringState}</dd>
+          <dt>ICE connection</dt><dd>{diagnosticState.iceConnectionState}</dd>
+          <dt>Peer connection</dt><dd>{diagnosticState.peerConnectionState}</dd>
+          <dt>Signaling errors</dt><dd>{diagnosticState.signalingErrors}</dd>
+        </dl>
+        {statsDiagnostics.length > 0 && <ul className="mt-2 space-y-0.5">{statsDiagnostics.map((entry) => <li key={entry}>{entry}</li>)}</ul>}
+        {diagnostics.length > 0 && <ul className="mt-2 max-h-48 space-y-0.5 overflow-y-auto border-t border-border pt-2">{diagnostics.slice(-40).map((entry, index) => <li key={`${index}-${entry}`}>{entry}</li>)}</ul>}
+      </details>
     </section>
   );
 }

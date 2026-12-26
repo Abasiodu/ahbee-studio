@@ -3,6 +3,10 @@ import { defineConfig } from "nitro";
 export default defineConfig({
   serverDir: "./server",
   preset: "vercel",
+  runtimeConfig: {
+    turnUrls: "",
+    turnSharedSecret: "",
+  },
   vercel: {
     functions: {
       // Emit ONLY the single combined __server function.
