@@ -47,8 +47,9 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
   const pendingCandidates = useRef(new Map<string, RTCIceCandidateInit[]>());
 
   const sendSignal = useCallback(async (signal: Omit<CallSignal, "from" | "callId">) => {
-    if (!channelRef.current || !user?.id || !callId) return;
-    await channelRef.current.send({ type: "broadcast", event: "call_signal", payload: { ...signal, from: user.id, callId } });
+    if (!channelRef.current || !user?.id || !callId) throw new Error("Call signaling is not ready.");
+    const result = await channelRef.current.send({ type: "broadcast", event: "call_signal", payload: { ...signal, from: user.id, callId } });
+    if (result !== "ok") throw new Error(`Could not deliver ${signal.kind} call signal (${result}).`);
   }, [callId, user?.id]);
 
   const closePeer = useCallback((peerId: string) => {
@@ -79,7 +80,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       peer.onicecandidate = (event) => {
         if (event.candidate) void sendSignal({ kind: "ice", to: peerId, candidate: event.candidate.toJSON() })
           .then(() => setDiagnostics((items) => [...items.slice(-7), "ICE candidate sent"]))
-          .catch(() => setStatus("Could not send an ICE candidate."));
+          .catch((error: unknown) => setStatus(error instanceof Error ? error.message : "Could not send an ICE candidate."));
       };
       peer.onicegatheringstatechange = () => setDiagnostics((items) => [...items.slice(-7), `ICE gathering: ${peer.iceGatheringState}`]);
       peer.oniceconnectionstatechange = () => {
@@ -180,7 +181,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
   }, [closePeer, sendSignal]);
 
   const handleSignal = useCallback(async (signal: CallSignal) => {
-    if (!user?.id || signal.from === user.id) return;
+    if (!user?.id || signal.from === user.id || signal.callId !== callId) return;
     if (signal.kind === "leave") {
       closePeer(signal.from);
       return;
@@ -212,7 +213,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
     } else if (signal.kind === "join" && user.id.localeCompare(signal.from) < 0) {
       await createPeer(signal.from, true);
     }
-  }, [closePeer, createPeer, sendSignal, user?.id]);
+  }, [callId, closePeer, createPeer, sendSignal, user?.id]);
 
   useEffect(() => {
     if (!user?.id || !callId) return;
@@ -234,7 +235,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
         callChannel = supabase.channel(topic, { config: { private: true, presence: { key: user.id }, broadcast: { self: false } } });
         channelRef.current = callChannel;
         callChannel.on("broadcast", { event: "call_signal" }, (message: { payload?: CallSignal }) => {
-          if (message.payload) void handleSignal(message.payload).catch(() => setStatus("Could not complete the audio connection negotiation."));
+          if (message.payload) void handleSignal(message.payload).catch((error: unknown) => setStatus(error instanceof Error ? error.message : "Could not complete the audio connection negotiation."));
         });
         callChannel.on("presence", { event: "sync" }, () => {
           const others = Object.keys(callChannel?.presenceState() || {}).filter((id) => id !== user.id);
@@ -242,7 +243,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
           if (others.length && !mediaConnected) setStatus("Connected to call · waiting for audio");
           for (const peerId of others) {
             if (user.id.localeCompare(peerId) < 0) {
-              void createPeer(peerId, true).catch(() => setStatus("Could not start the audio connection."));
+              void createPeer(peerId, true).catch((error: unknown) => setStatus(error instanceof Error ? error.message : "Could not start the audio connection."));
             }
           }
         });
@@ -251,8 +252,12 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
             if (channelStatus === "CHANNEL_ERROR" || channelStatus === "TIMED_OUT") setStatus("Could not connect to the secure call channel.");
             return;
           }
-          await callChannel?.track({ user_id: user.id });
-          await sendSignal({ kind: "join" });
+          try {
+            await callChannel?.track({ user_id: user.id });
+            await sendSignal({ kind: "join" });
+          } catch (error) {
+            setStatus(error instanceof Error ? error.message : "Could not announce participation in the call.");
+          }
         });
 
         stateChannel = supabase.channel(`voice-call-state:${callId}`);
