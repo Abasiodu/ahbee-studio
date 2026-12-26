@@ -28,6 +28,14 @@ type CallSignal = {
 
 type DiagnosticState = {
   realtime: string;
+  authenticatedIdentity: string;
+  activeCallAuthorization: string;
+  dmAuthorization: string;
+  roomAuthorization: string;
+  topic: string;
+  presenceTrack: string;
+  joinBroadcast: string;
+  lastBroadcast: string;
   offersSent: number;
   offersReceived: number;
   offersApplied: number;
@@ -59,6 +67,14 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
   const [statsDiagnostics, setStatsDiagnostics] = useState<string[]>([]);
   const [diagnosticState, setDiagnosticState] = useState<DiagnosticState>({
     realtime: "not connected",
+    authenticatedIdentity: "not checked",
+    activeCallAuthorization: "not checked",
+    dmAuthorization: "not applicable",
+    roomAuthorization: "not applicable",
+    topic: "not created",
+    presenceTrack: "not attempted",
+    joinBroadcast: "not attempted",
+    lastBroadcast: "not attempted",
     offersSent: 0,
     offersReceived: 0,
     offersApplied: 0,
@@ -98,10 +114,27 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
   }, [logDiagnostic]);
 
   const sendSignal = useCallback(async (signal: Omit<CallSignal, "from" | "callId">) => {
-    if (!channelRef.current || !user?.id || !callId) throw new Error("Call signaling is not ready.");
-    const result = await channelRef.current.send({ type: "broadcast", event: "call_signal", payload: { ...signal, from: user.id, callId } });
-    if (result !== "ok") throw new Error(`Could not deliver ${signal.kind} call signal (${result}).`);
-  }, [callId, user?.id]);
+    const label = signal.kind === "join" ? "join broadcast" : `${signal.kind} broadcast`;
+    if (!channelRef.current || !user?.id || !callId) {
+      updateDiagnosticState({ lastBroadcast: `${label}: not attempted (channel unavailable)` });
+      if (signal.kind === "join") updateDiagnosticState({ joinBroadcast: "not attempted (channel unavailable)" });
+      throw new Error("Call signaling is not ready.");
+    }
+    let result: string;
+    try {
+      result = await channelRef.current.send({ type: "broadcast", event: "call_signal", payload: { ...signal, from: user.id, callId } });
+    } catch (error: unknown) {
+      const errorType = error instanceof Error && /^[A-Za-z]+Error$/.test(error.name) ? error.name : "unknown error";
+      if (signal.kind === "join") updateDiagnosticState({ joinBroadcast: `${label}: rejected (${errorType}; no return value)` });
+      updateDiagnosticState({ lastBroadcast: `${label}: rejected (${errorType}; no return value)` });
+      logDiagnostic(`channel.send(${signal.kind}) rejected (${errorType}) before returning a status`);
+      throw new Error("Broadcast send failed.");
+    }
+    const resultText = `${label}: ${result}`;
+    updateDiagnosticState({ lastBroadcast: resultText, ...(signal.kind === "join" ? { joinBroadcast: resultText } : {}) });
+    logDiagnostic(`channel.send(${signal.kind}) returned ${JSON.stringify(result)}`);
+    if (result !== "ok") throw new Error("Broadcast was not acknowledged.");
+  }, [callId, logDiagnostic, updateDiagnosticState, user?.id]);
 
   const closePeer = useCallback((peerId: string) => {
     const statsTimer = statsTimers.current.get(peerId);
@@ -342,8 +375,59 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       }
     };
 
+    const verifyAuthorization = async () => {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      const authenticatedId = authData.user?.id;
+      if (authError || !authenticatedId) {
+        updateDiagnosticState({ authenticatedIdentity: `not verified${authError?.status ? ` (HTTP ${authError.status})` : ""}` });
+        return;
+      }
+      updateDiagnosticState({
+        authenticatedIdentity: authenticatedId === user.id
+          ? `verified (${authenticatedId.slice(0, 8)})`
+          : `mismatch (app ${user.id.slice(0, 8)}, session ${authenticatedId.slice(0, 8)})`,
+      });
+
+      const { data: call, error: callError } = await supabase.from("call_history")
+        .select("status, caller_id, participants, channel_id, direct_message_conversation_id")
+        .eq("id", callId).maybeSingle();
+      if (callError || !call) {
+        updateDiagnosticState({ activeCallAuthorization: `call row unavailable${callError?.code ? ` (${callError.code})` : ""}` });
+      } else {
+        const scopeMatches = scope === "dm"
+          ? call.direct_message_conversation_id === id && !call.channel_id
+          : call.channel_id === id && !call.direct_message_conversation_id;
+        const { data: recipient, error: recipientError } = await supabase.from("call_recipients")
+          .select("status").eq("call_id", callId).eq("user_id", authenticatedId).maybeSingle();
+        const member = call.caller_id === authenticatedId
+          || (call.participants || []).includes(authenticatedId)
+          || Boolean(recipient && ["ringing", "answered"].includes(recipient.status));
+        const eligible = call.status === "ongoing" && scopeMatches && member && !recipientError;
+        updateDiagnosticState({
+          activeCallAuthorization: `${eligible ? "eligible" : "denied"} (ongoing=${call.status === "ongoing"}, scope=${scopeMatches}, member=${member}${recipientError?.code ? `, recipient=${recipientError.code}` : ""})`,
+        });
+      }
+
+      if (scope === "dm") {
+        const { data, error } = await (supabase as any).rpc("can_send_dm", { conversation: id });
+        updateDiagnosticState({ dmAuthorization: error ? `error (${error.code || "unknown"})` : String(data) });
+      } else {
+        const { data, error } = await (supabase as any).rpc("can_read_chat_room", { room: id });
+        updateDiagnosticState({ roomAuthorization: error ? `error (${error.code || "unknown"})` : String(data) });
+      }
+    };
+
     const start = async () => {
       try {
+        void verifyAuthorization().catch(() => {
+          updateDiagnosticState({
+            authenticatedIdentity: "verification request failed",
+            activeCallAuthorization: "verification request failed",
+            dmAuthorization: scope === "dm" ? "verification request failed" : "not applicable",
+            roomAuthorization: scope === "room" ? "verification request failed" : "not applicable",
+          });
+          logDiagnostic("Authorization diagnostics request failed");
+        });
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         if (!mounted) {
           stream.getTracks().forEach((track) => track.stop());
@@ -362,6 +446,8 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
         setStatus("Waiting for other participants…");
 
         const topic = scope === "room" ? `voice-call:room:${id}` : `voice-call:dm:${id}`;
+        updateDiagnosticState({ topic });
+        logDiagnostic(`Subscribing to private topic ${topic}`);
         callChannel = supabase.channel(topic, { config: { private: true, presence: { key: user.id }, broadcast: { self: false, ack: true } } });
         channelRef.current = callChannel;
         callChannel.on("broadcast", { event: "call_signal" }, (message: { payload?: CallSignal }) => {
@@ -410,13 +496,27 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
             }
             return;
           }
+          let tracked: string | undefined;
           try {
-            const tracked = await callChannel?.track({ user_id: user.id });
-            if (!mounted) return;
-            if (tracked !== "ok") throw new Error("Could not announce call presence.");
+            tracked = await callChannel?.track({ user_id: user.id });
+          } catch (error: unknown) {
+            const errorType = error instanceof Error && /^[A-Za-z]+Error$/.test(error.name) ? error.name : "unknown error";
+            updateDiagnosticState({ presenceTrack: `channel.track(): rejected (${errorType}; no return value)` });
+            logDiagnostic(`channel.track() rejected (${errorType}) before returning a status`);
+            if (mounted && localStream.current) logSignalingError("Presence tracking failed.");
+            return;
+          }
+          const trackResult = tracked ?? "no return value";
+          updateDiagnosticState({ presenceTrack: `channel.track(): ${trackResult}` });
+          logDiagnostic(`channel.track() returned ${JSON.stringify(trackResult)}`);
+          if (!mounted || tracked !== "ok") {
+            if (mounted) logSignalingError(`Presence tracking failed (${trackResult}).`);
+            return;
+          }
+          try {
             await sendSignal({ kind: "join" });
           } catch {
-            if (mounted && localStream.current) logSignalingError("Could not announce participation in the call.");
+            logSignalingError("Join broadcast failed after Presence tracking.");
           }
         });
 
@@ -524,8 +624,16 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
       {audioPlaybackBlocked && <Button type="button" size="sm" variant="outline" onClick={() => void enableRemoteAudio()}>Enable call audio</Button>}
       <details className="text-xs text-muted-foreground">
         <summary className="cursor-pointer">Connection diagnostics</summary>
-        <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1">
+        <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 break-words">
           <dt>Realtime</dt><dd>{diagnosticState.realtime}</dd>
+          <dt>Auth identity</dt><dd>{diagnosticState.authenticatedIdentity}</dd>
+          <dt>Active call authorization</dt><dd>{diagnosticState.activeCallAuthorization}</dd>
+          <dt>DM authorization</dt><dd>{diagnosticState.dmAuthorization}</dd>
+          <dt>Room authorization</dt><dd>{diagnosticState.roomAuthorization}</dd>
+          <dt>Private topic</dt><dd>{diagnosticState.topic}</dd>
+          <dt>Presence track</dt><dd>{diagnosticState.presenceTrack}</dd>
+          <dt>Join broadcast</dt><dd>{diagnosticState.joinBroadcast}</dd>
+          <dt>Last broadcast</dt><dd>{diagnosticState.lastBroadcast}</dd>
           <dt>Offer sent / received / applied</dt><dd>{diagnosticState.offersSent} / {diagnosticState.offersReceived} / {diagnosticState.offersApplied}</dd>
           <dt>Answer sent / received / applied</dt><dd>{diagnosticState.answersSent} / {diagnosticState.answersReceived} / {diagnosticState.answersApplied}</dd>
           <dt>Local / remote ICE candidates</dt><dd>{diagnosticState.localIceCandidates} / {diagnosticState.remoteIceCandidates}</dd>
