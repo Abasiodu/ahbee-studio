@@ -61,14 +61,34 @@ export default defineHandler(async (event) => {
   }
 
   const config = useRuntimeConfig();
-  const urls = String(config.turnUrls || "").split(",").map((value) => value.trim()).filter(Boolean);
-  const secret = String(config.turnSharedSecret || "").trim();
-  if (!urls.length && !secret) return { iceServers: [], turnConfigured: false };
-  if (!urls.length || !secret) {
-    throw createError({ statusCode: 503, statusMessage: "TURN service configuration is incomplete." });
-  }
-  if (urls.some((url) => !isValidTurnUrl(url))) {
-    throw createError({ statusCode: 503, statusMessage: "TURN service configuration is invalid." });
+  const meteredUrls = String(config.meteredTurnUrls || "").split(",").map((value) => value.trim()).filter(Boolean);
+  const meteredUsername = String(config.meteredTurnUsername || "").trim();
+  const meteredPassword = String(config.meteredTurnPassword || "").trim();
+  const hasMeteredConfig = Boolean(meteredUrls.length || meteredUsername || meteredPassword);
+  let iceServers: Array<{ urls: string[]; username: string; credential: string }>;
+
+  if (hasMeteredConfig) {
+    if (!meteredUrls.length || !meteredUsername || !meteredPassword) {
+      throw createError({ statusCode: 503, statusMessage: "Metered TURN configuration is incomplete." });
+    }
+    if (meteredUrls.some((url) => !isValidTurnUrl(url))) {
+      throw createError({ statusCode: 503, statusMessage: "Metered TURN configuration is invalid." });
+    }
+    iceServers = [{ urls: meteredUrls, username: meteredUsername, credential: meteredPassword }];
+  } else {
+    const urls = String(config.turnUrls || "").split(",").map((value) => value.trim()).filter(Boolean);
+    const secret = String(config.turnSharedSecret || "").trim();
+    if (!urls.length && !secret) return { iceServers: [], turnConfigured: false };
+    if (!urls.length || !secret) {
+      throw createError({ statusCode: 503, statusMessage: "TURN service configuration is incomplete." });
+    }
+    if (urls.some((url) => !isValidTurnUrl(url))) {
+      throw createError({ statusCode: 503, statusMessage: "TURN service configuration is invalid." });
+    }
+    const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
+    const username = `${expiresAt}:${userId}`;
+    const credential = createHmac("sha1", secret).update(username).digest("base64");
+    iceServers = [{ urls, username, credential }];
   }
 
   const { data: withinLimit, error: rateLimitError } = await supabase.rpc("consume_voice_turn_credential_request", { p_user_id: userId });
@@ -79,11 +99,5 @@ export default defineHandler(async (event) => {
     throw createError({ statusCode: 429, statusMessage: "Too many TURN credential requests. Try again shortly." });
   }
 
-  const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
-  const username = `${expiresAt}:${userId}`;
-  const credential = createHmac("sha1", secret).update(username).digest("base64");
-  return {
-    iceServers: [{ urls, username, credential }],
-    turnConfigured: true,
-  };
+  return { iceServers, turnConfigured: true };
 });

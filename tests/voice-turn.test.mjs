@@ -72,6 +72,28 @@ test("configured relay: authorized user receives a short-lived per-user HMAC, no
   assert.ok(queried.includes("consume_voice_turn_credential_request"));
 });
 
+test("Metered credentials are returned directly without coturn HMAC derivation", async () => {
+  const metered = {
+    meteredTurnUrls: "turn:global.relay.metered.ca:80?transport=udp,turns:global.relay.metered.ca:443?transport=tcp",
+    meteredTurnUsername: "metered-test-user",
+    meteredTurnPassword: "metered-test-password",
+  };
+  const { run, queried } = await handlerFor({ config: metered });
+  const output = await run();
+  assert.equal(output.turnConfigured, true);
+  assert.deepEqual(output.iceServers, [{
+    urls: ["turn:global.relay.metered.ca:80?transport=udp", "turns:global.relay.metered.ca:443?transport=tcp"],
+    username: metered.meteredTurnUsername,
+    credential: metered.meteredTurnPassword,
+  }]);
+  assert.ok(queried.includes("consume_voice_turn_credential_request"));
+});
+
+test("partial Metered configuration is rejected instead of falling back to a different credential format", async () => {
+  const { run } = await handlerFor({ config: { meteredTurnUsername: "metered-test-user" } });
+  await assert.rejects(run, { statusCode: 503 });
+});
+
 test("unauthenticated, unrelated, blocked and ended calls are denied", async () => {
   for (const [options, statusCode] of [
     [{ auth: false }, 401],

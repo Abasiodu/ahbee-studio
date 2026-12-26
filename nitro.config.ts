@@ -6,6 +6,9 @@ export default defineConfig({
   runtimeConfig: {
     turnUrls: "",
     turnSharedSecret: "",
+    meteredTurnUsername: "",
+    meteredTurnPassword: "",
+    meteredTurnUrls: "",
   },
   vercel: {
     functions: {
