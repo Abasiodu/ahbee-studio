@@ -19,6 +19,7 @@ type VoiceCallProps = {
 type CallSignal = {
   kind: "join" | "offer" | "answer" | "ice" | "leave";
   from: string;
+  callId?: string;
   to?: string;
   sdp?: RTCSessionDescriptionInit;
   candidate?: RTCIceCandidateInit;
@@ -45,10 +46,10 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
   const statsTimers = useRef(new Map<string, number>());
   const pendingCandidates = useRef(new Map<string, RTCIceCandidateInit[]>());
 
-  const sendSignal = useCallback(async (signal: Omit<CallSignal, "from">) => {
-    if (!channelRef.current || !user?.id) return;
-    await channelRef.current.send({ type: "broadcast", event: "call_signal", payload: { ...signal, from: user.id } });
-  }, [user?.id]);
+  const sendSignal = useCallback(async (signal: Omit<CallSignal, "from" | "callId">) => {
+    if (!channelRef.current || !user?.id || !callId) return;
+    await channelRef.current.send({ type: "broadcast", event: "call_signal", payload: { ...signal, from: user.id, callId } });
+  }, [callId, user?.id]);
 
   const closePeer = useCallback((peerId: string) => {
     const statsTimer = statsTimers.current.get(peerId);
@@ -229,7 +230,7 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
         if (!mounted) return;
         setStatus("Waiting for other participants…");
 
-        const topic = scope === "room" ? `voice-call:room:${id}` : `voice-call:dm:${callId}`;
+        const topic = scope === "room" ? `voice-call:room:${id}` : `voice-call:dm:${id}`;
         callChannel = supabase.channel(topic, { config: { private: true, presence: { key: user.id }, broadcast: { self: false } } });
         channelRef.current = callChannel;
         callChannel.on("broadcast", { event: "call_signal" }, (message: { payload?: CallSignal }) => {
