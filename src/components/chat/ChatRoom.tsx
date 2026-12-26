@@ -277,7 +277,7 @@ export function ChatRoom() {
         throw new Error("This conversation is unavailable.");
       }
 
-      const { data, error } = await supabase.from("call_history").insert({
+      const callValues = {
         channel_id: null,
         direct_message_conversation_id: conversationId,
         caller_id: user.id,
@@ -285,8 +285,23 @@ export function ChatRoom() {
         status: "ongoing",
         started_at: new Date().toISOString(),
         participants: participantIds,
-      }).select().single();
+      };
+      let { data, error } = await supabase.from("call_history").insert(callValues).select().single();
+      if (error?.code === "23505") {
+        const { data: existingCall } = await supabase.from("call_history").select("id, started_at")
+          .eq("direct_message_conversation_id", conversationId).eq("status", "ongoing").maybeSingle();
+        const startedAt = existingCall?.started_at ? new Date(existingCall.started_at).getTime() : 0;
+        if (existingCall && startedAt > 0 && Date.now() - startedAt >= 45_000) {
+          const { data: expired, error: expireError } = await supabase.rpc("expire_dm_voice_call", { p_call_id: existingCall.id });
+          if (!expireError && expired) {
+            const retry = await supabase.from("call_history").insert(callValues).select().single();
+            data = retry.data;
+            error = retry.error;
+          }
+        }
+      }
       if (error) throw error;
+      if (!data) throw new Error("Could not start the call.");
 
       const { error: recipientError } = await supabase.from("call_recipients").insert({ call_id: data.id, user_id: participantId });
       if (recipientError) {
