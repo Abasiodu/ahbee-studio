@@ -70,4 +70,23 @@ Repeat the answer, two-way audio, mute/unmute, and end checks on desktop Chromiu
 
 Record browser/version, device/network, the observed result for each step, and any console/network errors. Do not mark voice calling complete until real two-way audio and participant authorization have both been verified.
 
-Voice calls continue to use the existing Google STUN server; no TURN relay is configured by this project.
+The client always starts with Google STUN, then adds authenticated short-lived TURN credentials when configured. STUN-only calls can fail across carrier NATs or restricted networks. A successful Vercel build or Supabase preview does not prove audio works.
+
+## TURN without Turnix (coturn-compatible REST authentication)
+
+Use a working external TURN relay; Vercel is only hosting the application and credentials endpoint, not relaying UDP media. Confirm that the relay supports coturn shared-secret HMAC authentication; a Turnix API token is not a coturn shared secret.
+
+Configure the following server-only variables in the Vercel project serving the target domain:
+- `NITRO_TURN_URLS`: comma-separated valid TURN URLs from the relay operator, e.g. `turn:turn.example.com:3478?transport=udp,turns:turn.example.com:5349?transport=tcp`.
+- `NITRO_TURN_SHARED_SECRET`: the relay's actual shared secret.
+
+No `VITE_` prefix; never expose the permanent secret or log it. The authenticated endpoint returns short-lived per-user credentials to authorized active call participants, which is necessary for direct browser-to-relay authentication. The endpoint retains the previous `consume_voice_turn_credential_request` rate limiting RPC. Verify this RPC still exists in the deployed database (it is not defined in this repository); if it does not, stop and restore it through a reviewed migration before enabling TURN. Do not bypass rate limiting.
+
+### Before enabling production
+
+1. Check which Vercel project/domain maps to the intended deployment commit. Do not set variables in the wrong project.
+2. In a test deployment, make an authenticated request to `/api/voice/turn?callId=<active-call-id>`. Verify authorized participants obtain TURN entries, an unrelated account and an ended call are rejected, and credentials are not cached. No credentials should be copied into tickets or screenshots.
+3. Confirm both peers join the private Supabase room/topic. For DMs it is `voice-call:dm:<conversation-id>` and every signal is filtered by the active call ID. Verify private Realtime Broadcast/Presence policies in Supabase; no database/RLS changes are included here.
+4. Exercise early ICE arriving before both offer and answer; verify queued candidates drain in both flows. Run `node --experimental-vm-modules --test tests/voice-ice.test.mjs tests/voice-turn.test.mjs` (Node 24). These isolated tests exercise ICE queue behavior and the real TURN route using mocked Nitro/Supabase, not production.
+5. Check actual two-way audio on two devices, one on mobile data and the other on Wi-Fi. Inspect selected candidate type and audio bytes. Verify a relay candidate in a relay-required scenario, including TCP/TLS relay if supported.
+6. Exercise hangup, mute, blocked autoplay recovery, and private channel calls; rerun the original opt-in Playwright test with dedicated accounts. Only then approve deployment to production.
