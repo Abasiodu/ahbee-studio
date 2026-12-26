@@ -32,13 +32,14 @@ This project has a Nitro server layer for backend API routes. A `nitro.config.ts
 
 - Write routes in `server/routes/api/` (NEVER top-level `/api/`).
 - Dynamic routes: `[param].ts`. Method-specific: `hello.get.ts`, `hello.post.ts`.
-- Runtime config: `useRuntimeConfig()` (env vars prefixed with `NITRO_`).
+- Runtime config: `useRuntimeConfig()` reads values exposed via Nitro runtime config, commonly with `NITRO_`-prefixed bindings.
 
 ### Imports — read carefully
 
-Imports come from two different sources:
+Imports come from different sources:
 
-- `defineHandler` and `useRuntimeConfig` are imported from **`"nitro"`**.
+- `defineHandler` is imported from **`"nitro"`**.
+- `useRuntimeConfig` is imported from **`"nitro/runtime-config"`**; this Nitro release does not export it from the `"nitro"` entry point.
 - **Every request/response helper comes from `"nitro/h3"`** — Nitro v3 re-exports h3 utilities through that subpath. Common ones: `readBody`, `readValidatedBody`, `getQuery`, `getRouterParam`, `getRouterParams`, `createError`, `sendError`, `setResponseStatus`, `getRequestHeaders`, `getRequestURL`, `setCookie`, `getCookie`, `deleteCookie`.
 
 Worked example — `server/routes/api/todos.post.ts`:
