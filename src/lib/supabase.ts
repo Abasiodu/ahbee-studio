@@ -618,6 +618,7 @@ export type Database = {
     };
     Functions: {
       create_channel_call_recipients: { Args: { p_call_id: string }; Returns: number };
+      send_voice_call_signal_v1: { Args: { p_call_id: string; p_signal: Record<string, unknown> }; Returns: undefined };
       end_channel_voice_call: { Args: { p_call_id: string }; Returns: undefined };
       expire_channel_voice_call: { Args: { p_call_id: string }; Returns: boolean };
       admin_block_community_user: { Args: { target_user: string }; Returns: undefined };

@@ -115,25 +115,27 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
 
   const sendSignal = useCallback(async (signal: Omit<CallSignal, "from" | "callId">) => {
     const label = signal.kind === "join" ? "join broadcast" : `${signal.kind} broadcast`;
-    if (!channelRef.current || !user?.id || !callId) {
-      updateDiagnosticState({ lastBroadcast: `${label}: not attempted (channel unavailable)` });
-      if (signal.kind === "join") updateDiagnosticState({ joinBroadcast: "not attempted (channel unavailable)" });
+    if (!user?.id || !callId) {
+      updateDiagnosticState({ lastBroadcast: `${label}: not attempted (call identity unavailable)` });
+      if (signal.kind === "join") updateDiagnosticState({ joinBroadcast: "not attempted (call identity unavailable)" });
       throw new Error("Call signaling is not ready.");
     }
-    let result: string;
     try {
-      result = await channelRef.current.send({ type: "broadcast", event: "call_signal", payload: { ...signal, from: user.id, callId } });
+      const { error } = await supabase.rpc("send_voice_call_signal_v1", {
+        p_call_id: callId,
+        p_signal: signal,
+      });
+      if (error) throw error;
     } catch (error: unknown) {
       const errorType = error instanceof Error && /^[A-Za-z]+Error$/.test(error.name) ? error.name : "unknown error";
-      if (signal.kind === "join") updateDiagnosticState({ joinBroadcast: `${label}: rejected (${errorType}; no return value)` });
-      updateDiagnosticState({ lastBroadcast: `${label}: rejected (${errorType}; no return value)` });
-      logDiagnostic(`channel.send(${signal.kind}) rejected (${errorType}) before returning a status`);
-      throw new Error("Broadcast send failed.");
+      if (signal.kind === "join") updateDiagnosticState({ joinBroadcast: `${label}: RPC rejected (${errorType})` });
+      updateDiagnosticState({ lastBroadcast: `${label}: RPC rejected (${errorType})` });
+      logDiagnostic(`send_voice_call_signal_v1(${signal.kind}) rejected (${errorType})`);
+      throw new Error("Call signal was rejected.");
     }
-    const resultText = `${label}: ${result}`;
+    const resultText = `${label}: sent via authenticated RPC`;
     updateDiagnosticState({ lastBroadcast: resultText, ...(signal.kind === "join" ? { joinBroadcast: resultText } : {}) });
-    logDiagnostic(`channel.send(${signal.kind}) returned ${JSON.stringify(result)}`);
-    if (result !== "ok") throw new Error("Broadcast was not acknowledged.");
+    logDiagnostic(`send_voice_call_signal_v1(${signal.kind}) completed`);
   }, [callId, logDiagnostic, updateDiagnosticState, user?.id]);
 
   const closePeer = useCallback((peerId: string) => {
@@ -572,21 +574,20 @@ export function VoiceCall({ scope, id, callId, channelName, callTitle, startedAt
         return false;
       }
     }
-    if (sendLeave) {
-      try {
-        await sendSignal({ kind: "leave" });
-      } catch {
-        // An already-ended channel must not prevent local microphone cleanup.
-      }
+    try {
+      if (sendLeave) await sendSignal({ kind: "leave" });
+    } catch {
+      // The database may already have ended the call and rejected the leave signal.
+    } finally {
+      localStream.current?.getTracks().forEach((track) => track.stop());
+      localStream.current = null;
+      [...peers.current.keys()].forEach(closePeer);
+      creatingPeers.current.clear();
+      pendingCandidates.current.clear();
+      setStatus("Call ended");
+      audioElements.current.forEach((audio) => { audio.pause(); audio.srcObject = null; });
+      audioElements.current.clear();
     }
-    localStream.current?.getTracks().forEach((track) => track.stop());
-    localStream.current = null;
-    [...peers.current.keys()].forEach(closePeer);
-    creatingPeers.current.clear();
-    pendingCandidates.current.clear();
-    setStatus("Call ended");
-    audioElements.current.forEach((audio) => { audio.pause(); audio.srcObject = null; });
-    audioElements.current.clear();
     return true;
   }, [admin, callId, closePeer, scope, sendSignal]);
 
