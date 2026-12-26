@@ -38,6 +38,8 @@ export async function applyVerifiedPaystackPayment(reference: unknown) {
   try {
     const previous = await getSubscriptionRow(userId);
     await recordBillingFromTransaction({ userId, transaction: data });
+    const { error: referralError } = await getServiceClient().rpc("wallet_record_referral_payment", { p_reference: reference });
+    if (referralError) throw referralError;
     if (!previous?.current_period_start || paidAt.getTime() >= new Date(previous.current_period_start).getTime()) {
       const end = new Date(paidAt);
       const day = end.getUTCDate();

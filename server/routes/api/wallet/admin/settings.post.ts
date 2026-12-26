@@ -1,0 +1,33 @@
+import { defineHandler } from "nitro";
+import { createError, readBody } from "nitro/h3";
+import { requireVerifiedWalletAdmin } from "../../../../utils/wallet-security";
+
+export default defineHandler(async (event) => {
+  const { userId, db } = await requireVerifiedWalletAdmin(event);
+  const body = await readBody<{
+    minimumNaira?: number;
+    fixedFeeNaira?: number;
+    feeBasisPoints?: number;
+    withdrawalsEnabled?: boolean;
+    commissionBasisPoints?: number;
+    recurringCommissionsEnabled?: boolean;
+  }>(event);
+  if (!Number.isSafeInteger(body?.minimumNaira) || body.minimumNaira! < 0 || body.minimumNaira! > 100_000_000 ||
+      !Number.isSafeInteger(body?.fixedFeeNaira) || body.fixedFeeNaira! < 0 || body.fixedFeeNaira! > 100_000_000 ||
+      !Number.isInteger(body?.feeBasisPoints) || body.feeBasisPoints! < 0 || body.feeBasisPoints! > 10000 ||
+      !Number.isInteger(body?.commissionBasisPoints) || body.commissionBasisPoints! < 0 || body.commissionBasisPoints! > 10000 ||
+      typeof body?.withdrawalsEnabled !== "boolean" || typeof body?.recurringCommissionsEnabled !== "boolean") {
+    throw createError({ statusCode: 400, statusMessage: "Invalid wallet settings." });
+  }
+  const { data, error } = await db.rpc("wallet_update_settings", {
+    p_admin_id: userId,
+    p_minimum_kobo: body.minimumNaira! * 100,
+    p_fixed_fee_kobo: body.fixedFeeNaira! * 100,
+    p_fee_basis_points: body.feeBasisPoints,
+    p_withdrawals_enabled: body.withdrawalsEnabled,
+    p_commission_basis_points: body.commissionBasisPoints,
+    p_recurring_enabled: body.recurringCommissionsEnabled,
+  });
+  if (error || data !== true) throw createError({ statusCode: 409, statusMessage: error?.message || "Could not save wallet settings." });
+  return { ok: true };
+});
