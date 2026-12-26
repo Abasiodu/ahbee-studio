@@ -15,7 +15,6 @@ import ClientsPage from "./pages/clients";
 import WebsiteBuilder from "./pages/website-builder";
 import ReferralsPage from "./pages/referrals";
 import { ChatRoom } from "@/components/chat/ChatRoom";
-import { IncomingCallManager } from "@/components/chat/IncomingCallManager";
 import { ChatInvitePage } from "@/pages/chat-invite";
 import EmailMarketing from "./pages/email-marketing";
 import ReportsPage from "./pages/reports";
@@ -151,7 +150,6 @@ const App = () => (
           />
           <Route path="*" element={<NotFound />} />
         </Routes>
-        <IncomingCallManager />
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>

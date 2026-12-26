@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useChat } from "@/hooks/useChat";
@@ -9,11 +9,9 @@ import { Button } from "@/components/ui/button";
 import { MessageItem } from "@/components/chat/MessageItem";
 import { MessageComposer } from "@/components/chat/MessageComposer";
 import { ChannelShareDialog } from "@/components/chat/ChannelShareDialog";
-import { Phone, Share2 } from "lucide-react";
+import { Share2 } from "lucide-react";
 
-type OngoingCall = { id: string; started_at: string; channel_name?: string | null };
-
-export function MessageList({ roomId, onJoinCall }: { roomId: string; onJoinCall?: (call: OngoingCall) => void }) {
+export function MessageList({ roomId }: { roomId: string }) {
   const { user } = useAuth();
   const { messages, loading, error, sendMessage, toggleReaction, loadMore, hasMore, refresh } = useChat(roomId);
   const [reply, setReply] = useState<ChatMessage>();
@@ -21,7 +19,6 @@ export function MessageList({ roomId, onJoinCall }: { roomId: string; onJoinCall
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
-  const [ongoingCall, setOngoingCall] = useState<OngoingCall | null>(null);
   const channel = useQuery({ queryKey: ["community-channel-info", roomId, user?.id], queryFn: async () => {
     const [{ data }, admin] = await Promise.all([supabase.from("chat_rooms").select("*").eq("id", roomId).maybeSingle(), isChatAdmin()]);
     return { ...data, admin };
@@ -38,20 +35,6 @@ export function MessageList({ roomId, onJoinCall }: { roomId: string; onJoinCall
     return data;
   }, refetchInterval: 30000 });
   const shown = query ? result.data || [] : messages;
-
-  useEffect(() => {
-    let active = true;
-    const refreshCall = async () => {
-      const { data } = await supabase.from("call_history").select("id,started_at")
-        .eq("channel_id", roomId).eq("status", "ongoing").order("started_at", { ascending: false }).limit(1).maybeSingle();
-      if (active) setOngoingCall(data || null);
-    };
-    void refreshCall();
-    const callChannel = supabase.channel(`ongoing-channel-call:${roomId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "call_history", filter: `channel_id=eq.${roomId}` }, () => { void refreshCall(); })
-      .subscribe();
-    return () => { active = false; void supabase.removeChannel(callChannel); };
-  }, [roomId]);
 
   async function blockMember(userId: string) {
     if (!window.confirm(channel.data?.admin ? "Block this member from Ahbee chat?" : "Block this member from sending you direct messages?")) return;
@@ -114,7 +97,6 @@ export function MessageList({ roomId, onJoinCall }: { roomId: string; onJoinCall
         </form>
         {!!pinned.data?.length && <details className="rounded-md bg-muted px-3 py-2 text-sm"><summary>Pinned messages ({pinned.data.length})</summary><ul className="mt-2 space-y-2">{pinned.data.map((item) => <li className="break-words" key={item.id}>{item.announcement ? "Announcement: " : ""}{item.content || "Attachment"}</li>)}</ul></details>}
       </header>
-      {ongoingCall && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-orange-500/20 bg-orange-500/10 px-3 py-3 sm:px-4"><div className="min-w-0"><p className="text-sm font-semibold text-orange-800">Voice call ongoing · #{channel.data?.name || "Channel"}</p><p className="text-xs text-muted-foreground">Started {new Date(ongoingCall.started_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p></div><Button size="sm" disabled={!onJoinCall} onClick={() => onJoinCall?.({ ...ongoingCall, channel_name: channel.data?.name })}><Phone className="mr-2 size-4" /> Join call</Button></div>}
       <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
         {loading && !messages.length && <p>Loading messages…</p>}
         {!query && !loading && !messages.length && !error && <p className="text-muted-foreground">No messages yet. Start the conversation.</p>}

@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Phone } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useDirectMessages } from "@/hooks/useDirectMessages";
 import { MessageItem } from "@/components/chat/MessageItem";
@@ -10,10 +9,9 @@ import { supabase } from "@/lib/supabase";
 
 type DirectMessageThreadProps = {
   conversationId: string;
-  onStartVoiceCall?: (conversationId: string, participantId: string, participantName: string) => Promise<void>;
 };
 
-export function DirectMessageThread({ conversationId, onStartVoiceCall }: DirectMessageThreadProps) {
+export function DirectMessageThread({ conversationId }: DirectMessageThreadProps) {
   const { user } = useAuth();
   const { messages, loading, error, sendMessage, refresh } = useDirectMessages(conversationId);
   const [participant, setParticipant] = useState<string>();
@@ -23,7 +21,6 @@ export function DirectMessageThread({ conversationId, onStartVoiceCall }: Direct
   const [reply, setReply] = useState<ChatMessage>();
   const [isAdmin, setIsAdmin] = useState(false);
   const [actionError, setActionError] = useState("");
-  const [startingCall, setStartingCall] = useState(false);
 
   async function react(message: ChatMessage, emoji: string) {
     const table = supabase.from("direct_message_reactions");
@@ -82,26 +79,11 @@ export function DirectMessageThread({ conversationId, onStartVoiceCall }: Direct
     void refresh();
   }
 
-  async function startCall() {
-    if (!participant || !onStartVoiceCall || blocked || startingCall) return;
-    setStartingCall(true);
-    setBlockError("");
-    try {
-      await onStartVoiceCall(conversationId, participant, participantName);
-    } catch {
-      setBlockError("Could not start the voice call.");
-    } finally {
-      setStartingCall(false);
-    }
-  }
 
   return <div className="flex min-h-[32rem] flex-col">
     <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
       <h2 className="font-semibold">Direct message</h2>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {participant && onStartVoiceCall && <Button size="sm" variant="outline" disabled={blocked || startingCall} onClick={() => void startCall()} aria-label="Start voice call">
-          <Phone className="mr-2 h-4 w-4" />{startingCall ? "Calling…" : "Voice call"}
-        </Button>}
         {participant && <Button size="sm" variant="outline" onClick={async () => {
           setBlockError("");
           try { if (blocked) await unblockUser(participant); else await blockUser(participant); setBlocked(!blocked); }

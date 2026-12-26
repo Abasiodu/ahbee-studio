@@ -564,63 +564,11 @@ export type Database = {
           user_id?: string | null;
         };
       };
-      call_recipients: {
-        Row: { call_id: string; user_id: string; status: string; created_at: string; updated_at: string };
-        Insert: { call_id: string; user_id: string; status?: string; created_at?: string; updated_at?: string };
-        Update: { call_id?: string; user_id?: string; status?: string; created_at?: string; updated_at?: string };
-      };
-      call_history: {
-        Row: {
-          id: string;
-          channel_id: string | null;
-          caller_id: string;
-          call_type: string;
-          status: string;
-          started_at: string;
-          ended_at: string | null;
-          duration_seconds: number;
-          participants: string[] | null;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          channel_id?: string | null;
-          caller_id: string;
-          call_type?: string;
-          status?: string;
-          started_at?: string;
-          ended_at?: string | null;
-          duration_seconds?: number;
-          participants?: string[] | null;
-          created_at?: string;
-        };
-        Update: {
-          id?: string;
-          channel_id?: string | null;
-          caller_id?: string;
-          call_type?: string;
-          status?: string;
-          started_at?: string;
-          ended_at?: string | null;
-          duration_seconds?: number;
-          participants?: string[] | null;
-          created_at?: string;
-        };
-      };
-      call_history_hidden: {
-        Row: { user_id: string; call_id: string; created_at: string };
-        Insert: { user_id: string; call_id: string; created_at?: string };
-        Update: { user_id?: string; call_id?: string; created_at?: string };
-      };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
-      create_channel_call_recipients: { Args: { p_call_id: string }; Returns: number };
-      send_voice_call_signal_v1: { Args: { p_call_id: string; p_signal: Record<string, unknown> }; Returns: undefined };
-      end_channel_voice_call: { Args: { p_call_id: string }; Returns: undefined };
-      expire_channel_voice_call: { Args: { p_call_id: string }; Returns: boolean };
       admin_block_community_user: { Args: { target_user: string }; Returns: undefined };
       admin_unblock_community_user: { Args: { target_user: string }; Returns: undefined };
     };
