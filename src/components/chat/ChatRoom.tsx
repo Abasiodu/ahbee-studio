@@ -42,6 +42,7 @@ type ActiveCall = {
   channelName: string | null;
   callerName: string;
   peerName: string;
+  peerId?: string;
   recipientId?: string;
   startedAt: string;
   launchMode: "outgoing" | "incoming";
@@ -216,7 +217,10 @@ export function ChatRoom() {
 
 
   async function startChannelCall(channelId: string, channelName: string) {
-    if (!user?.id) return;
+    void channelId;
+    void channelName;
+    toast({ title: "Channel calls are paused", description: "The recovery build currently supports one-to-one calls only." });
+    return;
     try {
       const { data, error } = await supabase
         .from("call_history")
@@ -318,6 +322,7 @@ export function ChatRoom() {
         channelName: null,
         callerName: profile?.full_name || profile?.username || "You",
         peerName: participantName,
+        peerId: participantId,
         recipientId: participantId,
         startedAt: data.started_at || new Date().toISOString(),
         launchMode: "outgoing",
@@ -334,7 +339,12 @@ export function ChatRoom() {
     started_at: string;
     channel_name: string | null;
     caller_username: string | null;
+    caller_id: string;
   }) {
+    if (!call.direct_message_conversation_id) {
+      toast({ title: "Channel calls are paused", description: "The recovery build currently supports one-to-one calls only." });
+      return;
+    }
     if (call.direct_message_conversation_id) {
       const { data: recipient } = await supabase.from("call_recipients").select("status")
         .eq("call_id", call.id).eq("user_id", user?.id).maybeSingle();
@@ -348,7 +358,7 @@ export function ChatRoom() {
       setActiveCall({ id: call.id, scope: "dm", scopeId: call.direct_message_conversation_id, channelId: null,
         conversationId: call.direct_message_conversation_id, channelName: null,
         callerName: call.caller_username || "Chat participant", peerName: call.caller_username || "Chat participant",
-        startedAt: call.started_at, launchMode: "incoming" });
+        peerId: call.caller_id, startedAt: call.started_at, launchMode: "incoming" });
       return;
     }
     if (!call.channel_id) return;
@@ -451,7 +461,9 @@ export function ChatRoom() {
                     <ArrowLeft className="mr-1 size-4" /> Back
                   </Button>
                 )}
-                {tab === "channels" && room && <MessageList key={room} roomId={room} onJoinCall={(call) => {
+                {tab === "channels" && room && <MessageList key={room} roomId={room} onJoinCall={() => {
+                  toast({ title: "Channel calls are paused", description: "The recovery build currently supports one-to-one calls only." });
+                  return;
                   void supabase.from("call_recipients").update({ status: "answered", updated_at: new Date().toISOString() })
                     .eq("call_id", call.id).eq("user_id", user?.id).eq("status", "ringing").then(({ error }) => {
                       if (error) {
@@ -513,7 +525,7 @@ export function ChatRoom() {
       {/* Active call header bar */}
       {activeCall && (
         <div className="fixed bottom-4 right-4 z-50 w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-border bg-background p-3 shadow-xl">
-          <VoiceCall scope={activeCall.scope} id={activeCall.scopeId} callId={activeCall.id} channelName={activeCall.channelName} callTitle={activeCall.scope === "dm" ? `Direct call · ${activeCall.peerName}` : undefined} startedAt={activeCall.startedAt} launchMode={activeCall.launchMode} onHangup={() => setActiveCall(null)} />
+          <VoiceCall scope={activeCall.scope} id={activeCall.scopeId} peerId={activeCall.peerId} callId={activeCall.id} channelName={activeCall.channelName} callTitle={activeCall.scope === "dm" ? `Direct call · ${activeCall.peerName}` : undefined} startedAt={activeCall.startedAt} launchMode={activeCall.launchMode} onHangup={() => setActiveCall(null)} />
         </div>
       )}
       {activeCall && (

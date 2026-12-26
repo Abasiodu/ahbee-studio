@@ -4,7 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ui/use-toast";
 import { CallNotification } from "@/components/chat/CallNotification";
 import { VoiceCall } from "@/components/chat/VoiceCall";
-import { unlockRingtoneAudio, stopRingtone } from "@/lib/ringtone";
+import { stopRingtone } from "@/lib/ringtone";
 
 type IncomingCall = {
   id: string;
@@ -20,6 +20,7 @@ type ActiveCall = {
   id: string;
   scope: "room" | "dm";
   scopeId: string;
+  peerId: string;
   channelName: string | null;
   callerName: string;
   peerName: string;
@@ -35,15 +36,6 @@ export function IncomingCallManager() {
   const activeRef = useRef<ActiveCall | null>(null);
   const pendingCallIds = useRef(new Set<string>());
 
-  useEffect(() => {
-    const unlock = () => { void unlockRingtoneAudio().catch(() => undefined); };
-    window.addEventListener("pointerdown", unlock, { once: true });
-    window.addEventListener("keydown", unlock, { once: true });
-    return () => {
-      window.removeEventListener("pointerdown", unlock);
-      window.removeEventListener("keydown", unlock);
-    };
-  }, []);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -75,7 +67,7 @@ export function IncomingCallManager() {
           console.warn("[IncomingCallManager] Call lookup failed", { call: shortId, callCode: callError?.code, recipientCode: recipientError?.code });
         }
         if (!mounted || !call || recipient?.status !== "ringing" || call.status !== "ongoing"
-          || call.caller_id === user.id || (!call.channel_id && !call.direct_message_conversation_id)) {
+          || call.caller_id === user.id || !call.direct_message_conversation_id || call.channel_id) {
           console.info("[IncomingCallManager] Call rejected before popup", {
             call: shortId,
             mounted,
@@ -240,6 +232,7 @@ export function IncomingCallManager() {
       id: call.id,
       scope: call.conversationId ? "dm" : "room",
       scopeId: call.conversationId || call.channelId || "",
+      peerId: call.callerId,
       channelName: call.channelName,
       callerName: call.callerName,
       peerName: call.callerName,
@@ -265,7 +258,7 @@ export function IncomingCallManager() {
     <>
       {incomingCall && <CallNotification call={incomingCall} onAccept={() => { void answer(); }} onReject={() => { void respond("rejected"); }} onIgnore={() => { void respond("missed"); }} />}
       {activeCall && <div className="fixed bottom-4 right-4 z-[60] w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-border bg-background p-3 shadow-xl">
-        <VoiceCall scope={activeCall.scope} id={activeCall.scopeId} callId={activeCall.id} channelName={activeCall.channelName} callTitle={activeCall.scope === "dm" ? `Direct call · ${activeCall.peerName}` : undefined} startedAt={activeCall.startedAt} launchMode="incoming" onHangup={() => setActive(null)} />
+        <VoiceCall scope={activeCall.scope} id={activeCall.scopeId} peerId={activeCall.peerId} callId={activeCall.id} channelName={activeCall.channelName} callTitle={activeCall.scope === "dm" ? `Direct call · ${activeCall.peerName}` : undefined} startedAt={activeCall.startedAt} launchMode="incoming" onHangup={() => setActive(null)} />
       </div>}
     </>
   );
