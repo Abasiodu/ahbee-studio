@@ -88,7 +88,6 @@ export default function WalletPage() {
   const [password, setPassword] = useState("");
   const [pinMode, setPinMode] = useState<"setup" | "verify" | "reset">("verify");
   const [amount, setAmount] = useState("");
-  const [withdrawalIdempotencyKey, setWithdrawalIdempotencyKey] = useState("");
   const [selectedRecipient, setSelectedRecipient] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [bankCode, setBankCode] = useState("");
@@ -144,8 +143,6 @@ export default function WalletPage() {
   }, [loadAdmin, loadPrivate]);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { setWithdrawalIdempotencyKey(""); }, [amount, selectedRecipient]);
-  useEffect(() => { setAmount(""); setActionPin(""); }, [tab]);
 
   const filteredActivity = useMemo(() => {
     const now = Date.now();
@@ -191,10 +188,8 @@ export default function WalletPage() {
   }, "Verified payout account saved.", true);
 
   const requestWithdrawal = () => run(async () => {
-    const idempotencyKey = withdrawalIdempotencyKey || crypto.randomUUID();
-    setWithdrawalIdempotencyKey(idempotencyKey);
-    await walletApi("/api/wallet/withdrawals", { pin: actionPin, amountNaira: Number(amount), recipientId: selectedRecipient, idempotencyKey });
-    setAmount(""); setActionPin(""); setWithdrawalIdempotencyKey("");
+    await walletApi("/api/wallet/withdrawals", { pin: actionPin, amountNaira: Number(amount), recipientId: selectedRecipient, idempotencyKey: crypto.randomUUID() });
+    setAmount(""); setActionPin("");
   }, "Withdrawal request sent for admin review.", true);
 
   const transferReferral = () => run(async () => {

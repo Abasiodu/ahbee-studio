@@ -23,7 +23,7 @@ export default defineHandler(async (event) => {
   const bank = (bankResponse.data || []).find((item: any) => String(item.code) === body.bankCode && item.active);
   const accountName = typeof resolved.data?.account_name === "string" ? resolved.data.account_name.trim() : "";
   const resolvedNumber = String(resolved.data?.account_number || "");
-  if (!bank || !accountName || resolvedNumber !== body.accountNumber) {
+  if (!bank || !accountName || resolvedNumber.slice(-4) !== body.accountNumber.slice(-4)) {
     throw createError({ statusCode: 422, statusMessage: "Paystack could not verify this bank account." });
   }
   const recipient = await paystackFetch("/transferrecipient", {

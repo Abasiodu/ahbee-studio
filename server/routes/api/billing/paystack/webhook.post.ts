@@ -66,7 +66,7 @@ export default defineHandler(async (event) => {
       const { error } = await supabase.rpc("wallet_reverse_referral", {
         p_event_key: eventKey,
         p_payment_reference: paymentReference,
-        p_reversal_reference: `refund:${eventKey}`,
+        p_reversal_reference: disputeReference,
         p_amount_kobo: commissionToReverse,
       });
       if (error) throw createError({ statusCode: 503, statusMessage: "Could not reverse the referral commission" });

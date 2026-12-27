@@ -1,6 +1,6 @@
 import { defineHandler } from "nitro";
 import { createError, readBody } from "nitro/h3";
-import { createWalletUnlock, getWalletIdentity, hashWalletPin, requireWalletUnlock, verifyWalletPin } from "../../../../utils/wallet-security";
+import { getWalletIdentity, hashWalletPin, requireWalletUnlock, verifyWalletPin } from "../../../../utils/wallet-security";
 
 export default defineHandler(async (event) => {
   const { userId, db } = await getWalletIdentity(event);
@@ -20,6 +20,5 @@ export default defineHandler(async (event) => {
     p_expected_hash: credential.pin_hash,
   });
   if (error || data !== true) throw createError({ statusCode: 409, statusMessage: "Could not update the wallet PIN. Please try again." });
-  await createWalletUnlock(event, userId, db);
   return { ok: true };
 });
