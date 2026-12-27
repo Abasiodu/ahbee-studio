@@ -1,6 +1,6 @@
 import { defineHandler } from "nitro";
 import { createError, readBody } from "nitro/h3";
-import { getWalletIdentity, hashWalletPin, verifyAccountPassword } from "../../../../utils/wallet-security";
+import { createWalletUnlock, getWalletIdentity, hashWalletPin, verifyAccountPassword } from "../../../../utils/wallet-security";
 
 export default defineHandler(async (event) => {
   const { userId, db } = await getWalletIdentity(event);
@@ -17,5 +17,6 @@ export default defineHandler(async (event) => {
     p_verified_reset: true,
   });
   if (error) throw createError({ statusCode: 503, statusMessage: "Could not reset your wallet PIN." });
+  await createWalletUnlock(event, userId, db);
   return { ok: true };
 });
