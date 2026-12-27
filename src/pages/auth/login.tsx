@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { AhbeeLogo } from "@/components/ahbee-logo";
 import {
@@ -19,20 +19,26 @@ import { Label } from "@/components/ui/label";
 import { Mail, Lock } from "lucide-react";
 
 export default function LoginPage() {
+  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [requestError, setRequestError] = useState(() => (location.state as { authError?: string } | null)?.authError || "");
   const [linkSent, setLinkSent] = useState(false);
   const navigate = useNavigate();
   const { signIn, signInWithOtp } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setRequestError("");
     setLoading(true);
-    const { error } = await signIn(email, password);
-    setLoading(false);
-    if (!error) {
-      navigate("/dashboard");
+    try {
+      const { error } = await signIn(email, password);
+      if (!error) navigate("/dashboard");
+    } catch (error) {
+      setRequestError(error instanceof Error ? error.message : "Could not sign in. Please try again.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -94,6 +100,7 @@ export default function LoginPage() {
             >
               {loading ? "Signing in..." : "Sign in"}
             </Button>
+            {requestError && <p role="alert" className="text-sm text-destructive">{requestError}</p>}
           </form>
 
           <div className="mt-5 space-y-3">

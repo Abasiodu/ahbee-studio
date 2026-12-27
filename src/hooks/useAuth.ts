@@ -12,15 +12,17 @@ export function useAuth() {
   const [isRecovery, setIsRecovery] = useState(false);
   const { toast } = useToast();
   const mountedRef = useRef(true);
+  const profileRequestUserRef = useRef<string | null>(null);
 
   const loadProfile = useCallback(async (userId: string) => {
+    profileRequestUserRef.current = userId;
     try {
       const { data } = await supabase
         .from("profiles")
         .select("*")
         .eq("id", userId)
         .single();
-      if (data && mountedRef.current) setProfile(data);
+      if (data && mountedRef.current && profileRequestUserRef.current === userId) setProfile(data);
     } catch {
       // Profile fetch failure must never block the app from rendering.
     }
@@ -58,6 +60,7 @@ export function useAuth() {
           setUser({ id: session.user.id, email: session.user.email! });
           void loadProfile(session.user.id);
         } else {
+          profileRequestUserRef.current = null;
           setUser(null);
           setProfile(null);
         }
@@ -109,7 +112,7 @@ export function useAuth() {
 
   const signIn = useCallback(
     async (email: string, password: string) => {
-      const { error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await supabase.auth.signInWithPassword({
         email,
         password,
       });
@@ -117,9 +120,15 @@ export function useAuth() {
         toast({ title: "Login failed", description: error.message, variant: "destructive" });
         return { error };
       }
+      if (data.user) {
+        setUser({ id: data.user.id, email: data.user.email || email });
+        setIsRecovery(false);
+        void loadProfile(data.user.id);
+      }
+      setLoading(false);
       return { error: null };
     },
-    [toast]
+    [loadProfile, toast]
   );
 
   const signInWithGoogle = useCallback(async () => {

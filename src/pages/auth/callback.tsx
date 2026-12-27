@@ -8,15 +8,26 @@ export default function AuthCallbackPage() {
   const navigate = useNavigate();
 
   useEffect(() => {
+    let active = true;
     const handle = async () => {
       const params = new URLSearchParams(window.location.search);
+      const providerError = params.get("error_description") || params.get("error");
+      if (providerError) throw new Error(providerError);
+
       const code = params.get("code");
       if (code) {
-        await supabase.auth.exchangeCodeForSession(code);
+        const { error } = await supabase.auth.exchangeCodeForSession(code);
+        if (error) throw error;
       }
-      navigate("/dashboard", { replace: true });
+      const { data: { session }, error } = await supabase.auth.getSession();
+      if (error) throw error;
+      if (!session?.user) throw new Error("This sign-in link is invalid or has expired. Please sign in again.");
+      if (active) navigate("/dashboard", { replace: true });
     };
-    handle();
+    void handle().catch((error) => {
+      if (active) navigate("/auth/login", { replace: true, state: { authError: error instanceof Error ? error.message : "Could not complete sign in. Please try again." } });
+    });
+    return () => { active = false; };
   }, [navigate]);
 
   return (
