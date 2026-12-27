@@ -22,19 +22,19 @@ export async function hashWalletPin(pin: string, salt = randomBytes(16)) {
 export async function getWalletIdentity(event: any) {
   const userId = await verifyUser(event);
   const db = getServiceClient();
-  const [code, reward, currencyReward, admin] = await Promise.all([
-    db.from("referral_codes").select("code").eq("owner_id", userId).eq("active", true).limit(1),
-    db.from("referral_rewards").select("id").eq("referrer_user_id", userId).limit(1),
-    db.from("wallet_currency_referral_rewards").select("id").eq("referrer_user_id", userId).limit(1),
+  const [{ data: userResult, error: userError }, admin] = await Promise.all([
+    db.auth.admin.getUserById(userId),
     db.rpc("wallet_is_verified_admin", { p_user_id: userId }),
   ]);
-  if (code.error || reward.error || currencyReward.error || admin.error) {
-    throw createError({ statusCode: 503, statusMessage: "Affiliate eligibility could not be verified." });
-  }
-  if (!code.data?.length && !reward.data?.length && !currencyReward.data?.length && admin.data !== true) {
-    throw createError({ statusCode: 403, statusMessage: "Affiliate Wallet access is limited to eligible affiliates." });
-  }
-  return { userId, db };
+  if (userError || admin.error) throw createError({ statusCode: 503, statusMessage: "Affiliate eligibility could not be verified." });
+  const email = userResult.user?.email?.trim().toLowerCase();
+  const verifiedEmail = Boolean(email && userResult.user?.email_confirmed_at);
+  const code = verifiedEmail ? await db.from("referral_codes").select("code").eq("owner_id", userId).eq("owner_email", email).eq("active", true).maybeSingle() : { data: null, error: null };
+  if (code.error) throw createError({ statusCode: 503, statusMessage: "Affiliate eligibility could not be verified." });
+  const isAffiliate = Boolean(code.data?.code);
+  const isAdmin = admin.data === true;
+  if (!isAffiliate && !isAdmin) throw createError({ statusCode: 403, statusMessage: "Affiliate Wallet access is limited to administrator-approved affiliates." });
+  return { userId, db, isAffiliate, isAdmin };
 }
 
 export async function requireWalletUnlock(event: any, userId: string, db = getServiceClient()) {

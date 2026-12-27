@@ -57,7 +57,7 @@ export default function ReferralsPage() {
     event.preventDefault();
     if (!owner || !/^[A-Z0-9]{4,32}$/.test(newCode)) return;
     setBusy(true);
-    const { error } = await supabase.from("referral_codes").insert({ code: newCode, owner_id: owner.id, label: owner.email });
+    const { error } = await supabase.from("referral_codes").insert({ code: newCode, owner_id: owner.id, owner_email: owner.email.trim().toLowerCase(), label: owner.email });
     setStatus(error ? (error.code === "23505" ? "That code is already in use." : "Could not issue this affiliate code.") : "Affiliate code issued.");
     if (!error) { setNewCode(""); setOwner(undefined); setOwners([]); await cache.invalidateQueries({ queryKey: key }); }
     setBusy(false);
