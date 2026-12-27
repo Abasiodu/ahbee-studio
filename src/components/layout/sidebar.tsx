@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AhbeeLogo } from "@/components/ahbee-logo";
 import {
@@ -32,6 +33,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/lib/supabase";
 import { useSubscription } from "@/hooks/useSubscription";
 import {
   FEATURE_MIN_PLAN,
@@ -49,7 +51,7 @@ type NavItem = {
 
 const navigation: NavItem[] = [
   { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
-  { title: "Wallet", url: "/wallet", icon: WalletCards },
+  { title: "Affiliate Wallet", url: "/wallet", icon: WalletCards },
   { title: "AI Assistant", url: "/ai-assistant", icon: Bot },
   { title: "Content Generator", url: "/content-generator", icon: FileText },
   { title: "SEO Audit", url: "/seo-audit", icon: Search, feature: "seo_audits" },
@@ -73,8 +75,22 @@ function requiredPlanLabel(feature?: FeatureKey): string | null {
 export function SidebarNav() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { signOut } = useAuth();
+  const { signOut, user } = useAuth();
   const { plan, loading: planLoading, hasFeature } = useSubscription();
+  const [affiliateAccess, setAffiliateAccess] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function checkAffiliateAccess() {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) return;
+      const response = await fetch("/api/wallet/access", { headers: { Authorization: `Bearer ${session.access_token}` } });
+      if (active) setAffiliateAccess(response.ok);
+    }
+    setAffiliateAccess(false);
+    if (user?.id) void checkAffiliateAccess();
+    return () => { active = false; };
+  }, [user?.id]);
 
   const handleSignOut = async () => {
     await signOut();
@@ -95,7 +111,7 @@ export function SidebarNav() {
       <SidebarContent>
         <SidebarGroup>
           <SidebarMenu>
-            {navigation.map((item) => {
+            {navigation.filter((item) => item.url !== "/wallet" || affiliateAccess).map((item) => {
               const isActive = location.pathname === item.url;
               const locked = !planLoading && !!item.feature && !hasFeature(item.feature);
               const requiredLabel = locked ? requiredPlanLabel(item.feature) : null;
