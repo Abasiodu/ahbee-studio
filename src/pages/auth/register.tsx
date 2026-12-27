@@ -104,7 +104,7 @@ export default function RegisterPage() {
             <div className="space-y-2">
               <Label htmlFor="registered-country">Country</Label>
               <Input id="registered-country" name="country-name" autoComplete="country-name" placeholder="Nigeria, United States, etc." value={countryName} onChange={(event) => setCountryName(event.target.value)} required />
-              <p className="text-xs text-muted-foreground">Your wallet currency is based on this country. Nigeria uses NGN; other countries use estimated USD display.</p>
+              <p className="text-xs text-muted-foreground">Your wallet currency is based on this country. Nigeria uses NGN; other countries use USD.</p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="referral-code">Affiliate code (optional)</Label>

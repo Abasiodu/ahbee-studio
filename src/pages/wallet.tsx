@@ -37,7 +37,15 @@ type AdminData = {
 type Tab = "overview" | "activity" | "payouts" | "referrals" | "security" | "admin";
 
 const n = (value: unknown) => Number(value || 0);
-const money = (minor: number, currency = "NGN") => new Intl.NumberFormat(currency === "NGN" ? "en-NG" : "en-US", { style: "currency", currency, maximumFractionDigits: 2 }).format(n(minor) / 100);
+const money = (minor: number, currency = "NGN") => {
+  const code = currency.toUpperCase();
+  if (!/^[A-Z]{3}$/.test(code)) return `${(n(minor) / 100).toFixed(2)} ${code || "unknown currency"}`;
+  try {
+    return new Intl.NumberFormat(code === "NGN" ? "en-NG" : "en-US", { style: "currency", currency: code, maximumFractionDigits: 2 }).format(n(minor) / 100);
+  } catch {
+    return `${(n(minor) / 100).toFixed(2)} ${code}`;
+  }
+};
 const displayMoney = (minor: number, currency: string) => money(minor, /^[A-Z]{3}$/.test(currency.toUpperCase()) ? currency.toUpperCase() : "NGN");
 const displayTotalMoney = (items: Array<{ currency: string; amountMinor: number }>, _displayCurrency?: "NGN" | "USD", _usdToNgn?: number | null) =>
   items.length ? items.map((item) => money(item.amountMinor, item.currency)).join(" + ") : money(0, _displayCurrency || "USD");
@@ -326,6 +334,8 @@ export default function WalletPage() {
       </CardContent>
     </Card>
   </div>;
+
+  if (!summary) return <div className="mx-auto max-w-xl px-4 py-12" role="status"><Card className="rounded-2xl border-slate-200"><CardContent className="space-y-4 p-6 text-center"><div className="mx-auto size-8 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" /><p className="text-sm font-semibold text-slate-800">{error ? "Wallet details unavailable" : "Loading your wallet…"}</p>{error && <p role="alert" className="text-sm text-rose-700">{error}</p>}<Button variant="outline" className="rounded-xl" disabled={busy} onClick={() => void run(loadPrivate, "Wallet refreshed.", false)}>{busy ? "Loading…" : "Try again"}</Button></CardContent></Card></div>;
 
   const tabs: Array<{ key: Tab; label: string; icon: typeof WalletCards }> = [
     { key: "overview", label: "Overview", icon: WalletCards }, { key: "activity", label: "Activity", icon: History }, { key: "payouts", label: "Payouts", icon: Banknote }, { key: "referrals", label: "Referrals", icon: Sparkles }, { key: "security", label: "Security", icon: ShieldCheck }, ...(admin ? [{ key: "admin" as const, label: "Admin", icon: BadgeCheck }] : []),
