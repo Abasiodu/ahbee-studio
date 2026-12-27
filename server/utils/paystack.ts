@@ -65,19 +65,20 @@ export function getPaystackConfig() {
     throw createError({
       statusCode: 503,
       statusMessage:
-        "Paystack is not configured on the server. Set PAYSTACK_SECRET_KEY environment variable.",
-    });
+          "Paystack is not configured on the server. Set PAYSTACK_SECRET_KEY environment variable.",
+      });
+    }
+    // Paystack signs webhooks with the secret key itself (HMAC-SHA512 of the
+    // raw body). PAYSTACK_WEBHOOK_SECRET is accepted as an alias if set.
+    return {
+      secretKey,
+      keyMode: secretKey.startsWith("sk_live_") ? "live" : secretKey.startsWith("sk_test_") ? "test" : "unrecognized",
+      webhookSecret: process.env.PAYSTACK_WEBHOOK_SECRET || secretKey,
+    };
   }
-  // Paystack signs webhooks with the secret key itself (HMAC-SHA512 of the
-  // raw body). PAYSTACK_WEBHOOK_SECRET is accepted as an alias if set.
-  return {
-    secretKey,
-    webhookSecret: process.env.PAYSTACK_WEBHOOK_SECRET || secretKey,
-  };
-}
-
-export async function paystackFetch(
-  path: string,
+  
+  export async function paystackFetch(
+    path: string,
   init: RequestInit = {}
 ): Promise<any> {
   const { secretKey } = getPaystackConfig();

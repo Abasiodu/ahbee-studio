@@ -1,6 +1,6 @@
 import { createError } from "nitro/h3";
 import { getServiceClient } from "./gsc";
-import { paystackFetch } from "./paystack";
+import { getPaystackConfig, paystackFetch } from "./paystack";
 
 export async function applyVerifiedWalletFunding(reference: unknown, expectedUserId?: string) {
   if (typeof reference !== "string" || !/^ahbee_wallet_[a-f0-9]{32}$/i.test(reference)) return false;
@@ -23,7 +23,18 @@ export async function applyVerifiedWalletFunding(reference: unknown, expectedUse
   if (!pending || pending.status === "failed" || (expectedUserId && pending.user_id !== expectedUserId)) return false;
   const verified = await paystackFetch(`/transaction/verify/${encodeURIComponent(reference)}`);
   const payment = verified?.data;
-  if (payment?.status !== "success" || payment.reference !== reference || payment.currency !== currency || Number(payment.amount) !== amountMinor || payment.metadata?.purpose !== "wallet_funding" || payment.metadata?.user_id !== pending.user_id || payment.metadata?.wallet_currency !== currency) return false;
+  const mismatch = payment?.status !== "success" ? `Paystack transaction status is ${String(payment?.status ?? "missing")}, not success.`
+    : payment.reference !== reference ? "Paystack returned a different reference."
+    : payment.currency !== currency ? `Paystack currency is ${String(payment.currency ?? "missing")}; expected ${currency}.`
+    : Number(payment.amount) !== amountMinor ? `Paystack amount is ${String(payment.amount ?? "missing")} minor units; expected ${amountMinor}.`
+    : payment.metadata?.purpose !== "wallet_funding" ? `Paystack metadata purpose is ${String(payment.metadata?.purpose ?? "missing")}; expected wallet_funding.`
+    : payment.metadata?.user_id !== pending.user_id ? "Paystack metadata user does not match the pending deposit owner."
+    : payment.metadata?.wallet_currency !== currency ? `Paystack metadata wallet currency is ${String(payment.metadata?.wallet_currency ?? "missing")}; expected ${currency}.`
+    : null;
+  if (mismatch) {
+    const { keyMode } = getPaystackConfig();
+    throw createError({ statusCode: 409, statusMessage: `${mismatch} Paystack key mode: ${keyMode}. Response reference=${String(payment?.reference ?? "missing")}, amount=${String(payment?.amount ?? "missing")}, currency=${String(payment?.currency ?? "missing")}.` });
+  }
 
   const { data: applied, error: applyError } = currency === "USD"
     ? await supabase.rpc("apply_wallet_currency_funding", { p_reference: reference, p_user_id: pending.user_id, p_amount_minor: amountMinor, p_currency: currency })

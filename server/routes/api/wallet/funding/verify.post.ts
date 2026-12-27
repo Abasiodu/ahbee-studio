@@ -11,5 +11,11 @@ export default defineHandler(async (event) => {
   const currency = await getWalletFundingByReference(body.reference, userId);
   if (!currency) throw createError({ statusCode: 404, statusMessage: "This payment does not belong to your account." });
   const credited = await applyVerifiedWalletFunding(body.reference, userId);
-  return { ok: credited, currency, status: credited ? "success" : "pending" };
+  if (!credited) {
+    const table = currency === "USD" ? "wallet_currency_transactions" : "wallet_transactions";
+    const { data: transaction, error } = await db.from(table).select("status").eq("reference", body.reference).eq("user_id", userId).maybeSingle();
+    if (error) throw createError({ statusCode: 503, statusMessage: "Payment was verified but the funding record could not be re-read." });
+    return { ok: false, currency, status: transaction?.status || "missing", reason: `The funding RPC did not apply this record; its current status is ${transaction?.status || "missing"}.` };
+  }
+  return { ok: true, currency, status: "success" };
 });

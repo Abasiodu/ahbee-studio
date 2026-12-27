@@ -250,8 +250,8 @@ export default function WalletPage() {
   }, "Opening secure Paystack checkout…", false);
 
   const verifyFunding = (reference: string) => run(async () => {
-    const result = await walletApi<{ ok: boolean }>("/api/wallet/funding/verify", { reference });
-    if (!result.ok) throw new Error("Paystack has not confirmed this payment yet. Try again shortly.");
+    const result = await walletApi<{ ok: boolean; reason?: string }>("/api/wallet/funding/verify", { reference });
+    if (!result.ok) throw new Error(result.reason || "Payment could not be applied.");
   }, "Payment verified and wallet refreshed.");
 
   const paySubscription = () => run(async () => {
