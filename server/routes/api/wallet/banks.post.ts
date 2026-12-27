@@ -1,11 +1,13 @@
 import { defineHandler } from "nitro";
 import { createError, readBody } from "nitro/h3";
 import { paystackFetch } from "../../../utils/paystack";
+import { getRegisteredWalletCountry, isWalletPayoutCountry } from "../../../utils/wallet-currency";
 import { consumeWalletRateLimit, getWalletIdentity, requireWalletUnlock, verifyWalletPin } from "../../../utils/wallet-security";
 
 export default defineHandler(async (event) => {
   const { userId, db } = await getWalletIdentity(event);
   await requireWalletUnlock(event, userId, db);
+  if (!isWalletPayoutCountry(await getRegisteredWalletCountry(userId, db))) throw createError({ statusCode: 403, statusMessage: "Paystack bank payouts are currently available only for accounts registered in Nigeria." });
   const body = await readBody<{ pin?: string; accountNumber?: string; bankCode?: string }>(event);
   await consumeWalletRateLimit(userId, "recipient", db);
   await verifyWalletPin(userId, body?.pin, db);

@@ -75,7 +75,7 @@ export function useAuth() {
   }, [loadProfile]);
 
   const signUp = useCallback(
-    async (email: string, password: string, fullName: string, referralCode?: string) => {
+    async (email: string, password: string, fullName: string, referralCode?: string, countryName?: string) => {
       const [firstName, ...rest] = fullName.trim().split(/\s+/);
       const { data, error } = await supabase.auth.signUp({
         email,
@@ -86,6 +86,7 @@ export function useAuth() {
             last_name: rest.join(" "),
             full_name: fullName,
             ...(referralCode ? { referral_code: referralCode } : {}),
+            ...(countryName?.trim() ? { country_name: countryName.trim() } : {}),
           },
           emailRedirectTo: appLink("/auth/callback"),
         },
@@ -184,12 +185,13 @@ export function useAuth() {
   }, [toast]);
 
   const signInWithOtp = useCallback(
-    async (email: string) => {
+    async (email: string, userMetadata?: Record<string, string>) => {
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
           emailRedirectTo: appLink("/auth/callback"),
           shouldCreateUser: true,
+          ...(userMetadata ? { data: userMetadata } : {}),
         },
       });
       if (error) {

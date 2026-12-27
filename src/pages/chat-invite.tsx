@@ -25,6 +25,7 @@ export function ChatInvitePage() {
   const [signupEmail, setSignupEmail] = useState("");
   const [signupPassword, setSignupPassword] = useState("");
   const [signupFullName, setSignupFullName] = useState("");
+  const [signupCountry, setSignupCountry] = useState("");
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -86,10 +87,10 @@ export function ChatInvitePage() {
 
   const handleSignup = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!signupEmail || !signupPassword || !signupFullName) return;
+    if (!signupEmail || !signupPassword || !signupFullName || !signupCountry.trim()) return;
     setBusy(true);
     try {
-      const { error, needsConfirmation } = await signUp(signupEmail, signupPassword, signupFullName);
+      const { error, needsConfirmation } = await signUp(signupEmail, signupPassword, signupFullName, undefined, signupCountry.trim());
       if (error) throw error;
       if (needsConfirmation) {
         toast({ title: "Check your email", description: "Please confirm your account to join the channel." });
@@ -251,6 +252,10 @@ export function ChatInvitePage() {
                       onChange={(e) => setSignupFullName(e.target.value)}
                       required
                     />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-foreground">Country</label>
+                    <Input autoComplete="country-name" placeholder="Nigeria, United States, etc." value={signupCountry} onChange={(event) => setSignupCountry(event.target.value)} required />
                   </div>
                   <div className="space-y-1">
                     <label className="text-xs font-medium text-foreground">Email</label>

@@ -59,8 +59,10 @@ export default function ProfilePage() {
   const [role, setRole] = useState("");
   const [email, setEmail] = useState("");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [countryName, setCountryName] = useState("");
 
   const [savingProfile, setSavingProfile] = useState(false);
+  const [savingCountry, setSavingCountry] = useState(false);
   const [savingEmail, setSavingEmail] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -89,6 +91,10 @@ export default function ProfilePage() {
       setAvatarUrl(profile.avatar_url || null);
     }
     if (user?.email) setEmail(user.email);
+    void supabase.auth.getUser().then(({ data }) => {
+      const registeredCountry = data.user?.user_metadata?.country_name;
+      if (typeof registeredCountry === "string") setCountryName(registeredCountry);
+    });
   }, [profile, user]);
 
   if (!user) return null;
@@ -183,6 +189,21 @@ export default function ProfilePage() {
       return;
     }
     setProfileSuccess("Your profile has been saved.");
+  };
+
+  const handleSaveCountry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const country = countryName.trim();
+    if (!country || country.length > 100) {
+      toast({ title: "Enter a valid country name", variant: "destructive" });
+      return;
+    }
+    setSavingCountry(true);
+    const { error } = await supabase.auth.updateUser({ data: { country_name: country } });
+    setSavingCountry(false);
+    toast(error
+      ? { title: "Country not saved", description: error.message, variant: "destructive" }
+      : { title: "Registered country updated" });
   };
 
   const handleSaveEmail = async (e: React.FormEvent) => {
@@ -378,6 +399,26 @@ export default function ProfilePage() {
               Save profile changes
             </Button>
           </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Registered country</CardTitle>
+          <CardDescription>Wallet display currency is based on this account country, not your IP address.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSaveCountry} className="flex flex-col gap-3 sm:flex-row">
+            <div className="flex-1 space-y-2">
+              <Label htmlFor="country-name">Country</Label>
+              <Input id="country-name" autoComplete="country-name" value={countryName} onChange={(event) => setCountryName(event.target.value)} maxLength={100} required />
+            </div>
+            <Button type="submit" variant="outline" disabled={savingCountry} className="sm:self-end">
+              {savingCountry && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Save country
+            </Button>
+          </form>
+          <p className="mt-2 text-xs text-muted-foreground">Nigeria uses NGN. Other countries use estimated USD wallet values; Paystack bank withdrawals are currently Nigeria-only.</p>
         </CardContent>
       </Card>
 

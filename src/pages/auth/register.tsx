@@ -25,6 +25,7 @@ export default function RegisterPage() {
   const [referralError, setReferralError] = useState("");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [countryName, setCountryName] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const { signInWithOtp } = useAuth();
@@ -42,7 +43,10 @@ export default function RegisterPage() {
         return;
       }
     }
-    const { error } = await signInWithOtp(email);
+    const { error } = await signInWithOtp(email, {
+      full_name: fullName.trim(),
+      country_name: countryName.trim(),
+    });
     setLoading(false);
     if (!error) {
       navigate("/dashboard");
@@ -96,6 +100,11 @@ export default function RegisterPage() {
               <p className="text-xs text-muted-foreground">
                 We’ll send a sign-in link to this email — no password needed.
               </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="registered-country">Country</Label>
+              <Input id="registered-country" name="country-name" autoComplete="country-name" placeholder="Nigeria, United States, etc." value={countryName} onChange={(event) => setCountryName(event.target.value)} required />
+              <p className="text-xs text-muted-foreground">Your wallet currency is based on this country. Nigeria uses NGN; other countries use estimated USD display.</p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="referral-code">Affiliate code (optional)</Label>
