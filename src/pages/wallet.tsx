@@ -35,6 +35,7 @@ type Tab = "overview" | "activity" | "payouts" | "referrals" | "security" | "adm
 const n = (value: unknown) => Number(value || 0);
 const money = (kobo: number) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 }).format(n(kobo) / 100);
 const nice = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+const subscriptionPrices = { growth: 750000, business_pro: 1500000 } as const;
 
 async function walletApi<T>(path: string, body?: Record<string, unknown>, method = body ? "POST" : "GET"): Promise<T> {
   const { data: { session } } = await supabase.auth.getSession();
@@ -89,6 +90,10 @@ export default function WalletPage() {
   const [password, setPassword] = useState("");
   const [pinMode, setPinMode] = useState<"setup" | "verify" | "reset">("verify");
   const [amount, setAmount] = useState("");
+  const [fundAmount, setFundAmount] = useState("");
+  const [fundPin, setFundPin] = useState("");
+  const [subscriptionPlan, setSubscriptionPlan] = useState<"growth" | "business_pro">("growth");
+  const [subscriptionPin, setSubscriptionPin] = useState("");
   const [withdrawalKey, setWithdrawalKey] = useState<string | null>(() => sessionStorage.getItem("ahbee-wallet-withdrawal-key"));
   const [referralTransferKey, setReferralTransferKey] = useState<string | null>(() => sessionStorage.getItem("ahbee-wallet-referral-transfer-key"));
   const [selectedRecipient, setSelectedRecipient] = useState("");
@@ -157,6 +162,38 @@ export default function WalletPage() {
     if (walletStatus?.unlocked && tab === "payouts") void loadBankData();
   }, [loadBankData, tab, walletStatus?.unlocked]);
 
+  const lockWallet = useCallback(async () => {
+    try {
+      await walletApi("/api/wallet/pin/lock");
+    } catch {
+      // Server-side unlock sessions expire even if this lock request cannot be delivered.
+    }
+    setWalletStatus((current) => current ? { ...current, unlocked: false } : current);
+    setPinMode("verify");
+    setSummary(null);
+    setActivity([]);
+    setAdmin(null);
+    setRecipients([]);
+  }, []);
+
+  useEffect(() => {
+    if (!walletStatus?.unlocked) return;
+    const timer = window.setTimeout(() => { void lockWallet(); }, 10 * 60 * 1000);
+    return () => window.clearTimeout(timer);
+  }, [lockWallet, walletStatus?.unlocked]);
+
+  useEffect(() => () => {
+    void supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!session?.access_token) return;
+      return fetch("/api/wallet/pin/lock", {
+        method: "POST",
+        credentials: "include",
+        keepalive: true,
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      }).catch(() => undefined);
+    }).catch(() => undefined);
+  }, []);
+
   const filteredActivity = useMemo(() => {
     const now = Date.now();
     const cutoff = dateRange === "30" ? now - 30 * 86400000 : dateRange === "90" ? now - 90 * 86400000 : dateRange === "365" ? now - 365 * 86400000 : 0;
@@ -180,6 +217,17 @@ export default function WalletPage() {
       setError(taskError instanceof Error ? taskError.message : "That request could not be completed.");
     } finally { setBusy(false); }
   };
+
+  const fundWallet = () => run(async () => {
+    const result = await walletApi<{ authorizationUrl: string }>("/api/wallet/fund", { amountNaira: Number(fundAmount), pin: fundPin });
+    setFundPin("");
+    window.location.assign(result.authorizationUrl);
+  }, "Opening secure Paystack checkout…", false);
+
+  const paySubscription = () => run(async () => {
+    await walletApi("/api/wallet/subscribe", { plan: subscriptionPlan, pin: subscriptionPin });
+    setSubscriptionPin("");
+  }, "Subscription paid from wallet.");
 
   const unlock = () => run(async () => {
     if (pinMode === "setup") await walletApi("/api/wallet/pin/setup", { pin, confirmPin });
@@ -253,7 +301,7 @@ export default function WalletPage() {
 
   if (!walletStatus?.unlocked) return <div className="mx-auto max-w-xl px-4 py-8 sm:py-16">
     <Card className="overflow-hidden rounded-[28px] border-orange-200 shadow-xl shadow-orange-100/60">
-      <div className="bg-[#17243b] px-6 py-7 text-white sm:px-8"><div className="flex items-center gap-3"><span className="grid size-11 place-items-center rounded-2xl bg-orange-400 text-[#17243b]"><LockKeyhole className="size-5" /></span><div><p className="text-xs font-bold uppercase tracking-[0.18em] text-orange-200">Ahbee secure wallet</p><h1 className="mt-1 text-2xl font-bold">{pinMode === "setup" ? "Create your wallet PIN" : pinMode === "reset" ? "Reset your wallet PIN" : "Unlock your wallet"}</h1></div></div><p className="mt-4 max-w-md text-sm leading-6 text-slate-200">A quick PIN check protects your balances, payout details, and referral earnings.</p></div>
+      <div className="bg-[#17243b] px-6 py-7 text-white sm:px-8"><div className="flex items-center gap-3"><span className="grid size-11 place-items-center rounded-2xl bg-orange-400 text-[#17243b]"><LockKeyhole className="size-5" /></span><div><p className="text-xs font-bold uppercase tracking-[0.18em] text-orange-200">Ahbee secure wallet</p><h1 className="mt-1 text-2xl font-bold">{pinMode === "setup" ? "Create Wallet PIN" : pinMode === "reset" ? "Reset your wallet PIN" : "Enter Your Wallet PIN"}</h1></div></div><p className="mt-4 max-w-md text-sm leading-6 text-slate-200">A quick PIN check protects your balances, payout details, and referral earnings.</p></div>
       <CardContent className="space-y-4 p-6 sm:p-8">
         {error && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
         {notice && <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{notice}</p>}
@@ -275,7 +323,7 @@ export default function WalletPage() {
   return <div className="mx-auto max-w-6xl space-y-6 px-1 pb-10 sm:px-2">
     <section className="relative overflow-hidden rounded-[28px] bg-[#17243b] px-5 py-6 text-white shadow-lg shadow-slate-300/40 sm:px-8 sm:py-8">
       <div className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full border-[32px] border-white/5" /><div className="pointer-events-none absolute -bottom-24 right-28 size-48 rounded-full bg-orange-400/10" />
-      <div className="relative flex flex-wrap items-start justify-between gap-5"><div><p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-orange-200"><WalletCards className="size-4" /> Ahbee wallet</p><h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">Your money, in view.</h1><p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">Track wallet funds, subscription spend, referral rewards, and payout activity in one secure place.</p></div><div className="flex items-center gap-2"><Button variant="ghost" size="icon" className="rounded-xl text-white hover:bg-white/10 hover:text-white" onClick={() => setShowBalance((value) => !value)} aria-label={showBalance ? "Hide balances" : "Show balances"}>{showBalance ? <Eye className="size-4" /> : <EyeOff className="size-4" />}</Button><Button variant="ghost" size="icon" className="rounded-xl text-white hover:bg-white/10 hover:text-white" onClick={() => void load()} aria-label="Refresh wallet"><RefreshCw className="size-4" /></Button><Button variant="ghost" size="icon" className="rounded-xl text-white hover:bg-white/10 hover:text-white" onClick={() => void run(() => walletApi("/api/wallet/pin/lock"), "Wallet locked.", false).then(() => { setWalletStatus({ hasPin: true, unlocked: false }); setPinMode("verify"); })} aria-label="Lock wallet"><LogOut className="size-4" /></Button></div></div>
+      <div className="relative flex flex-wrap items-start justify-between gap-5"><div><p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-orange-200"><WalletCards className="size-4" /> Ahbee wallet</p><h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">Your money, in view.</h1><p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">Track wallet funds, subscription spend, referral rewards, and payout activity in one secure place.</p></div><div className="flex items-center gap-2"><Button variant="ghost" size="icon" className="rounded-xl text-white hover:bg-white/10 hover:text-white" onClick={() => setShowBalance((value) => !value)} aria-label={showBalance ? "Hide balances" : "Show balances"}>{showBalance ? <Eye className="size-4" /> : <EyeOff className="size-4" />}</Button><Button variant="ghost" size="icon" className="rounded-xl text-white hover:bg-white/10 hover:text-white" onClick={() => void run(async () => { await loadPrivate(); await loadAdmin(); }, "Wallet refreshed.", false)} aria-label="Refresh wallet"><RefreshCw className="size-4" /></Button><Button variant="ghost" size="icon" className="rounded-xl text-white hover:bg-white/10 hover:text-white" onClick={() => void lockWallet()} aria-label="Lock wallet"><LogOut className="size-4" /></Button></div></div>
       <div className="relative mt-7 grid gap-5 border-t border-white/10 pt-5 sm:grid-cols-[1.4fr_1fr_1fr] sm:items-end"><div><p className="text-xs font-semibold uppercase tracking-widest text-slate-300">Total wallet value</p><p className="mt-2 text-4xl font-bold tracking-tight">{showBalance ? money(totalBalance) : "••••••"}</p><p className="mt-2 text-xs text-slate-300">Purchased funds + available referral payouts</p></div><div className="rounded-2xl bg-white/8 px-4 py-3"><p className="text-xs text-slate-300">Purchased wallet</p><p className="mt-1 text-xl font-bold">{showBalance ? money(n(summary?.wallet.balance_kobo)) : "••••"}</p><p className="mt-1 text-[11px] text-slate-400">For plan payments &amp; wallet use</p></div><div className="rounded-2xl bg-orange-400/15 px-4 py-3"><p className="text-xs text-orange-100">Withdrawable referrals</p><p className="mt-1 text-xl font-bold text-orange-100">{showBalance ? money(n(summary?.wallet.withdrawable_balance_kobo)) : "••••"}</p><p className="mt-1 text-[11px] text-orange-100/70">Kept separate from purchased funds</p></div></div>
     </section>
 
@@ -288,6 +336,10 @@ export default function WalletPage() {
       <div className="grid gap-5 lg:grid-cols-[1.4fr_0.8fr]"><Card className="rounded-2xl border-slate-200/80"><CardHeader className="flex flex-row items-center justify-between space-y-0"><div><CardTitle className="text-base">Latest activity</CardTitle><CardDescription>Everything moving through your Ahbee wallet</CardDescription></div><Button variant="ghost" size="sm" className="rounded-xl" onClick={() => setTab("activity")}>View all <ChevronRight className="ml-1 size-4" /></Button></CardHeader><CardContent className="px-0 pb-0">{activity.slice(0, 4).length ? activity.slice(0, 4).map((item) => <ActivityRow key={item.id} item={item} />) : <p className="px-5 pb-6 text-sm text-slate-500">Your wallet activity will appear here.</p>}</CardContent></Card>
       <Card className="rounded-2xl border-orange-200 bg-orange-50/80"><CardContent className="p-5"><p className="flex items-center gap-2 text-sm font-bold text-slate-900"><ShieldCheck className="size-4 text-orange-600" /> Protected by design</p><p className="mt-2 text-sm leading-6 text-slate-600">Every money movement is authenticated, recorded, and separated from your regular wallet balance.</p><div className="mt-4 space-y-3 text-xs text-slate-600"><p className="flex items-start gap-2"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" /> Five-attempt PIN lockout and short unlock sessions</p><p className="flex items-start gap-2"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" /> Verified bank account details; full account numbers are not stored here</p><p className="flex items-start gap-2"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" /> Admin review before referral rewards or withdrawals</p></div><Button variant="outline" className="mt-5 w-full rounded-xl border-orange-200 bg-white" onClick={() => setTab("security")}><LockKeyhole className="mr-2 size-4" /> Security settings</Button></CardContent></Card></div>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4"><div><p className="text-sm font-semibold text-slate-900">Current plan</p><p className="mt-1 text-xs text-slate-500">{summary.subscription ? `${nice(summary.subscription.plan)} · ${nice(summary.subscription.status)} · via ${nice(summary.subscription.provider)}` : "Free plan · no active paid subscription"}</p></div><Button asChild variant="outline" className="rounded-xl"><Link to="/pricing">Manage subscription <ChevronRight className="ml-1 size-4" /></Link></Button></div>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Card className="rounded-2xl border-slate-200/80"><CardHeader><PanelTitle eyebrow="Add funds" title="Fund your wallet" description="Continue through secure Paystack checkout. Wallet PIN confirmation is required." /></CardHeader><CardContent className="space-y-3"><div className="space-y-2"><Label htmlFor="wallet-fund-amount">Amount in naira</Label><Input id="wallet-fund-amount" type="number" min="1000" max="1000000" step="1" inputMode="numeric" value={fundAmount} onChange={(event) => setFundAmount(event.target.value)} placeholder="₦1,000–₦1,000,000" className="rounded-xl" /></div><div className="space-y-2"><Label htmlFor="wallet-fund-pin">Confirm with wallet PIN</Label><Input id="wallet-fund-pin" type="password" inputMode="numeric" maxLength={4} value={fundPin} onChange={(event) => setFundPin(event.target.value.replace(/\D/g, "").slice(0, 4))} className="rounded-xl" /></div><Button className="w-full rounded-xl bg-orange-500 text-white hover:bg-orange-600" disabled={busy || !fundAmount || fundPin.length !== 4} onClick={() => void fundWallet()}><ArrowDownToLine className="mr-2 size-4" /> Continue to funding</Button></CardContent></Card>
+        <Card className="rounded-2xl border-slate-200/80"><CardHeader><PanelTitle eyebrow="Subscription spending" title="Pay a plan from wallet" description="Choose a plan and confirm the wallet transaction with your PIN." /></CardHeader><CardContent className="space-y-3"><div className="space-y-2"><Label htmlFor="wallet-subscription-plan">Plan</Label><Select value={subscriptionPlan} onValueChange={(value) => setSubscriptionPlan(value as "growth" | "business_pro")}><SelectTrigger id="wallet-subscription-plan" className="rounded-xl"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="growth">Growth · {money(subscriptionPrices.growth)} / month</SelectItem><SelectItem value="business_pro">Business Pro · {money(subscriptionPrices.business_pro)} / month</SelectItem></SelectContent></Select></div><div className="space-y-2"><Label htmlFor="wallet-subscription-pin">Confirm with wallet PIN</Label><Input id="wallet-subscription-pin" type="password" inputMode="numeric" maxLength={4} value={subscriptionPin} onChange={(event) => setSubscriptionPin(event.target.value.replace(/\D/g, "").slice(0, 4))} className="rounded-xl" /></div><Button variant="outline" className="w-full rounded-xl" disabled={busy || subscriptionPin.length !== 4} onClick={() => void paySubscription()}><CreditCard className="mr-2 size-4" /> Pay {money(subscriptionPrices[subscriptionPlan])} from wallet</Button></CardContent></Card>
+      </div>
       </div>}
 
     {tab === "activity" && <Card className="rounded-2xl border-slate-200/80"><CardHeader className="gap-4 sm:flex-row sm:items-end sm:justify-between"><PanelTitle eyebrow="Wallet ledger" title="Activity &amp; history" description="A single, date-filterable timeline for deposits, subscriptions, referral rewards, and payouts." /><div className="flex flex-wrap gap-2"><Select value={activityType} onValueChange={setActivityType}><SelectTrigger className="w-[145px] rounded-xl"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All activity</SelectItem><SelectItem value="funding">Deposits</SelectItem><SelectItem value="subscription">Subscriptions</SelectItem><SelectItem value="referrals">Referrals</SelectItem><SelectItem value="withdrawals">Withdrawals</SelectItem></SelectContent></Select><Select value={dateRange} onValueChange={setDateRange}><SelectTrigger className="w-[140px] rounded-xl"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Any time</SelectItem><SelectItem value="30">Last 30 days</SelectItem><SelectItem value="90">Last 90 days</SelectItem><SelectItem value="365">Last year</SelectItem></SelectContent></Select></div></CardHeader><CardContent className="px-0 pb-0">{filteredActivity.length ? filteredActivity.map((item) => <ActivityRow key={item.id} item={item} />) : <div className="px-5 py-12 text-center"><Clock3 className="mx-auto size-8 text-slate-300" /><p className="mt-3 text-sm font-medium text-slate-700">No matching activity</p><p className="mt-1 text-xs text-slate-500">Try changing the filters or come back after your next transaction.</p></div>}</CardContent></Card>}

@@ -1,16 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { defineHandler } from "nitro";
 import { readBody, createError, getRequestURL } from "nitro/h3";
-import { verifyUser, getServiceClient } from "../../../utils/gsc";
+import { getServiceClient } from "../../../utils/gsc";
+import { getWalletIdentity, requireWalletUnlock, verifyWalletPin } from "../../../utils/wallet-security";
 import { paystackFetch } from "../../../utils/paystack";
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
-  const body = await readBody<{ amountNaira?: number }>(event);
+  const { userId, db } = await getWalletIdentity(event);
+  const body = await readBody<{ amountNaira?: number; pin?: string }>(event);
   const amountNaira = body?.amountNaira;
   if (!Number.isSafeInteger(amountNaira) || !amountNaira || amountNaira < 1000 || amountNaira > 1000000) {
     throw createError({ statusCode: 400, statusMessage: "Enter an amount between ₦1,000 and ₦1,000,000." });
   }
+  await requireWalletUnlock(event, userId, db);
+  await verifyWalletPin(userId, body?.pin, db);
 
   const amountKobo = amountNaira * 100;
   const supabase = getServiceClient();
@@ -37,7 +40,7 @@ export default defineHandler(async (event) => {
         currency: "NGN",
         channels: ["card", "bank", "bank_transfer", "ussd", "payattitude", "apple_pay"],
         reference,
-        callback_url: `${getRequestURL(event).origin}/dashboard?wallet=funding`,
+        callback_url: `${getRequestURL(event).origin}/wallet?tab=activity&wallet=funding`,
         metadata: { user_id: userId, purpose: "wallet_funding" },
       }),
     });

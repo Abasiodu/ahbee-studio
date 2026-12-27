@@ -1,17 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { defineHandler } from "nitro";
 import { readBody, createError } from "nitro/h3";
-import { verifyUser, getServiceClient } from "../../../utils/gsc";
+import { getWalletIdentity, requireWalletUnlock, verifyWalletPin } from "../../../utils/wallet-security";
 import { PLANS, type PlanKey } from "../../../utils/paystack";
 
 export default defineHandler(async (event) => {
-  const userId = await verifyUser(event);
-  const body = await readBody<{ plan?: string }>(event);
-  const plan = body?.plan as PlanKey | undefined;
-  if (!plan || !(plan in PLANS)) throw createError({ statusCode: 400, statusMessage: "Choose a valid subscription plan." });
+  const { userId, db } = await getWalletIdentity(event);
+  const body = await readBody<{ plan?: string; pin?: string }>(event);
+  if (!body?.plan || !Object.hasOwn(PLANS, body.plan)) throw createError({ statusCode: 400, statusMessage: "Choose a valid subscription plan." });
+  const plan = body.plan as PlanKey;
+  await requireWalletUnlock(event, userId, db);
+  await verifyWalletPin(userId, body?.pin, db);
 
   const reference = `ahbee_wallet_sub_${randomUUID().replaceAll("-", "")}`;
-  const { data, error } = await getServiceClient().rpc("pay_subscription_with_wallet", {
+  const { data, error } = await db.rpc("pay_subscription_with_wallet", {
     p_reference: reference,
     p_user_id: userId,
     p_plan: plan,

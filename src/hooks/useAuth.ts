@@ -206,6 +206,18 @@ export function useAuth() {
   );
 
   const signOut = useCallback(async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.access_token) {
+      try {
+        await fetch("/api/wallet/pin/lock", {
+          method: "POST",
+          credentials: "include",
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+      } catch {
+        // Wallet sessions also expire server-side if the lock request cannot be delivered.
+      }
+    }
     const { error } = await supabase.auth.signOut();
     if (error) {
       toast({ title: "Logout failed", description: error.message, variant: "destructive" });

@@ -15,7 +15,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { WalletOverview } from "@/components/wallet-overview";
 import { DashboardAdCarousel } from "@/components/dashboard-ad-carousel";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -319,7 +318,6 @@ export default function Dashboard() {
         ))}
       </div>
 
-      <WalletOverview />
       <DashboardAdCarousel />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
