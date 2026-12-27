@@ -23,9 +23,26 @@ export default defineHandler(async (event) => {
     const supabase = getServiceClient();
     const paymentReference = data.transaction_reference || data.transaction?.reference || data.reference;
     if (typeof paymentReference !== "string") return { received: true };
-    const { data: reward, error: rewardError } = await supabase.from("referral_rewards")
+    let { data: reward, error: rewardError } = await supabase.from("referral_rewards")
       .select("amount_kobo,payment_reference").eq("payment_reference", paymentReference).maybeSingle();
     if (rewardError) throw createError({ statusCode: 503, statusMessage: "Could not verify referral payment" });
+    if (!reward) {
+      const { data: bill, error: billError } = await supabase.from("billing_history").select("user_id")
+        .eq("provider", "paystack").eq("provider_invoice_id", paymentReference).maybeSingle();
+      if (billError) throw createError({ statusCode: 503, statusMessage: "Could not verify referral payment" });
+      if (!bill) throw createError({ statusCode: 503, statusMessage: "Verified payment record is not available yet" });
+      const { data: attribution, error: attributionError } = await supabase.from("referral_attributions")
+        .select("referred_user_id").eq("referred_user_id", bill.user_id).maybeSingle();
+      if (attributionError) throw createError({ statusCode: 503, statusMessage: "Could not verify referral attribution" });
+      if (attribution) {
+        const { error: rewardError } = await supabase.rpc("wallet_record_referral_payment", { p_reference: paymentReference });
+        if (rewardError) throw createError({ statusCode: 503, statusMessage: "Could not reconcile referral reward" });
+        const result = await supabase.from("referral_rewards").select("amount_kobo,payment_reference")
+          .eq("payment_reference", paymentReference).maybeSingle();
+        reward = result.data;
+        if (result.error) throw createError({ statusCode: 503, statusMessage: "Could not verify referral reward" });
+      }
+    }
     if (!reward) return { received: true };
 
     const eventKey = buildWebhookEventId(type, data);
@@ -42,8 +59,11 @@ export default defineHandler(async (event) => {
     }
 
     if (type === "charge.dispute.resolve") {
-      const outcome = data.resolution || data.status;
-      if (outcome !== "won" && outcome !== "lost") return { received: true };
+      const rawOutcome = String(data.resolution || data.dispute?.resolution || data.outcome || data.status || "").toLowerCase();
+      const outcome = ["won", "merchant", "merchant_won", "merchant_wins"].includes(rawOutcome) ? "won" :
+        ["lost", "customer", "customer_won", "customer_wins"].includes(rawOutcome) ? "lost" : null;
+      if (!outcome) throw createError({ statusCode: 503, statusMessage: "Paystack dispute outcome needs reconciliation" });
+      if (!disputeReference) throw createError({ statusCode: 503, statusMessage: "Paystack dispute reference is missing" });
       const { error } = await supabase.rpc("wallet_resolve_referral_dispute", {
         p_event_key: eventKey,
         p_payment_reference: paymentReference,
@@ -56,17 +76,17 @@ export default defineHandler(async (event) => {
     }
 
     const refundAmountKobo = Number(data.amount_refunded || data.refund_amount || data.amount || 0);
-    if (refundAmountKobo <= 0) return { received: true };
+    if (refundAmountKobo <= 0) throw createError({ statusCode: 503, statusMessage: "Paystack refund amount needs reconciliation" });
     const verifiedCharge = await paystackFetch(`/transaction/verify/${encodeURIComponent(paymentReference)}`);
     if (verifiedCharge.data?.reference !== paymentReference || verifiedCharge.data?.status !== "success" || verifiedCharge.data?.currency !== "NGN") return { received: true };
     const originalAmountKobo = Number(verifiedCharge.data.amount || 0);
-    if (originalAmountKobo <= 0) return { received: true };
+    if (originalAmountKobo <= 0) throw createError({ statusCode: 503, statusMessage: "Verified charge amount needs reconciliation" });
     const commissionToReverse = Math.min(Number(reward.amount_kobo), Math.round(Number(reward.amount_kobo) * refundAmountKobo / originalAmountKobo));
     if (commissionToReverse > 0) {
       const { error } = await supabase.rpc("wallet_reverse_referral", {
         p_event_key: eventKey,
         p_payment_reference: paymentReference,
-        p_reversal_reference: disputeReference,
+        p_reversal_reference: `refund:${eventKey}`,
         p_amount_kobo: commissionToReverse,
       });
       if (error) throw createError({ statusCode: 503, statusMessage: "Could not reverse the referral commission" });

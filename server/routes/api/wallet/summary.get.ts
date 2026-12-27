@@ -27,10 +27,11 @@ export default defineHandler(async (event) => {
     successfulReferralCount = new Set((data || []).map((row: any) => row.user_id)).size;
   }
   const referralTotals = (rewardResult.data || []).reduce((totals: any, reward: any) => {
-    totals.earned += Math.max(0, Number(reward.amount_kobo) - Number(reward.reversed_kobo) - Number(reward.debt_recovery_kobo));
+    const net = Math.max(0, Number(reward.amount_kobo) - Number(reward.reversed_kobo) - Number(reward.debt_recovery_kobo));
+    if (reward.status !== "rejected") totals.earned += net;
     totals.available += Number(reward.available_kobo);
     totals.transferred += Number(reward.transferred_kobo);
-    if (reward.status === "pending") totals.pending += Number(reward.amount_kobo);
+    if (reward.status === "pending") totals.pending += net;
     return totals;
   }, { earned: 0, available: 0, transferred: 0, pending: 0 });
   const walletSubscriptionSpend = (transactionResult.data || []).filter((tx: any) => tx.kind === "subscription" && tx.status === "success").reduce((sum: number, tx: any) => sum + Number(tx.amount_kobo), 0);

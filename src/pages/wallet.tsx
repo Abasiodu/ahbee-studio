@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowDownToLine, ArrowUpRight, BadgeCheck, Banknote, Check, ChevronRight, CircleHelp, Clock3, Copy, CreditCard, Eye, EyeOff, History, LockKeyhole, LogOut, RefreshCw, ShieldCheck, Sparkles, WalletCards } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { WalletAdminRiskPanels } from "@/components/wallet-admin-risk-panels";
 import { Badge } from "@/components/ui/badge";
@@ -71,7 +71,8 @@ function ActivityRow({ item }: { item: Activity }) {
 }
 
 export default function WalletPage() {
-  const [tab, setTab] = useState<Tab>("overview");
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => searchParams.get("tab") === "activity" ? "activity" : "overview");
   const [walletStatus, setWalletStatus] = useState<WalletStatus | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
@@ -88,6 +89,8 @@ export default function WalletPage() {
   const [password, setPassword] = useState("");
   const [pinMode, setPinMode] = useState<"setup" | "verify" | "reset">("verify");
   const [amount, setAmount] = useState("");
+  const [withdrawalKey, setWithdrawalKey] = useState<string | null>(() => sessionStorage.getItem("ahbee-wallet-withdrawal-key"));
+  const [referralTransferKey, setReferralTransferKey] = useState<string | null>(() => sessionStorage.getItem("ahbee-wallet-referral-transfer-key"));
   const [selectedRecipient, setSelectedRecipient] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [bankCode, setBankCode] = useState("");
@@ -100,16 +103,23 @@ export default function WalletPage() {
   const [securityConfirmPin, setSecurityConfirmPin] = useState("");
 
   const loadPrivate = useCallback(async () => {
-    const [overview, history, bankData] = await Promise.all([
+    const [overview, history] = await Promise.all([
       walletApi<Summary>("/api/wallet/summary"),
       walletApi<{ transactions: Activity[] }>("/api/wallet/transactions"),
-      walletApi<{ recipients: Recipient[]; banks: Bank[] }>("/api/wallet/banks"),
     ]);
     setSummary(overview);
     setActivity(history.transactions);
-    setRecipients(bankData.recipients);
-    setBanks(bankData.banks);
-    if (bankData.banks.length && !bankCode) setBankCode(bankData.banks[0].code);
+  }, []);
+
+  const loadBankData = useCallback(async () => {
+    try {
+      const data = await walletApi<{ recipients: Recipient[]; banks: Bank[] }>("/api/wallet/banks");
+      setRecipients(data.recipients);
+      setBanks(data.banks);
+      if (data.banks.length && !bankCode) setBankCode(data.banks[0].code);
+    } catch (bankError) {
+      setError(bankError instanceof Error ? bankError.message : "Could not load payout accounts.");
+    }
   }, [bankCode]);
 
   const loadAdmin = useCallback(async () => {
@@ -143,6 +153,9 @@ export default function WalletPage() {
   }, [loadAdmin, loadPrivate]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (walletStatus?.unlocked && tab === "payouts") void loadBankData();
+  }, [loadBankData, tab, walletStatus?.unlocked]);
 
   const filteredActivity = useMemo(() => {
     const now = Date.now();
@@ -187,15 +200,25 @@ export default function WalletPage() {
     setAccountNumber(""); setActionPin("");
   }, "Verified payout account saved.", true);
 
-  const requestWithdrawal = () => run(async () => {
-    await walletApi("/api/wallet/withdrawals", { pin: actionPin, amountNaira: Number(amount), recipientId: selectedRecipient, idempotencyKey: crypto.randomUUID() });
-    setAmount(""); setActionPin("");
-  }, "Withdrawal request sent for admin review.", true);
+  const requestWithdrawal = () => {
+    const idempotencyKey = withdrawalKey || crypto.randomUUID();
+    setWithdrawalKey(idempotencyKey);
+    sessionStorage.setItem("ahbee-wallet-withdrawal-key", idempotencyKey);
+    return run(async () => {
+      await walletApi("/api/wallet/withdrawals", { pin: actionPin, amountNaira: Number(amount), recipientId: selectedRecipient, idempotencyKey });
+      setWithdrawalKey(null); sessionStorage.removeItem("ahbee-wallet-withdrawal-key"); setAmount(""); setActionPin("");
+    }, "Withdrawal request sent for admin review.", true);
+  };
 
-  const transferReferral = () => run(async () => {
-    await walletApi("/api/wallet/referral-transfer", { pin: actionPin, amountNaira: Number(amount) });
-    setAmount(""); setActionPin("");
-  }, "Referral earnings moved to your withdrawable balance.", true);
+  const transferReferral = () => {
+    const idempotencyKey = referralTransferKey || crypto.randomUUID();
+    setReferralTransferKey(idempotencyKey);
+    sessionStorage.setItem("ahbee-wallet-referral-transfer-key", idempotencyKey);
+    return run(async () => {
+      await walletApi("/api/wallet/referral-transfer", { pin: actionPin, amountNaira: Number(amount), idempotencyKey });
+      setReferralTransferKey(null); sessionStorage.removeItem("ahbee-wallet-referral-transfer-key"); setAmount(""); setActionPin("");
+    }, "Referral earnings moved to your withdrawable balance.", true);
+  };
 
   const removeRecipient = (id: string) => run(async () => {
     await walletApi(`/api/wallet/banks/${id}`, { pin: actionPin }, "DELETE");
@@ -206,12 +229,16 @@ export default function WalletPage() {
   const copyReferral = async () => {
     if (!summary?.referral.code) return;
     const link = `${window.location.origin}/register?ref=${encodeURIComponent(summary.referral.code)}`;
-    await navigator.clipboard.writeText(link);
-    setNotice("Referral link copied.");
+    try {
+      await navigator.clipboard.writeText(link);
+      setNotice("Referral link copied.");
+    } catch {
+      setError("Could not copy the referral link. You can select and copy it manually.");
+    }
   };
 
-  const reviewReward = (rewardId: string, decision: "approve" | "reject") => run(() => walletApi("/api/wallet/admin/reward", { rewardId, decision }), `Referral reward ${decision}d.`);
-  const reviewWithdrawal = (withdrawalId: string, decision: "approve" | "reject") => run(() => walletApi("/api/wallet/admin/withdrawal", { withdrawalId, decision }), `Withdrawal ${decision}d.`);
+  const reviewReward = (rewardId: string, decision: "approve" | "reject") => run(() => walletApi("/api/wallet/admin/reward", { rewardId, decision }), `Referral reward ${decision === "approve" ? "approved" : "rejected"}.`);
+  const reviewWithdrawal = (withdrawalId: string, decision: "approve" | "reject") => run(() => walletApi("/api/wallet/admin/withdrawal", { withdrawalId, decision }), `Withdrawal ${decision === "approve" ? "approved" : "rejected"}.`);
   const writeOffCase = (caseId: string, note: string) => run(() => walletApi("/api/wallet/admin/reconciliation", { caseId, note }), "Reconciliation write-off audited.");
   const saveAdminSettings = () => run(() => walletApi("/api/wallet/admin/settings", {
     minimumNaira: Math.round(n(adminSettings?.minimum_amount_kobo) / 100),

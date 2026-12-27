@@ -60,7 +60,9 @@ export async function verifyWalletPin(userId: string, pin: unknown, db = getServ
     await db.rpc("wallet_pin_failure", { p_user_id: userId });
     throw createError({ statusCode: 401, statusMessage: "Incorrect wallet PIN." });
   }
-  await db.rpc("wallet_pin_success", { p_user_id: userId });
+  const { data: unlocked, error: updateError } = await db.rpc("wallet_pin_success", { p_user_id: userId });
+  if (updateError || unlocked !== true) throw createError({ statusCode: 423, statusMessage: "Too many incorrect PIN attempts. Try again later." });
+  return credential.pin_hash as string;
 }
 
 export async function createWalletUnlock(event: any, userId: string, db = getServiceClient()) {

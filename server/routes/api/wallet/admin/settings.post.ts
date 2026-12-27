@@ -1,5 +1,6 @@
 import { defineHandler } from "nitro";
 import { createError, readBody } from "nitro/h3";
+import { getPaystackConfig } from "../../../../utils/paystack";
 import { requireVerifiedWalletAdmin } from "../../../../utils/wallet-security";
 
 export default defineHandler(async (event) => {
@@ -19,6 +20,7 @@ export default defineHandler(async (event) => {
       typeof body?.withdrawalsEnabled !== "boolean" || typeof body?.recurringCommissionsEnabled !== "boolean") {
     throw createError({ statusCode: 400, statusMessage: "Invalid wallet settings." });
   }
+  if (body.withdrawalsEnabled) getPaystackConfig();
   const { data, error } = await db.rpc("wallet_update_settings", {
     p_admin_id: userId,
     p_minimum_kobo: body.minimumNaira! * 100,
