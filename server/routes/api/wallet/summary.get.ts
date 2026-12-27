@@ -14,7 +14,7 @@ export default defineHandler(async (event) => {
     db.from("referral_attributions").select("referred_user_id").eq("referrer_user_id", userId),
     db.from("subscriptions").select("plan,status,provider,current_period_end").eq("user_id", userId).maybeSingle(),
     db.from("referral_codes").select("code,active").eq("owner_id", userId).eq("active", true).limit(1),
-    db.from("wallet_withdrawal_settings").select("withdrawals_enabled,minimum_amount_kobo,fixed_fee_kobo,fee_basis_points").eq("singleton", true).single(),
+    db.from("wallet_withdrawal_settings").select("withdrawals_enabled,international_withdrawals_enabled,minimum_amount_kobo,fixed_fee_kobo,fee_basis_points").eq("singleton", true).single(),
   ]);
   for (const result of [walletResult, transactionResult, billingResult, rewardResult, attributionResult, planResult, codeResult, settingResult]) {
     if (result.error) throw createError({ statusCode: 503, statusMessage: "Could not load wallet details." });

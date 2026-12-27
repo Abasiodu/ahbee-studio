@@ -7,7 +7,7 @@ export default defineHandler(async (event) => {
   const [rewardsResult, withdrawalsResult, withdrawalSettingsResult, referralSettingsResult, walletResult, auditResult, casesResult] = await Promise.all([
     db.from("referral_rewards").select("id,payment_reference,referrer_user_id,referred_user_id,amount_kobo,commission_basis_points,recurring_charge,status,created_at").order("created_at", { ascending: false }).limit(100),
     db.from("wallet_withdrawals").select("id,user_id,reference,requested_kobo,fee_kobo,net_kobo,bank_name,account_name,account_last4,status,created_at,reviewed_at").order("created_at", { ascending: false }).limit(100),
-    db.from("wallet_withdrawal_settings").select("withdrawals_enabled,minimum_amount_kobo,fixed_fee_kobo,fee_basis_points").eq("singleton", true).single(),
+    db.from("wallet_withdrawal_settings").select("withdrawals_enabled,international_withdrawals_enabled,minimum_amount_kobo,fixed_fee_kobo,fee_basis_points").eq("singleton", true).single(),
     db.from("wallet_referral_settings").select("commission_basis_points,recurring_commissions_enabled").eq("singleton", true).single(),
     db.from("wallets").select("withdrawable_balance_kobo"),
     db.from("wallet_financial_audit").select("event_type,subject_user_id,reference,details,created_at").in("event_type", ["referral_dispute_open", "referral_dispute_resolved"]).order("created_at", { ascending: false }).limit(1000),

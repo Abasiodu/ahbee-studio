@@ -217,7 +217,13 @@ export default function TermsPage() {
       </section>
 
       <section>
-        <h2>15. Contact Information</h2>
+        <h2>15. Affiliate Programme and Withdrawals</h2>
+        <p>Referral rewards are subject to eligibility checks and administrator approval. Approved rewards may be transferred into your Ahbee wallet and used toward Ahbee AI subscription purchases or renewals. Nigerian users with a verified Nigerian country and a verified Nigerian bank payout destination may request cash withdrawals when withdrawals are enabled. Every withdrawal requires wallet PIN confirmation and administrator approval before a Paystack Transfer is initiated.</p>
+        <p>International users may transfer approved referral rewards into their wallet and use them for subscriptions. International cash withdrawals are currently unavailable; unused referral earnings remain recorded and available for subscription use until a supported withdrawal destination and feature are enabled. A country display currency does not convert or change the currency of an underlying transaction or reward.</p>
+      </section>
+
+      <section>
+        <h2>16. Contact Information</h2>
         <p>
           Ahbee Agency, operator of Ahbee AI
           <br />

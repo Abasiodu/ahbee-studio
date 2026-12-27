@@ -19,7 +19,7 @@ type Summary = {
   referral: { code: string | null; registrations: number; successful: number; earned: number; available: number; transferred: number; pending: number };
   subscription: { plan: string; status: string; provider: string; current_period_end: string | null } | null;
   subscriptionSpendByCurrency: Array<{ currency: string; amountMinor: number }>;
-  withdrawal: { withdrawals_enabled: boolean; minimum_amount_kobo: number; fixed_fee_kobo: number; fee_basis_points: number; payoutCountrySupported: boolean };
+  withdrawal: { withdrawals_enabled: boolean; international_withdrawals_enabled: boolean; minimum_amount_kobo: number; fixed_fee_kobo: number; fee_basis_points: number; payoutCountrySupported: boolean };
 };
 type Activity = { id: string; reference: string; kind: string; currency?: string; amount_kobo: number; status: string; description: string; created_at: string; withdrawal?: { fee_kobo: number; net_kobo: number; bank_name: string; account_last4: string; status: string } | null; referral?: { available_kobo: number; transferred_kobo: number; reversed_kobo: number } };
 type Recipient = { id: string; bank_code: string; bank_name: string; account_name: string; account_last4: string; created_at: string };
@@ -29,7 +29,7 @@ type AdminData = {
   withdrawals: Array<{ id: string; user_id: string; reference: string; requested_kobo: number; fee_kobo: number; net_kobo: number; bank_name: string; account_name: string; account_last4: string; status: string; created_at: string }>;
   openDisputes: Array<{ event_type: string; subject_user_id: string; reference: string; details: { dispute_reference?: string }; created_at: string }>;
   reconciliationCases: Array<{ id: string; user_id: string; payment_reference: string; reversal_reference: string; original_liability_kobo: number; outstanding_kobo: number; status: string; created_at: string }>;
-  settings: { withdrawals_enabled: boolean; minimum_amount_kobo: number; fixed_fee_kobo: number; fee_basis_points: number; commission_basis_points: number; recurring_commissions_enabled: boolean };
+  settings: { withdrawals_enabled: boolean; international_withdrawals_enabled: boolean; minimum_amount_kobo: number; fixed_fee_kobo: number; fee_basis_points: number; commission_basis_points: number; recurring_commissions_enabled: boolean };
   metrics: { pendingRewardsKobo: number; outstandingWithdrawalsKobo: number; withdrawableLiabilityKobo: number };
 };
 
@@ -329,6 +329,7 @@ export default function WalletPage() {
     withdrawalsEnabled: !!adminSettings?.withdrawals_enabled,
     commissionBasisPoints: n(adminSettings?.commission_basis_points),
     recurringCommissionsEnabled: !!adminSettings?.recurring_commissions_enabled,
+    internationalWithdrawalsEnabled: !!adminSettings?.international_withdrawals_enabled,
   }), "Wallet settings saved.");
 
   if (loading) return <div className="mx-auto max-w-6xl p-6"><div className="h-52 animate-pulse rounded-3xl bg-orange-50" /><div className="mt-5 grid gap-4 sm:grid-cols-3"><div className="h-32 animate-pulse rounded-2xl bg-slate-100" /><div className="h-32 animate-pulse rounded-2xl bg-slate-100" /><div className="h-32 animate-pulse rounded-2xl bg-slate-100" /></div></div>;
