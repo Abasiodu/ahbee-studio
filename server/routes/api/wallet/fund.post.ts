@@ -32,7 +32,7 @@ export default defineHandler(async (event) => {
   try {
     const transaction = await paystackFetch("/transaction/initialize", {
       method: "POST",
-      body: JSON.stringify({ email: userData.user.email, amount: amountMinor, currency, channels: ["card", "bank", "bank_transfer", "ussd", "payattitude", "apple_pay"], reference, callback_url: `${getRequestURL(event).origin}/wallet?tab=activity&wallet=funding`, metadata: { user_id: userId, purpose: "wallet_funding", wallet_currency: currency } }),
+      body: JSON.stringify({ email: userData.user.email, amount: amountMinor, currency, channels: ["card", "bank", "bank_transfer", "ussd", "payattitude", "apple_pay"], reference, callback_url: `${getRequestURL(event).origin}/api/billing/paystack/verify`, metadata: { user_id: userId, purpose: "wallet_funding", wallet_currency: currency } }),
     });
     const authorizationUrl = transaction?.data?.authorization_url;
     if (typeof authorizationUrl !== "string") throw new Error("Paystack did not return a checkout URL.");
