@@ -30,6 +30,7 @@ import {
   MessageCircle,
   Gift,
   WalletCards,
+  BadgeDollarSign,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
@@ -52,6 +53,7 @@ type NavItem = {
 const navigation: NavItem[] = [
   { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
   { title: "Affiliate Wallet", url: "/wallet", icon: WalletCards },
+  { title: "Affiliate Management", url: "/admin/affiliates", icon: BadgeDollarSign },
   { title: "AI Assistant", url: "/ai-assistant", icon: Bot },
   { title: "Content Generator", url: "/content-generator", icon: FileText },
   { title: "SEO Audit", url: "/seo-audit", icon: Search, feature: "seo_audits" },
@@ -77,18 +79,12 @@ export function SidebarNav() {
   const navigate = useNavigate();
   const { signOut, user } = useAuth();
   const { plan, loading: planLoading, hasFeature } = useSubscription();
-  const [affiliateAccess, setAffiliateAccess] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     let active = true;
-    async function checkAffiliateAccess() {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
-      const response = await fetch("/api/wallet/access", { headers: { Authorization: `Bearer ${session.access_token}` } });
-      if (active) setAffiliateAccess(response.ok);
-    }
-    setAffiliateAccess(false);
-    if (user?.id) void checkAffiliateAccess();
+    setIsAdmin(false);
+    if (user?.id) void supabase.rpc("is_chat_admin_verified").then(({ data }) => { if (active) setIsAdmin(data === true); }).catch(() => { if (active) setIsAdmin(false); });
     return () => { active = false; };
   }, [user?.id]);
 
@@ -111,7 +107,7 @@ export function SidebarNav() {
       <SidebarContent>
         <SidebarGroup>
           <SidebarMenu>
-            {navigation.filter((item) => item.url !== "/wallet" || affiliateAccess).map((item) => {
+            {navigation.filter((item) => item.url !== "/admin/affiliates" || isAdmin).map((item) => {
               const isActive = location.pathname === item.url;
               const locked = !planLoading && !!item.feature && !hasFeature(item.feature);
               const requiredLabel = locked ? requiredPlanLabel(item.feature) : null;

@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { WalletAdminPayouts } from "@/components/wallet-admin-payouts";
 import { WalletAdminRiskPanels } from "@/components/wallet-admin-risk-panels";
 import { WalletManualPayouts } from "@/components/wallet-manual-payouts";
+import { AffiliateApplication } from "@/components/affiliate-application";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type WalletStatus = { hasPin: boolean; unlocked: boolean };
+type AffiliateApplication = { user: { id: string; name: string; email: string; registeredAt: string; country: string | null }; application: { id: string; status: string; applied_at: string; reviewed_at: string | null; decision_reason: string } | null; status: string; code: string | null; canApply: boolean; eligibleAfter: string | null; reapplyAfterDays: number; commissionRate: number };
 type Activity = { id: string; reference: string; kind: string; currency?: string; amount_kobo: number; status: string; description: string; created_at: string };
 type Summary = {
   countryName: string | null;
@@ -53,6 +55,9 @@ export default function WalletPage() {
   const [tab, setTab] = useState<Tab>(() => searchParams.get("tab") === "activity" ? "activity" : "overview");
   const [accessAllowed, setAccessAllowed] = useState<boolean | null>(null);
   const [adminOnly, setAdminOnly] = useState(false);
+  const [application, setApplication] = useState<AffiliateApplication | null>(null);
+  const [applicationTerms, setApplicationTerms] = useState(false);
+  const [applicationBusy, setApplicationBusy] = useState(false);
   const [walletStatus, setWalletStatus] = useState<WalletStatus | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
@@ -114,7 +119,14 @@ export default function WalletPage() {
       if (status.hasPin && !status.unlocked) setPinMode("verify");
       if (!status.hasPin) setPinMode("setup");
       if (status.unlocked) { await loadPrivate(); await loadAdmin(); }
-    } catch (reason) { setAccessAllowed((current) => current === null ? false : current); setError(reason instanceof Error ? reason.message : "Could not load Affiliate Wallet."); }
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : "Could not load Affiliate Wallet.";
+      if (message.includes("limited to administrator-approved affiliates")) {
+        setAccessAllowed(false);
+        try { setApplication(await walletApi<AffiliateApplication>("/api/affiliate/application")); setError(""); }
+        catch (applicationError) { setError(applicationError instanceof Error ? applicationError.message : message); }
+      } else { setAccessAllowed((current) => current === null ? false : current); setError(message); }
+    }
     finally { setLoading(false); }
   }, [loadAdmin, loadPrivate]);
   useEffect(() => { void load(); }, [load]);
@@ -124,6 +136,16 @@ export default function WalletPage() {
     try { await task(); setNotice(success); if (refresh) { if (!adminOnly) await loadPrivate(); await loadAdmin(); } }
     catch (reason) { setError(reason instanceof Error ? reason.message : "That request could not be completed."); }
     finally { setBusy(false); }
+  };
+
+  const submitApplication = async () => {
+    setApplicationBusy(true); setError(""); setNotice("");
+    try {
+      const result = await walletApi<{ message: string }>("/api/affiliate/application", { acceptTerms: applicationTerms });
+      setNotice(result.message);
+      await load();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not submit the affiliate application."); }
+    finally { setApplicationBusy(false); }
   };
 
   const lockWallet = useCallback(async () => {
@@ -194,7 +216,7 @@ export default function WalletPage() {
   }, [activity, activityType, dateRange]);
 
   if (loading) return <div className="mx-auto w-full max-w-5xl animate-pulse space-y-4 p-4"><div className="h-48 rounded-3xl bg-muted" /><div className="h-32 rounded-2xl bg-muted" /></div>;
-  if (accessAllowed === false) return <div className="mx-auto w-full max-w-xl px-3 py-10"><Card className="border-border bg-card text-card-foreground"><CardHeader><CardTitle>Affiliate Wallet access is restricted</CardTitle><CardDescription>Only a registered account matched to an active, administrator-issued affiliate code can activate this wallet. Using another affiliate’s code does not grant access.</CardDescription></CardHeader><CardContent className="space-y-3">{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<Button variant="outline" onClick={() => void load()}>Check eligibility again</Button></CardContent></Card></div>;
+  if (accessAllowed === false) return application ? <AffiliateApplication data={application} termsAccepted={applicationTerms} busy={applicationBusy} error={error} notice={notice} onTermsChange={setApplicationTerms} onApply={() => void submitApplication()} /> : <div className="mx-auto w-full max-w-xl px-3 py-10"><Card className="border-border bg-card text-card-foreground"><CardHeader><CardTitle>Affiliate programme status unavailable</CardTitle><CardDescription>{error || "We could not verify your application. Please try again."}</CardDescription></CardHeader><CardContent><Button variant="outline" onClick={() => void load()}>Try again</Button></CardContent></Card></div>;
   if (adminOnly) return <div className="mx-auto w-full min-w-0 max-w-6xl space-y-5 px-3 pb-8 sm:px-4"><section className="rounded-[26px] bg-primary p-6 text-primary-foreground"><p className="text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground/75">Verified administrator</p><h1 className="mt-2 text-2xl font-bold">Affiliate payout management</h1><p className="mt-2 text-sm text-primary-foreground/80">Review approved affiliates’ payout requests and record manual transfers without activating an affiliate wallet for this account.</p></section>{error && <p role="alert" className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}<Card className="border-border bg-card text-card-foreground"><CardHeader><CardTitle>Manual affiliate payouts</CardTitle><CardDescription>Review requests, arrange bank transfers separately, then record the transfer reference.</CardDescription></CardHeader><CardContent>{admin ? <WalletAdminPayouts payouts={admin.withdrawals} busy={busy} onUpdated={loadAdmin} /> : <Button variant="outline" onClick={() => void load()}>Reload administration</Button>}</CardContent></Card>{admin && <><Card className="border-border bg-card text-card-foreground"><CardHeader><CardTitle>Referral rewards to review</CardTitle><CardDescription>Existing referral commission review remains available.</CardDescription></CardHeader><CardContent className="space-y-2">{admin.rewards.filter((reward) => reward.status === "pending").map((reward) => <div key={reward.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3"><div><p className="font-semibold">{money(reward.amount_kobo)} · {reward.commission_basis_points / 100}%</p><p className="break-all text-xs text-muted-foreground">{reward.payment_reference}</p></div><div className="flex gap-2"><Button size="sm" disabled={busy} onClick={() => void reviewReward(reward.id, "approve")}>Approve</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => void reviewReward(reward.id, "reject")}>Reject</Button></div></div>)}{!admin.rewards.some((reward) => reward.status === "pending") && <p className="text-sm text-muted-foreground">No pending rewards.</p>}</CardContent></Card><WalletAdminRiskPanels data={admin} busy={busy} formatMoney={money} onWriteOff={writeOffCase} /></>}</div>;
   if (!walletStatus?.unlocked) return <div className="mx-auto w-full max-w-xl px-3 py-8 sm:px-4 sm:py-16">
     <Card className="overflow-hidden rounded-[28px] border-border bg-card text-card-foreground shadow-xl"><div className="bg-primary px-5 py-6 text-primary-foreground sm:px-8"><p className="text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground/75">Administrator-approved affiliate</p><h1 className="mt-2 text-2xl font-bold">{pinMode === "setup" ? "Activate Affiliate Wallet" : pinMode === "reset" ? "Reset wallet PIN" : "Unlock Affiliate Wallet"}</h1><p className="mt-2 text-sm leading-6 text-primary-foreground/80">{pinMode === "setup" ? "Your signed-in, confirmed affiliate email is matched to the code issued by the administrator. Create a four-digit PIN to activate your wallet." : "Your PIN protects your affiliate earnings, payout details and transaction history."}</p></div>

@@ -29,6 +29,7 @@ import PricingPage from "./pages/pricing";
 import BrandSpotlightPage from "./pages/brand-spotlight";
 import WalletTransactionHistoryPage from "./pages/wallet-transaction-history";
 import WalletPage from "./pages/wallet";
+import AdminAffiliatesPage from "./pages/admin-affiliates";
 import TermsPage from "./pages/legal/terms";
 import PrivacyPolicyPage from "./pages/legal/privacy-policy";
 import RefundPolicyPage from "./pages/legal/refund-policy";

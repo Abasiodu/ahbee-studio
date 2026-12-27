@@ -29,9 +29,12 @@ export async function getWalletIdentity(event: any, allowAdmin = false) {
   if (userError || admin.error) throw createError({ statusCode: 503, statusMessage: "Affiliate eligibility could not be verified." });
   const email = userResult.user?.email?.trim().toLowerCase();
   const verifiedEmail = Boolean(email && userResult.user?.email_confirmed_at);
-  const code = verifiedEmail ? await db.from("referral_codes").select("code").eq("owner_id", userId).eq("owner_email", email).eq("active", true).maybeSingle() : { data: null, error: null };
-  if (code.error) throw createError({ statusCode: 503, statusMessage: "Affiliate eligibility could not be verified." });
-  const isAffiliate = Boolean(code.data?.code);
+  const [code, application] = verifiedEmail ? await Promise.all([
+    db.from("referral_codes").select("code").eq("owner_id", userId).eq("owner_email", email).eq("active", true).maybeSingle(),
+    db.from("affiliate_applications").select("status").eq("user_id", userId).order("applied_at", { ascending: false }).limit(1).maybeSingle(),
+  ]) : [{ data: null, error: null }, { data: null, error: null }];
+  if (code.error || application.error) throw createError({ statusCode: 503, statusMessage: "Affiliate eligibility could not be verified." });
+  const isAffiliate = Boolean(code.data?.code && application.data?.status === "approved");
   const isAdmin = admin.data === true;
   if (!isAffiliate && !(allowAdmin && isAdmin)) throw createError({ statusCode: 403, statusMessage: "Affiliate Wallet access is limited to administrator-approved affiliates." });
   return { userId, db, isAffiliate, isAdmin };
