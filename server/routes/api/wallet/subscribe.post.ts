@@ -8,6 +8,7 @@ import { getRegisteredWalletCountry, walletCurrencyForCountry } from "../../../u
 export default defineHandler(async (event) => {
   const { userId, db } = await getWalletIdentity(event);
   const currency = walletCurrencyForCountry(await getRegisteredWalletCountry(userId, db));
+  if (!currency) throw createError({ statusCode: 409, statusMessage: "Confirm your registered country before paying from your wallet." });
   const body = await readBody<{ plan?: string; pin?: string }>(event);
   if (!body?.plan || !Object.hasOwn(PLANS, body.plan)) throw createError({ statusCode: 400, statusMessage: "Choose a valid subscription plan." });
   const plan = body.plan as PlanKey;

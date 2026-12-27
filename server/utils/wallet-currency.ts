@@ -24,19 +24,26 @@ export async function getNgnUsdRate(): Promise<NgnUsdRate | null> {
   }
 }
 
-export function walletCurrencyForCountry(country: unknown): "NGN" | "USD" {
-  return typeof country === "string" && (/\bnigeria\b/i.test(country.trim()) || country.trim().toUpperCase() === "NG") ? "NGN" : "USD";
+export function isWalletPayoutCountry(country: unknown): boolean {
+  if (typeof country !== "string") return false;
+  const value = country.trim().toUpperCase();
+  return value === "NG" || value === "NGA" || /\bnigeria\b/i.test(country.trim());
 }
 
-export function isWalletPayoutCountry(country: unknown): boolean {
-  return typeof country === "string" && (/\bnigeria\b/i.test(country.trim()) || country.trim().toUpperCase() === "NG");
+export function walletCurrencyForCountry(country: unknown): "NGN" | "USD" | null {
+  if (typeof country !== "string" || !country.trim()) return null;
+  return isWalletPayoutCountry(country) ? "NGN" : "USD";
 }
 
 export async function getRegisteredWalletCountry(userId: string, db: any): Promise<string | null> {
   const { data, error } = await db.auth.admin.getUserById(userId);
   if (error || !data.user) throw createError({ statusCode: 503, statusMessage: "Could not verify your registered country." });
-  const country = data.user.user_metadata?.country_name || data.user.user_metadata?.country || data.user.user_metadata?.country_code;
-  return typeof country === "string" && country.trim() ? country.trim() : null;
+  const metadata = data.user.user_metadata || {};
+  for (const key of ["country_name", "country", "country_code"]) {
+    const country = metadata[key];
+    if (typeof country === "string" && country.trim()) return country.trim();
+  }
+  return null;
 }
 
 export function estimatedNgnMinorToUsdMinor(amountNgnKobo: number, usdToNgn: number): number {

@@ -8,6 +8,7 @@ export default defineHandler(async (event) => {
   await requireWalletUnlock(event, userId, db);
   const body = await readBody<{ pin?: string; amount?: number; amountNaira?: number; currency?: string; idempotencyKey?: string }>(event);
   const userCurrency = walletCurrencyForCountry(await getRegisteredWalletCountry(userId, db));
+  if (!userCurrency) throw createError({ statusCode: 409, statusMessage: "Confirm your registered country before transferring referral earnings." });
   if (body?.currency !== userCurrency) throw createError({ statusCode: 403, statusMessage: "Transfer currency does not match your registered wallet currency." });
   await consumeWalletRateLimit(userId, "referral_transfer", db);
   await verifyWalletPin(userId, body?.pin, db);

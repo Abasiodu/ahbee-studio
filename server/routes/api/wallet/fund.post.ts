@@ -9,6 +9,7 @@ import { getRegisteredWalletCountry, walletCurrencyForCountry } from "../../../u
 export default defineHandler(async (event) => {
   const { userId, db } = await getWalletIdentity(event);
   const currency = walletCurrencyForCountry(await getRegisteredWalletCountry(userId, db));
+  if (!currency) throw createError({ statusCode: 409, statusMessage: "Confirm your registered country before funding your wallet." });
   const body = await readBody<{ amountNaira?: number; amount?: number; currency?: string; pin?: string }>(event);
   if (body?.currency && body.currency !== currency) throw createError({ statusCode: 403, statusMessage: "Funding currency does not match your registered wallet currency." });
   const amount = currency === "USD" ? body?.amount : body?.amountNaira;

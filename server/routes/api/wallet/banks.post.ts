@@ -8,7 +8,9 @@ import { consumeWalletRateLimit, getWalletIdentity, requireWalletUnlock, verifyW
 export default defineHandler(async (event) => {
   const { userId, db } = await getWalletIdentity(event);
   await requireWalletUnlock(event, userId, db);
-  if (!isWalletPayoutCountry(await getRegisteredWalletCountry(userId, db))) throw createError({ statusCode: 403, statusMessage: "Paystack bank payouts are currently available only for accounts registered in Nigeria." });
+  const country = await getRegisteredWalletCountry(userId, db);
+  if (!country) throw createError({ statusCode: 409, statusMessage: "Confirm your registered country before adding a bank account." });
+  if (!isWalletPayoutCountry(country)) throw createError({ statusCode: 403, statusMessage: "Paystack bank payouts are currently available only for accounts registered in Nigeria." });
   const body = await readBody<{ pin?: string; accountNumber?: string; bankCode?: string; confirmedAccountName?: string }>(event);
   await consumeWalletRateLimit(userId, "recipient", db);
   await verifyWalletPin(userId, body?.pin, db);

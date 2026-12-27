@@ -18,7 +18,9 @@ export default defineHandler(async (event) => {
   ]);
   if (withdrawalError || settingsError) throw createError({ statusCode: 503, statusMessage: "Could not verify payout details." });
   if (!withdrawal || settings?.withdrawals_enabled !== true) throw createError({ statusCode: 409, statusMessage: "This payout is unavailable or withdrawals are disabled." });
-  if (!isWalletPayoutCountry(await getRegisteredWalletCountry(withdrawal.user_id, db))) {
+  const country = await getRegisteredWalletCountry(withdrawal.user_id, db);
+  if (!country) throw createError({ statusCode: 409, statusMessage: "The user must confirm their registered country before payout." });
+  if (!isWalletPayoutCountry(country)) {
     throw createError({ statusCode: 403, statusMessage: "Paystack payouts are currently supported only for users registered in Nigeria." });
   }
 

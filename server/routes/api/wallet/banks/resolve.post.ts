@@ -7,7 +7,9 @@ import { consumeWalletRateLimit, getWalletIdentity, requireWalletUnlock, verifyW
 export default defineHandler(async (event) => {
   const { userId, db } = await getWalletIdentity(event);
   await requireWalletUnlock(event, userId, db);
-  if (!isWalletPayoutCountry(await getRegisteredWalletCountry(userId, db))) throw createError({ statusCode: 403, statusMessage: "Bank verification is available only for Nigerian payout accounts." });
+  const country = await getRegisteredWalletCountry(userId, db);
+  if (!country) throw createError({ statusCode: 409, statusMessage: "Confirm your registered country before verifying a bank account." });
+  if (!isWalletPayoutCountry(country)) throw createError({ statusCode: 403, statusMessage: "Bank verification is available only for Nigerian payout accounts." });
   const body = await readBody<{ pin?: string; accountNumber?: string; bankCode?: string }>(event);
   if (!/^\d{10}$/.test(body?.accountNumber || "") || typeof body?.bankCode !== "string" || !/^[a-zA-Z0-9_-]{2,24}$/.test(body.bankCode)) {
     throw createError({ statusCode: 400, statusMessage: "Enter a valid 10-digit account number and select a supported bank." });
