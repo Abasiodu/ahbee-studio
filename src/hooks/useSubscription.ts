@@ -75,7 +75,15 @@ export function useSubscription(): SubscriptionState {
 
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+    if (!user) return;
+    const interval = window.setInterval(() => { void refresh(); }, 15000);
+    const onFocus = () => { void refresh(); };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [refresh, user]);
 
   return {
     plan,

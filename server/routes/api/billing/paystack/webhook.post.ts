@@ -3,7 +3,6 @@ import { createError, getRequestHeader, readRawBody } from "nitro/h3";
 import { getServiceClient } from "../../../../utils/gsc";
 import { buildWebhookEventId, claimWebhookEvent, findUserIdByPaystackSubscription, getSubscriptionRow, paystackFetch, recordBillingFromTransaction, verifyPaystackSignature } from "../../../../utils/paystack";
 import { applyVerifiedPaystackPayment, findConfirmedPaystackUser, verifiedPaystackPlanCode } from "../../../../utils/paystack-verified-payment";
-import { applyVerifiedWalletFunding, failPendingWalletFunding } from "../../../../utils/wallet";
 
 export default defineHandler(async (event) => {
   const rawBody = await readRawBody(event);
@@ -125,14 +124,10 @@ export default defineHandler(async (event) => {
 
   if (type === "charge.success" || type === "invoice.paid") {
     const reference = data.reference || data.transaction?.reference;
-    if (await applyVerifiedWalletFunding(reference)) return { received: true };
     await applyVerifiedPaystackPayment(reference);
     return { received: true };
   }
-  if (type === "charge.failed" && typeof data.reference === "string") {
-    await failPendingWalletFunding(data.reference);
-    return { received: true };
-  }
+  if (type === "charge.failed") return { received: true };
 
   if (!["subscription.create", "invoice.payment_failed", "subscription.not_renewed", "subscription.disable"].includes(type)) return { received: true };
   const code = data.subscription?.subscription_code || data.subscription_code;

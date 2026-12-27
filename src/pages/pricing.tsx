@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
-import { getBillingStatus } from "@/lib/billing";
+import { getBillingStatus, verifyPaystackPayment } from "@/lib/billing";
 import { startPaystackCheckout, type PlanKey as PaystackPlanKey } from "@/lib/paystack";
 import {
   Card,
@@ -70,25 +70,45 @@ export default function PricingPage() {
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   const checkoutResult = searchParams.get("checkout");
+  const paymentReference = searchParams.get("reference") || searchParams.get("trxref");
+
+  useEffect(() => {
+    if (checkoutResult !== "callback" || !paymentReference || !isAuthenticated) return;
+    let cancelled = false;
+    void verifyPaystackPayment(paymentReference).then(() => {
+      if (!cancelled) navigate("/pricing?checkout=success", { replace: true });
+    }).catch(() => {
+      if (!cancelled) navigate("/pricing?checkout=failed", { replace: true });
+    });
+    return () => { cancelled = true; };
+  }, [checkoutResult, isAuthenticated, navigate, paymentReference]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
     let cancelled = false;
     setStatusLoading(true);
-    getBillingStatus()
-      .then((s) => {
-        if (!cancelled) setCurrentPlan(s.plan);
-      })
-      .catch(() => {
-        if (!cancelled) setCurrentPlan(null);
-      })
-      .finally(() => {
-        if (!cancelled) setStatusLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isAuthenticated]);
+    const refreshStatus = () => getBillingStatus().then((s) => {
+      if (!cancelled) setCurrentPlan(s.plan);
+      return s;
+    }).catch(() => {
+      if (!cancelled) setCurrentPlan(null);
+      return null;
+    });
+    void refreshStatus().finally(() => {
+      if (!cancelled) setStatusLoading(false);
+    });
+    if (checkoutResult === "success") {
+      let attempts = 0;
+      const timer = window.setInterval(() => {
+        attempts += 1;
+        void refreshStatus().then((status) => {
+          if (status?.isPremium || attempts >= 12) window.clearInterval(timer);
+        });
+      }, 1500);
+      return () => { cancelled = true; window.clearInterval(timer); };
+    }
+    return () => { cancelled = true; };
+  }, [checkoutResult, isAuthenticated]);
 
   const handlePaystackCheckout = async (plan: PaystackPlanKey) => {
     if (!isAuthenticated) {
@@ -117,18 +137,9 @@ export default function PricingPage() {
       </div>
 
       {checkoutResult === "success" && (
-        <div className="flex items-start gap-3 rounded-lg border border-green-500/40 bg-green-500/10 p-4 text-sm text-green-700 dark:text-green-400">
+        <div className="flex items-start gap-3 rounded-lg border border-green-500/40 bg-green-500/10 p-4 text-sm text-green-700 dark:text-green-400" role="status">
           <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
-          <div>
-            <p className="font-semibold">Payment received. Thank you!</p>
-            <p className="mt-0.5">
-              Paystack is confirming your subscription now. Your plan will appear in{" "}
-              <Link to="/settings" className="underline">
-                Settings → Subscription &amp; billing
-              </Link>{" "}
-              within a few seconds. If it has not updated yet, refresh that page shortly.
-            </p>
-          </div>
+          <p className="font-semibold">Payment successful! Your subscription is now active.</p>
         </div>
       )}
       {checkoutResult === "failed" && (

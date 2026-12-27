@@ -21,6 +21,15 @@ async function authHeaders(forceRefresh = false): Promise<Record<string, string>
   };
 }
 
+export async function verifyPaystackPayment(reference: string): Promise<{ ok: boolean; plan: string }> {
+  const res = await fetch(`/api/billing/paystack/verify?reference=${encodeURIComponent(reference)}`, {
+    headers: await authHeaders(),
+  });
+  const data: any = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.statusMessage || data?.message || "Could not verify the Paystack payment.");
+  return data;
+}
+
 export async function getBillingStatus(): Promise<BillingStatus> {
   let res = await fetch("/api/billing/status", {
     headers: await authHeaders(),

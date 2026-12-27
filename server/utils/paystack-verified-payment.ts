@@ -14,21 +14,21 @@ export function verifiedPaystackPlanCode(data: any): string | null {
   return typeof code === "string" && /^PLN_[a-z0-9]+$/i.test(code) ? code : null;
 }
 
-export async function applyVerifiedPaystackPayment(reference: unknown) {
+export async function applyVerifiedPaystackPayment(reference: unknown, expectedUserId?: string) {
   if (typeof reference !== "string" || !/^[a-z0-9._=-]{1,150}$/i.test(reference)) return null;
   const { data } = await paystackFetch(`/transaction/verify/${encodeURIComponent(reference)}`);
-  if (data?.status !== "success" || data.reference !== reference || !["NGN", "USD"].includes(data.currency)) return null;
+  if (data?.status !== "success" || data.reference !== reference || data.currency !== "NGN") return null;
   const paidAt = new Date(data.paid_at);
   if (!data.paid_at || !Number.isFinite(paidAt.getTime())) return null;
 
   const planCode = verifiedPaystackPlanCode(data);
   const metadataPlan = data?.metadata?.plan;
-  const plan = planKeyFromPlanCode(planCode, await getKnownPlanCodes()) ||
-    (metadataPlan === "growth" || metadataPlan === "business_pro" ? metadataPlan : null);
-  const expectedAmount = plan ? data.currency === "USD" ? (plan === "growth" ? 500 : 1000) : PLANS[plan].amountKobo : null;
-  if (!plan || data.amount !== expectedAmount) return null;
+  const codePlan = planKeyFromPlanCode(planCode, await getKnownPlanCodes());
+  const plan = metadataPlan === "growth" || metadataPlan === "business_pro" ? metadataPlan : codePlan;
+  if (!plan || (codePlan && codePlan !== plan) || (metadataPlan && metadataPlan !== plan)) return null;
+  if (data.amount !== PLANS[plan].amountKobo) return null;
   const userId = await findConfirmedPaystackUser(data.customer?.email);
-  if (!userId) return null;
+  if (!userId || (expectedUserId && (userId !== expectedUserId || data.metadata?.user_id !== expectedUserId)) || (data.metadata?.user_id && data.metadata.user_id !== userId)) return null;
 
   const eventId = buildWebhookEventId("charge.success", data);
   const customer = data.customer?.customer_code || null;
@@ -43,7 +43,10 @@ export async function applyVerifiedPaystackPayment(reference: unknown) {
     const { error: referralError } = await getServiceClient().rpc(referralFunction, { p_reference: reference });
     if (referralError) throw referralError;
     if (!previous?.current_period_start || paidAt.getTime() >= new Date(previous.current_period_start).getTime()) {
-      const end = new Date(paidAt);
+      const samePlan = previous?.plan === plan;
+      const priorEnd = previous?.current_period_end ? new Date(previous.current_period_end) : null;
+      const periodStart = samePlan && priorEnd && priorEnd.getTime() > paidAt.getTime() ? priorEnd : paidAt;
+      const end = new Date(periodStart);
       const day = end.getUTCDate();
       end.setUTCDate(1);
       end.setUTCMonth(end.getUTCMonth() + 1);
@@ -51,7 +54,7 @@ export async function applyVerifiedPaystackPayment(reference: unknown) {
       end.setUTCDate(Math.min(day, lastDay));
       await upsertSubscriptionFromPaystack({
         userId, planKey: plan, paystackCustomerCode: customer, paystackSubscriptionCode: subscription,
-        paystackPlanCode: planCode, status: "active", currentPeriodStart: paidAt.toISOString(), currentPeriodEnd: end.toISOString(),
+        paystackPlanCode: planCode, status: "active", currentPeriodStart: periodStart.toISOString(), currentPeriodEnd: end.toISOString(),
       });
     }
   } catch (error) {

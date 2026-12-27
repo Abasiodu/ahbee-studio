@@ -53,7 +53,7 @@ export default defineHandler(async (event) => {
       currency: "NGN",
       channels: ["card", "bank", "bank_transfer", "ussd", "payattitude", "apple_pay"],
       reference,
-      callback_url: `${origin}/api/billing/paystack/verify`,
+      callback_url: `${origin}/pricing?checkout=callback`,
       metadata: {
         user_id: userId,
         plan: planKey,
