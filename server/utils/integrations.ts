@@ -47,7 +47,15 @@ export const FACEBOOK_GRAPH_BASE = `https://graph.facebook.com/${FACEBOOK_GRAPH_
 // ---------------------------------------------------------------------------
 
 function supabaseUrl(): string | undefined {
-  return process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || undefined;
+  const value = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  if (!value) return undefined;
+  try {
+    const url = new URL(value.trim());
+    if ((url.protocol === "https:" || url.protocol === "http:") && url.hostname && !url.username && !url.password) return value.trim();
+  } catch {
+    return undefined;
+  }
+  return undefined;
 }
 
 const KNOWN_PROJECT_HOST = "urkazogwcbpdolklwezk.supabase.co";
@@ -76,9 +84,23 @@ function publishableKey(): string | undefined {
   return undefined;
 }
 
+function looksLikeServiceRoleKey(value: string | undefined): boolean {
+  if (!value) return false;
+  const key = value.trim();
+  if (key.length < 40) return false;
+  if (key.startsWith("sb_secret_")) return true;
+  if (!key.startsWith("eyJ")) return false;
+  try {
+    const payload = JSON.parse(Buffer.from(key.split(".")[1] || "", "base64url").toString("utf8"));
+    return payload.role === "service_role";
+  } catch {
+    return false;
+  }
+}
+
 function serviceRoleKey(): string | undefined {
   const v = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  return looksLikeRealKey(v) ? v!.trim() : undefined;
+  return looksLikeServiceRoleKey(v) ? v!.trim() : undefined;
 }
 
 /**
