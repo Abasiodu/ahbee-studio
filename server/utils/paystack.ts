@@ -60,7 +60,7 @@ export function planKeyFromPlanCode(
 }
 
 export function getPaystackConfig() {
-  const secretKey = process.env.PAYSTACK_SECRET_KEY;
+  const secretKey = process.env.PAYSTACK_SECRET_KEY || process.env.NITRO_PAYSTACK_SECRET_KEY;
   if (!secretKey) {
     throw createError({
       statusCode: 503,
@@ -90,9 +90,11 @@ export async function paystackFetch(
     },
   });
   const data: any = await res.json().catch(() => ({}));
-  if (!res.ok) {
+  if (!res.ok || data?.status === false) {
     const detail = data?.message || `Paystack API error (${res.status})`;
-    throw createError({ statusCode: 502, statusMessage: detail });
+    const error = createError({ statusCode: 502, statusMessage: `Paystack rejected the request (${res.status}): ${detail}` });
+    Object.assign(error, { paystackHttpStatus: res.status, paystackRejected: (res.status >= 400 && res.status < 500) || (res.ok && data?.status === false) });
+    throw error;
   }
   return data;
 }

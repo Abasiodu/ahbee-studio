@@ -18,9 +18,9 @@ export default defineHandler(async (event) => {
       !Number.isSafeInteger(body?.fixedFeeNaira) || body.fixedFeeNaira! < 0 || body.fixedFeeNaira! > 100_000_000 ||
       !Number.isInteger(body?.feeBasisPoints) || body.feeBasisPoints! < 0 || body.feeBasisPoints! > 10000 ||
       !Number.isInteger(body?.commissionBasisPoints) || body.commissionBasisPoints! < 0 || body.commissionBasisPoints! > 10000 ||
-      typeof body?.withdrawalsEnabled !== "boolean" || typeof body?.internationalWithdrawalsEnabled !== "boolean" ||
+      typeof body?.withdrawalsEnabled !== "boolean" || body?.internationalWithdrawalsEnabled !== false ||
       typeof body?.recurringCommissionsEnabled !== "boolean") {
-    throw createError({ statusCode: 400, statusMessage: "Invalid wallet settings." });
+    throw createError({ statusCode: 400, statusMessage: "Invalid wallet settings. International withdrawals are not enabled." });
   }
   if (body.withdrawalsEnabled) getPaystackConfig();
   const { data, error } = await db.rpc("wallet_update_settings", {
