@@ -22,6 +22,7 @@ export default defineHandler(async (event) => {
     user_id: userId, bank_name: bankName, account_name: accountName, account_number: accountNumber, updated_at: new Date().toISOString(),
   }, { onConflict: "user_id" });
   if (error) throw createError({ statusCode: 503, statusMessage: "Could not save your private bank details." });
-  await db.from("wallet_financial_audit").insert({ subject_user_id: userId, event_type: "affiliate_bank_details_updated", details: { bank_name: bankName, account_last4: accountNumber.slice(-4) } });
+  const { error: auditError } = await db.from("wallet_financial_audit").insert({ subject_user_id: userId, event_type: "affiliate_bank_details_updated", details: { bank_name: bankName, account_last4: accountNumber.slice(-4) } });
+  if (auditError) throw createError({ statusCode: 503, statusMessage: "Could not audit your payout-detail update." });
   return { ok: true, bankDetails: { bank_name: bankName, account_name: accountName, account_number: accountNumber } };
 });

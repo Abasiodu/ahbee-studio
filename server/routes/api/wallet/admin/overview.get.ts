@@ -23,7 +23,7 @@ export default defineHandler(async (event) => {
   const openDisputes = audit.filter((row: any) => row.event_type === "referral_dispute_open" && !resolvedDisputes.has(row.details?.dispute_reference));
   const ids = [...new Set(withdrawals.map((row: any) => row.user_id))];
   const [profilesResult, allRewardsResult] = ids.length ? await Promise.all([
-    db.from("profiles").select("id,full_name,first_name,last_name").in("id", ids),
+    db.from("profiles").select("id,full_name,first_name,last_name,email").in("id", ids),
     db.from("referral_rewards").select("referrer_user_id,available_kobo").eq("status", "approved"),
   ]) : [{ data: [], error: null }, { data: [], error: null }];
   if (profilesResult.error || allRewardsResult.error) throw createError({ statusCode: 503, statusMessage: "Could not load affiliate payout identities." });
@@ -35,7 +35,7 @@ export default defineHandler(async (event) => {
     const profile: any = profileById.get(row.user_id);
     return {
       ...row,
-      affiliate_name: profile?.full_name || [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || "Affiliate",
+      affiliate_name: profile?.full_name || [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || profile?.email || row.account_name || "Affiliate",
       available_earnings_kobo: availableById.get(row.user_id) || 0,
     };
   });

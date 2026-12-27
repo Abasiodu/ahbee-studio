@@ -418,7 +418,7 @@ export default function ProfilePage() {
               Save country
             </Button>
           </form>
-          <p className="mt-2 text-xs text-muted-foreground">Nigeria uses NGN. Other countries use estimated USD wallet values; Paystack bank withdrawals are currently Nigeria-only.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Nigeria uses NGN. Other countries use USD wallet values and can use referral earnings for subscriptions; manual bank withdrawals are currently available only to Nigerian affiliates.</p>
         </CardContent>
       </Card>
 

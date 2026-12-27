@@ -19,7 +19,7 @@ export async function hashWalletPin(pin: string, salt = randomBytes(16)) {
   return { salt: Buffer.from(salt), hash: Buffer.from(key as Buffer) };
 }
 
-export async function getWalletIdentity(event: any) {
+export async function getWalletIdentity(event: any, allowAdmin = false) {
   const userId = await verifyUser(event);
   const db = getServiceClient();
   const [{ data: userResult, error: userError }, admin] = await Promise.all([
@@ -33,7 +33,7 @@ export async function getWalletIdentity(event: any) {
   if (code.error) throw createError({ statusCode: 503, statusMessage: "Affiliate eligibility could not be verified." });
   const isAffiliate = Boolean(code.data?.code);
   const isAdmin = admin.data === true;
-  if (!isAffiliate && !isAdmin) throw createError({ statusCode: 403, statusMessage: "Affiliate Wallet access is limited to administrator-approved affiliates." });
+  if (!isAffiliate && !(allowAdmin && isAdmin)) throw createError({ statusCode: 403, statusMessage: "Affiliate Wallet access is limited to administrator-approved affiliates." });
   return { userId, db, isAffiliate, isAdmin };
 }
 
