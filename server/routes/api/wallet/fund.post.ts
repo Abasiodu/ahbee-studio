@@ -4,9 +4,13 @@ import { readBody, createError, getRequestURL } from "nitro/h3";
 import { getServiceClient } from "../../../utils/gsc";
 import { getWalletIdentity, requireWalletUnlock, verifyWalletPin } from "../../../utils/wallet-security";
 import { paystackFetch } from "../../../utils/paystack";
+import { getRegisteredWalletCountry, walletCurrencyForCountry } from "../../../utils/wallet-currency";
 
 export default defineHandler(async (event) => {
   const { userId, db } = await getWalletIdentity(event);
+  if (walletCurrencyForCountry(await getRegisteredWalletCountry(userId, db)) !== "NGN") {
+    throw createError({ statusCode: 409, statusMessage: "USD wallet funding is unavailable until the USD ledger is enabled. Your NGN balance remains unchanged." });
+  }
   const body = await readBody<{ amountNaira?: number; pin?: string }>(event);
   const amountNaira = body?.amountNaira;
   if (!Number.isSafeInteger(amountNaira) || !amountNaira || amountNaira < 1000 || amountNaira > 1000000) {

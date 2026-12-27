@@ -16,6 +16,7 @@ type Summary = {
   displayCurrency: "NGN" | "USD";
   fxRate: { usdToNgn: number; asOf: string; source: string } | null;
   wallet: { balance_kobo: number; withdrawable_balance_kobo: number; currency: string };
+  currencyBalanceMinor: number;
   referral: { code: string | null; registrations: number; successful: number; earned: number; available: number; transferred: number; pending: number };
   subscription: { plan: string; status: string; provider: string; current_period_end: string | null } | null;
   subscriptionSpendByCurrency: Array<{ currency: string; amountMinor: number }>;
@@ -37,28 +38,9 @@ type Tab = "overview" | "activity" | "payouts" | "referrals" | "security" | "adm
 
 const n = (value: unknown) => Number(value || 0);
 const money = (minor: number, currency = "NGN") => new Intl.NumberFormat(currency === "NGN" ? "en-NG" : "en-US", { style: "currency", currency, maximumFractionDigits: 2 }).format(n(minor) / 100);
-const displayMoney = (minor: number, sourceCurrency: string, displayCurrency: "NGN" | "USD", usdToNgn: number | null) => {
-  const source = /^[A-Z]{3}$/.test(sourceCurrency.toUpperCase()) ? sourceCurrency.toUpperCase() : "NGN";
-  const original = money(minor, source);
-  if (source === displayCurrency) return original;
-  if (!usdToNgn) return `${displayCurrency} estimate unavailable · original ${original}`;
-  const major = n(minor) / 100;
-  const convertedMinor = source === "NGN" && displayCurrency === "USD" ? major / usdToNgn * 100 : source === "USD" && displayCurrency === "NGN" ? major * usdToNgn * 100 : null;
-  return convertedMinor === null ? original : `≈${money(convertedMinor, displayCurrency)} estimated · original ${original}`;
-};
-const displayTotalMoney = (items: Array<{ currency: string; amountMinor: number }>, displayCurrency: "NGN" | "USD", usdToNgn: number | null) => {
-  if (!items.length) return money(0, displayCurrency);
-  if (items.some((item) => !["NGN", "USD"].includes(item.currency.toUpperCase()))) return items.map((item) => displayMoney(item.amountMinor, item.currency, displayCurrency, usdToNgn)).join(" + ");
-  if (!usdToNgn && items.some((item) => item.currency.toUpperCase() !== displayCurrency)) return items.map((item) => displayMoney(item.amountMinor, item.currency, displayCurrency, null)).join(" + ");
-  const totalMinor = items.reduce((sum, item) => {
-    const currency = item.currency.toUpperCase();
-    if (currency === displayCurrency) return sum + item.amountMinor;
-    const major = item.amountMinor / 100;
-    return sum + (currency === "NGN" ? major / (usdToNgn || 1) : major * (usdToNgn || 1)) * 100;
-  }, 0);
-  const estimated = items.some((item) => item.currency.toUpperCase() !== displayCurrency);
-  return `${estimated ? "≈" : ""}${money(totalMinor, displayCurrency)}${estimated ? " estimated" : ""}`;
-};
+const displayMoney = (minor: number, currency: string) => money(minor, /^[A-Z]{3}$/.test(currency.toUpperCase()) ? currency.toUpperCase() : "NGN");
+const displayTotalMoney = (items: Array<{ currency: string; amountMinor: number }>, _displayCurrency?: "NGN" | "USD", _usdToNgn?: number | null) =>
+  items.length ? items.map((item) => money(item.amountMinor, item.currency)).join(" + ") : money(0, _displayCurrency || "USD");
 const nice = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 const subscriptionPrices = { growth: 750000, business_pro: 1500000 } as const;
 
@@ -84,15 +66,15 @@ function PanelTitle({ eyebrow, title, description }: { eyebrow: string; title: s
   return <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-orange-600">{eyebrow}</p><h2 className="mt-1 text-xl font-bold tracking-tight text-slate-900">{title}</h2><p className="mt-1 text-sm text-slate-600">{description}</p></div>;
 }
 
-function ActivityRow({ item, displayCurrency, usdToNgn }: { item: Activity; displayCurrency: "NGN" | "USD"; usdToNgn: number | null }) {
+function ActivityRow({ item }: { item: Activity; displayCurrency?: "NGN" | "USD"; usdToNgn?: number | null }) {
   const isOut = ["subscription", "subscription_payment", "withdrawal"].includes(item.kind);
   const icon = item.kind === "funding" ? ArrowDownLeft : item.kind === "withdrawal" ? Banknote : item.kind.includes("referral") ? Sparkles : CreditCard;
   const Icon = icon;
   const statusStyle = item.status === "success" || item.status === "approved" ? "bg-emerald-50 text-emerald-700" : item.status === "failed" || item.status === "rejected" || item.status === "reversed" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-800";
   const currency = item.currency || "NGN";
   return <div className="grid gap-3 border-b border-slate-100 px-4 py-4 last:border-0 sm:grid-cols-[1fr_auto_auto] sm:items-center">
-    <div className="flex min-w-0 items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600"><Icon className="size-4" /></span><div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-900">{item.description || nice(item.kind)}</p><p className="mt-0.5 truncate text-xs text-slate-500">{new Date(item.created_at).toLocaleString()} · {item.reference}</p>{item.withdrawal && <p className="mt-1 text-xs text-slate-500">{item.withdrawal.bank_name} ···· {item.withdrawal.account_last4} · Fee {displayMoney(item.withdrawal.fee_kobo, "NGN", displayCurrency, usdToNgn)}</p>}</div></div>
-    <p className={`pl-[52px] text-sm font-bold sm:pl-0 ${isOut ? "text-slate-800" : "text-emerald-700"}`}>{isOut ? "−" : "+"}{displayMoney(item.amount_kobo, currency, displayCurrency, usdToNgn)}</p>
+    <div className="flex min-w-0 items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600"><Icon className="size-4" /></span><div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-900">{item.description || nice(item.kind)}</p><p className="mt-0.5 truncate text-xs text-slate-500">{new Date(item.created_at).toLocaleString()} · {item.reference}</p>{item.withdrawal && <p className="mt-1 text-xs text-slate-500">{item.withdrawal.bank_name} ···· {item.withdrawal.account_last4} · Fee {money(item.withdrawal.fee_kobo, "NGN")}</p>}</div></div>
+    <p className={`pl-[52px] text-sm font-bold sm:pl-0 ${isOut ? "text-slate-800" : "text-emerald-700"}`}>{isOut ? "−" : "+"}{displayMoney(item.amount_kobo, currency)}</p>
     <Badge variant="secondary" className={`ml-[52px] w-fit capitalize sm:ml-0 ${statusStyle}`}>{nice(item.status)}</Badge>
   </div>;
 }
@@ -244,14 +226,11 @@ export default function WalletPage() {
     } finally { setBusy(false); }
   };
 
-  const toNgnNaira = (displayAmount: number) => summary?.displayCurrency === "USD"
-    ? summary.fxRate ? displayAmount * summary.fxRate.usdToNgn : null
-    : displayAmount;
+  const toNgnNaira = (displayAmount: number) => summary?.displayCurrency === "NGN" ? displayAmount : null;
 
   const fundWallet = () => run(async () => {
-    const amountNaira = toNgnNaira(Number(fundAmount));
-    if (amountNaira === null) throw new Error("A verified USD/NGN rate is unavailable. Please try again later.");
-    const result = await walletApi<{ authorizationUrl: string }>("/api/wallet/fund", { amountNaira: Math.round(amountNaira), pin: fundPin });
+    if (summary?.displayCurrency !== "NGN") throw new Error("USD wallet funding is not available yet. Your existing NGN balance remains unchanged.");
+    const result = await walletApi<{ authorizationUrl: string }>("/api/wallet/fund", { amountNaira: Number(fundAmount), pin: fundPin });
     setFundPin("");
     window.location.assign(result.authorizationUrl);
   }, "Opening secure Paystack checkout…", false);
@@ -295,9 +274,7 @@ export default function WalletPage() {
     setReferralTransferKey(idempotencyKey);
     sessionStorage.setItem("ahbee-wallet-referral-transfer-key", idempotencyKey);
     return run(async () => {
-      const amountNaira = toNgnNaira(Number(amount));
-      if (amountNaira === null) throw new Error("A verified USD/NGN rate is unavailable. Please try again later.");
-      await walletApi("/api/wallet/referral-transfer", { pin: actionPin, amountNaira, idempotencyKey });
+      await walletApi("/api/wallet/referral-transfer", { pin: actionPin, amount: Number(amount), currency: summary?.displayCurrency, idempotencyKey });
       setReferralTransferKey(null); sessionStorage.removeItem("ahbee-wallet-referral-transfer-key"); setAmount(""); setActionPin("");
     }, "Referral earnings moved to your withdrawable balance.", true);
   };
@@ -353,14 +330,14 @@ export default function WalletPage() {
   const tabs: Array<{ key: Tab; label: string; icon: typeof WalletCards }> = [
     { key: "overview", label: "Overview", icon: WalletCards }, { key: "activity", label: "Activity", icon: History }, { key: "payouts", label: "Payouts", icon: Banknote }, { key: "referrals", label: "Referrals", icon: Sparkles }, { key: "security", label: "Security", icon: ShieldCheck }, ...(admin ? [{ key: "admin" as const, label: "Admin", icon: BadgeCheck }] : []),
   ];
-  const walletMoney = (minor: number, sourceCurrency = "NGN") => displayMoney(minor, sourceCurrency, summary?.displayCurrency || "NGN", summary?.fxRate?.usdToNgn ?? null);
+  const walletMoney = (minor: number, sourceCurrency = "NGN") => displayMoney(minor, sourceCurrency);
   const totalBalance = n(summary?.wallet.balance_kobo) + n(summary?.wallet.withdrawable_balance_kobo);
 
   return <div className="mx-auto max-w-6xl space-y-6 px-1 pb-10 sm:px-2">
     <section className="relative overflow-hidden rounded-[28px] bg-[#17243b] px-5 py-6 text-white shadow-lg shadow-slate-300/40 sm:px-8 sm:py-8">
       <div className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full border-[32px] border-white/5" /><div className="pointer-events-none absolute -bottom-24 right-28 size-48 rounded-full bg-orange-400/10" />
       <div className="relative flex flex-wrap items-start justify-between gap-5"><div><p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-orange-200"><WalletCards className="size-4" /> Ahbee wallet</p><h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">Your money, in view.</h1><p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">Track wallet funds, subscription spend, referral rewards, and payout activity in one secure place.</p></div><div className="flex items-center gap-2"><Button variant="ghost" size="icon" className="rounded-xl text-white hover:bg-white/10 hover:text-white" onClick={() => setShowBalance((value) => !value)} aria-label={showBalance ? "Hide balances" : "Show balances"}>{showBalance ? <Eye className="size-4" /> : <EyeOff className="size-4" />}</Button><Button variant="ghost" size="icon" className="rounded-xl text-white hover:bg-white/10 hover:text-white" onClick={() => void run(async () => { await loadPrivate(); await loadAdmin(); }, "Wallet refreshed.", false)} aria-label="Refresh wallet"><RefreshCw className="size-4" /></Button><Button variant="ghost" size="icon" className="rounded-xl text-white hover:bg-white/10 hover:text-white" onClick={() => void lockWallet()} aria-label="Lock wallet"><LogOut className="size-4" /></Button></div></div>
-      <div className="relative mt-7 grid gap-5 border-t border-white/10 pt-5 sm:grid-cols-[1.4fr_1fr_1fr] sm:items-end"><div><p className="text-xs font-semibold uppercase tracking-widest text-slate-300">Total wallet value</p><p className="mt-2 text-4xl font-bold tracking-tight">{showBalance ? walletMoney(totalBalance) : "••••••"}</p><p className="mt-2 text-xs text-slate-300">Purchased funds + available referral payouts</p></div><div className="rounded-2xl bg-white/8 px-4 py-3"><p className="text-xs text-slate-300">Purchased wallet</p><p className="mt-1 text-xl font-bold">{showBalance ? walletMoney(n(summary?.wallet.balance_kobo), summary?.wallet.currency || "NGN") : "••••"}</p><p className="mt-1 text-[11px] text-slate-400">For plan payments &amp; wallet use</p></div><div className="rounded-2xl bg-orange-400/15 px-4 py-3"><p className="text-xs text-orange-100">Withdrawable referrals</p><p className="mt-1 text-xl font-bold text-orange-100">{showBalance ? walletMoney(n(summary?.wallet.withdrawable_balance_kobo), summary?.wallet.currency || "NGN") : "••••"}</p><p className="mt-1 text-[11px] text-orange-100/70">Kept separate from purchased funds</p></div></div>
+      <div className="relative mt-7 grid gap-5 border-t border-white/10 pt-5 sm:grid-cols-[1.4fr_1fr_1fr] sm:items-end"><div><p className="text-xs font-semibold uppercase tracking-widest text-slate-300">{summary.displayCurrency === "USD" ? "USD wallet balance" : "Total wallet value"}</p><p className="mt-2 text-4xl font-bold tracking-tight">{showBalance ? summary.displayCurrency === "USD" ? money(summary.currencyBalanceMinor, "USD") : money(totalBalance + summary.currencyBalanceMinor, "NGN") : "••••••"}</p><p className="mt-2 text-xs text-slate-300">{summary.displayCurrency === "USD" ? "Legacy NGN funds are preserved separately below." : "Purchased funds + available referral payouts"}</p></div><div className="rounded-2xl bg-white/8 px-4 py-3"><p className="text-xs text-slate-300">{summary.displayCurrency === "USD" ? "Legacy NGN wallet" : "Purchased wallet"}</p><p className="mt-1 text-xl font-bold">{showBalance ? money(n(summary?.wallet.balance_kobo) + (summary?.displayCurrency === "NGN" ? summary.currencyBalanceMinor : 0), "NGN") : "••••"}</p><p className="mt-1 text-[11px] text-slate-400">For plan payments &amp; wallet use</p></div><div className="rounded-2xl bg-orange-400/15 px-4 py-3"><p className="text-xs text-orange-100">{summary.displayCurrency === "USD" ? "Available Referral Earnings" : "Withdrawable Referrals"}</p><p className="mt-1 text-xl font-bold text-orange-100">{showBalance ? walletMoney(n(summary?.wallet.withdrawable_balance_kobo), summary?.wallet.currency || "NGN") : "••••"}</p><p className="mt-1 text-[11px] text-orange-100/70">Kept separate from purchased funds</p></div></div>
     </section>
 
     {error && <div role="alert" className="flex items-start justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"><span>{error}</span><button onClick={() => setError("")} aria-label="Dismiss error">×</button></div>}
@@ -373,7 +350,7 @@ export default function WalletPage() {
       <Card className="rounded-2xl border-orange-200 bg-orange-50/80"><CardContent className="p-5"><p className="flex items-center gap-2 text-sm font-bold text-slate-900"><ShieldCheck className="size-4 text-orange-600" /> Protected by design</p><p className="mt-2 text-sm leading-6 text-slate-600">Every money movement is authenticated, recorded, and separated from your regular wallet balance.</p><div className="mt-4 space-y-3 text-xs text-slate-600"><p className="flex items-start gap-2"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" /> Five-attempt PIN lockout and short unlock sessions</p><p className="flex items-start gap-2"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" /> Verified bank account details; full account numbers are not stored here</p><p className="flex items-start gap-2"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" /> Admin review before referral rewards or withdrawals</p></div><Button variant="outline" className="mt-5 w-full rounded-xl border-orange-200 bg-white" onClick={() => setTab("security")}><LockKeyhole className="mr-2 size-4" /> Security settings</Button></CardContent></Card></div>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4"><div><p className="text-sm font-semibold text-slate-900">Current plan</p><p className="mt-1 text-xs text-slate-500">{summary.subscription ? `${nice(summary.subscription.plan)} · ${nice(summary.subscription.status)} · via ${nice(summary.subscription.provider)}` : "Free plan · no active paid subscription"}</p></div><Button asChild variant="outline" className="rounded-xl"><Link to="/pricing">Manage subscription <ChevronRight className="ml-1 size-4" /></Link></Button></div>
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card className="rounded-2xl border-slate-200/80"><CardHeader><PanelTitle eyebrow="Add funds" title="Fund your wallet" description="Paystack checkout is charged in NGN. International amounts are estimates converted with the displayed reference rate." /></CardHeader><CardContent className="space-y-3"><div className="space-y-2"><Label htmlFor="wallet-fund-amount">Amount in {summary?.displayCurrency || "NGN"}{summary?.displayCurrency === "USD" ? " (estimated)" : ""}</Label><Input id="wallet-fund-amount" type="number" min={summary?.displayCurrency === "USD" && summary.fxRate ? 1000 / summary.fxRate.usdToNgn : 1000} max={summary?.displayCurrency === "USD" && summary.fxRate ? 1000000 / summary.fxRate.usdToNgn : 1000000} step={summary?.displayCurrency === "USD" ? "0.01" : "1"} inputMode="decimal" value={fundAmount} onChange={(event) => setFundAmount(event.target.value)} placeholder={summary?.displayCurrency === "USD" ? "$ amount" : "₦1,000–₦1,000,000"} className="rounded-xl" /></div>{summary?.displayCurrency === "USD" && fundAmount && <p className="text-xs text-slate-500">Estimated Paystack charge: {walletMoney(Math.round((toNgnNaira(Number(fundAmount)) || 0) * 100))}</p>}<div className="space-y-2"><Label htmlFor="wallet-fund-pin">Confirm with wallet PIN</Label><Input id="wallet-fund-pin" type="password" inputMode="numeric" maxLength={4} value={fundPin} onChange={(event) => setFundPin(event.target.value.replace(/\D/g, "").slice(0, 4))} className="rounded-xl" /></div><Button className="w-full rounded-xl bg-orange-500 text-white hover:bg-orange-600" disabled={busy || !fundAmount || toNgnNaira(Number(fundAmount)) === null || fundPin.length !== 4} onClick={() => void fundWallet()}><ArrowDownToLine className="mr-2 size-4" /> Continue to funding</Button></CardContent></Card>
+        <Card className="rounded-2xl border-slate-200/80"><CardHeader><PanelTitle eyebrow="Add funds" title="Fund your wallet" description={summary.displayCurrency === "USD" ? "USD wallet funding is not available yet. Existing NGN funds remain recorded separately." : "Paystack checkout is charged and recorded in NGN."} /></CardHeader><CardContent className="space-y-3"><div className="space-y-2"><Label htmlFor="wallet-fund-amount">Amount in NGN</Label><Input id="wallet-fund-amount" type="number" min="1000" max="1000000" step="1" inputMode="numeric" value={fundAmount} onChange={(event) => setFundAmount(event.target.value)} placeholder="₦1,000–₦1,000,000" className="rounded-xl" /></div><div className="space-y-2"><Label htmlFor="wallet-fund-pin">Confirm with wallet PIN</Label><Input id="wallet-fund-pin" type="password" inputMode="numeric" maxLength={4} value={fundPin} onChange={(event) => setFundPin(event.target.value.replace(/\D/g, "").slice(0, 4))} className="rounded-xl" /></div><Button className="w-full rounded-xl bg-orange-500 text-white hover:bg-orange-600" disabled={busy || summary.displayCurrency !== "NGN" || !fundAmount || fundPin.length !== 4} onClick={() => void fundWallet()}><ArrowDownToLine className="mr-2 size-4" /> Continue to funding</Button></CardContent></Card>
         <Card className="rounded-2xl border-slate-200/80"><CardHeader><PanelTitle eyebrow="Subscription spending" title="Pay a plan from wallet" description="Choose a plan and confirm the wallet transaction with your PIN. Existing NGN plan charges remain unchanged." /></CardHeader><CardContent className="space-y-3"><div className="space-y-2"><Label htmlFor="wallet-subscription-plan">Plan</Label><Select value={subscriptionPlan} onValueChange={(value) => setSubscriptionPlan(value as "growth" | "business_pro")}><SelectTrigger id="wallet-subscription-plan" className="rounded-xl"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="growth">Growth · {walletMoney(subscriptionPrices.growth)} / month</SelectItem><SelectItem value="business_pro">Business Pro · {walletMoney(subscriptionPrices.business_pro)} / month</SelectItem></SelectContent></Select></div><div className="space-y-2"><Label htmlFor="wallet-subscription-pin">Confirm with wallet PIN</Label><Input id="wallet-subscription-pin" type="password" inputMode="numeric" maxLength={4} value={subscriptionPin} onChange={(event) => setSubscriptionPin(event.target.value.replace(/\D/g, "").slice(0, 4))} className="rounded-xl" /></div><Button variant="outline" className="w-full rounded-xl" disabled={busy || subscriptionPin.length !== 4} onClick={() => void paySubscription()}><CreditCard className="mr-2 size-4" /> Pay {walletMoney(subscriptionPrices[subscriptionPlan])} from wallet</Button></CardContent></Card>
       </div>
       </div>}
