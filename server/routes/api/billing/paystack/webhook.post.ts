@@ -3,7 +3,7 @@ import { createError, getRequestHeader, readRawBody } from "nitro/h3";
 import { getServiceClient } from "../../../../utils/gsc";
 import { buildWebhookEventId, claimWebhookEvent, findUserIdByPaystackSubscription, getSubscriptionRow, paystackFetch, recordBillingFromTransaction, verifyPaystackSignature } from "../../../../utils/paystack";
 import { applyVerifiedPaystackPayment, findConfirmedPaystackUser, verifiedPaystackPlanCode } from "../../../../utils/paystack-verified-payment";
-import { applyVerifiedWalletFunding } from "../../../../utils/wallet";
+import { applyVerifiedWalletFunding, failPendingWalletFunding } from "../../../../utils/wallet";
 
 export default defineHandler(async (event) => {
   const rawBody = await readRawBody(event);
@@ -130,9 +130,7 @@ export default defineHandler(async (event) => {
     return { received: true };
   }
   if (type === "charge.failed" && typeof data.reference === "string") {
-    await getServiceClient().from("wallet_transactions")
-      .update({ status: "failed", processed_at: new Date().toISOString() })
-      .eq("reference", data.reference).eq("kind", "funding").eq("status", "pending");
+    await failPendingWalletFunding(data.reference);
     return { received: true };
   }
 

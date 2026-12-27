@@ -29,7 +29,7 @@ export default defineHandler(async (event) => {
   const referredIds = (attributionResult.data || []).map((row: any) => row.referred_user_id);
   let successfulReferralCount = 0;
   if (referredIds.length) {
-    const { data, error } = await db.from("billing_history").select("user_id").in("user_id", referredIds).eq("provider", "paystack").eq("status", "success").eq("currency", "NGN");
+    const { data, error } = await db.from("billing_history").select("user_id").in("user_id", referredIds).eq("provider", "paystack").eq("status", "success").in("currency", ["NGN", "USD"]);
     if (error) throw createError({ statusCode: 503, statusMessage: "Could not load referral activity." });
     successfulReferralCount = new Set((data || []).map((row: any) => row.user_id)).size;
   }
@@ -63,7 +63,7 @@ export default defineHandler(async (event) => {
     fxRate,
     wallet: walletResult.data || { balance_kobo: 0, withdrawable_balance_kobo: 0, currency: "NGN" },
     currencyBalanceMinor: Number(currencyBalanceResult.data?.find((row: any) => row.currency === displayCurrency)?.balance_minor || 0),
-    referral: { code: codeResult.data?.[0]?.code || null, registrations: referredIds.length, successful: successfulReferralCount, ...referralTotals },
+    referral: { code: codeResult.data?.[0]?.code || null, registrations: referredIds.length, successful: successfulReferralCount, ...(displayCurrency === "USD" ? currencyReferralTotals : referralTotals) },
     currencyReferral: { currency: displayCurrency, ...currencyReferralTotals },
     subscription: planResult.data || null,
     subscriptionSpendByCurrency: [...subscriptionSpendByCurrency].map(([currency, amountMinor]) => ({ currency, amountMinor })),

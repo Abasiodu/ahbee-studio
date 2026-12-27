@@ -17,7 +17,7 @@ export function verifiedPaystackPlanCode(data: any): string | null {
 export async function applyVerifiedPaystackPayment(reference: unknown) {
   if (typeof reference !== "string" || !/^[a-z0-9._=-]{1,150}$/i.test(reference)) return null;
   const { data } = await paystackFetch(`/transaction/verify/${encodeURIComponent(reference)}`);
-  if (data?.status !== "success" || data.reference !== reference || data.currency !== "NGN") return null;
+  if (data?.status !== "success" || data.reference !== reference || !["NGN", "USD"].includes(data.currency)) return null;
   const paidAt = new Date(data.paid_at);
   if (!data.paid_at || !Number.isFinite(paidAt.getTime())) return null;
 
@@ -25,7 +25,8 @@ export async function applyVerifiedPaystackPayment(reference: unknown) {
   const metadataPlan = data?.metadata?.plan;
   const plan = planKeyFromPlanCode(planCode, await getKnownPlanCodes()) ||
     (metadataPlan === "growth" || metadataPlan === "business_pro" ? metadataPlan : null);
-  if (!plan || data.amount !== PLANS[plan].amountKobo) return null;
+  const expectedAmount = plan ? data.currency === "USD" ? (plan === "growth" ? 500 : 1000) : PLANS[plan].amountKobo : null;
+  if (!plan || data.amount !== expectedAmount) return null;
   const userId = await findConfirmedPaystackUser(data.customer?.email);
   if (!userId) return null;
 
@@ -38,7 +39,8 @@ export async function applyVerifiedPaystackPayment(reference: unknown) {
   try {
     const previous = await getSubscriptionRow(userId);
     await recordBillingFromTransaction({ userId, transaction: data });
-    const { error: referralError } = await getServiceClient().rpc("wallet_record_referral_payment", { p_reference: reference });
+    const referralFunction = data.currency === "USD" ? "wallet_record_currency_referral_payment" : "wallet_record_referral_payment";
+    const { error: referralError } = await getServiceClient().rpc(referralFunction, { p_reference: reference });
     if (referralError) throw referralError;
     if (!previous?.current_period_start || paidAt.getTime() >= new Date(previous.current_period_start).getTime()) {
       const end = new Date(paidAt);

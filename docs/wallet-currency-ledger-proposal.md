@@ -27,4 +27,4 @@ Status: awaiting approval; no database changes are applied by this proposal.
 
 ## Blocking decision
 
-The current configured payment provider flow is Paystack NGN. A verified USD payment source/rate policy is needed before USD deposits or USD subscription commissions can be exercised. No provider or conversion behavior is assumed here.
+Wallet funding is initiated in the user's native wallet currency and credited only after Paystack verification confirms the exact currency, amount, reference, and user. USD subscription billing records and commissions are stored as USD minor units when verified USD Paystack plan payments are received. Paystack must support USD checkout for the account and customer; no exchange rate or implicit conversion is used.
