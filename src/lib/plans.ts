@@ -64,7 +64,7 @@ export const FEATURE_LABELS: Record<FeatureKey, string> = {
   ai_assistant: "AI assistant",
   unified_dashboard: "Dashboard",
   connected_accounts: "Clients",
-  email_marketing: "AI Email Campaign Studio",
+  email_marketing: "Email Campaign",
   seo_audits: "SEO audits",
   website_visibility: "Website visibility analysis",
   seo_recommendations: "SEO improvement recommendations",
@@ -85,7 +85,7 @@ export const PLAN_FEATURES: Record<PlanTier, string[]> = {
   ],
   growth: [
     "Unlimited AI usage",
-    "AI Email Campaign Studio",
+    "Email Campaign",
     "Community chat room",
     "Affiliate program: make money with Ahbee AI",
   ],

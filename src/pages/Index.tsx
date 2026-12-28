@@ -46,7 +46,7 @@ const tools = [
   },
   {
     icon: Mail,
-    title: "AI Email Campaign Studio",
+    title: "Email Campaign",
     text: "Create, personalize, preview and export professional email campaigns with Ahbee AI.",
     href: "/email-marketing",
   },

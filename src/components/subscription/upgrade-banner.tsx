@@ -22,7 +22,7 @@ export function UpgradeBanner() {
         <p className="text-sm">
           <span className="font-semibold">You are on the Free plan.</span>{" "}
           <span className="text-muted-foreground">
-            Upgrade to Growth ({PLAN_PRICES.growth}/month) for the AI Email Campaign Studio.
+            Upgrade to Growth ({PLAN_PRICES.growth}/month) for Email Campaign.
           </span>
         </p>
       </div>

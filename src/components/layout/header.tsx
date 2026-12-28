@@ -18,7 +18,7 @@ const pageTitles: Record<string, string> = {
   "/seo-audit": "SEO Audit",
   "/clients": "Client Management",
   "/website-builder": "Website Builder",
-  "/email-marketing": "AI Email Campaign Studio",
+  "/email-marketing": "Email Campaign",
   "/reports": "Marketing Reports",
   "/profile": "Profile",
   "/settings": "Settings",

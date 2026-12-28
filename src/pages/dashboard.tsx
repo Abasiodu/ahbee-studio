@@ -69,7 +69,7 @@ const statCardDefs = [
     href: "/content-generator",
   },
   {
-    title: "AI Email Campaign Studio",
+    title: "Email Campaign",
     key: "campaigns" as const,
     icon: Mail,
     color: "text-green-500",
@@ -105,7 +105,7 @@ const quickActions = [
     href: "/website-builder",
   },
   {
-    title: "AI Email Campaign Studio",
+    title: "Email Campaign",
     description: "Create, personalize, preview and export campaigns",
     icon: Mail,
     href: "/email-marketing",
@@ -425,7 +425,7 @@ export default function Dashboard() {
         )}
         {plan === "free" && (
           <p className="mt-3 text-sm text-muted-foreground">
-            The AI Email Campaign Studio is a {PLAN_LABELS.growth} feature ({PLAN_PRICES.growth}/month).{" "}
+            Email Campaign is a {PLAN_LABELS.growth} feature ({PLAN_PRICES.growth}/month).{" "}
             <Link to="/pricing" className="font-medium text-orange-600 hover:underline">
               Upgrade to {PLAN_LABELS.growth}
             </Link>
