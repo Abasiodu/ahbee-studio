@@ -124,6 +124,7 @@ const App = () => (
           >
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/wallet" element={<WalletPage />} />
+            <Route path="/admin/affiliates" element={<AdminAffiliatesPage />} />
             <Route path="/wallet/transactions" element={<WalletTransactionHistoryPage />} />
             <Route path="/ai-assistant" element={<AIAssistant />} />
             <Route path="/content-generator" element={<ContentGenerator />} />

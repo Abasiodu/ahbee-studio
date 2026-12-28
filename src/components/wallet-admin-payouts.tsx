@@ -26,6 +26,7 @@ export function WalletAdminPayouts({ payouts, busy, onUpdated }: { payouts: Payo
   const [error, setError] = useState("");
 
   const action = async (row: Payout, decision: "approve" | "reject" | "paid") => {
+    if (decision === "paid" && !window.confirm(`Confirm that the external bank transfer of ${naira(row.requested_kobo)} for ${row.affiliate_name} has completed. This will permanently mark the payout as paid.`)) return;
     setError(""); setLoadingId(row.id);
     try {
       await adminRequest("/api/wallet/admin/withdrawal", { withdrawalId: row.id, decision, ...(decision === "paid" ? { transferReference: refs[row.id]?.trim() } : {}) });

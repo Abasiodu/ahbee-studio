@@ -4,8 +4,14 @@ import { requireVerifiedWalletAdmin } from "../../../../utils/wallet-security";
 
 export default defineHandler(async (event) => {
   const { userId, db } = await requireVerifiedWalletAdmin(event);
-  const body = await readBody<{ action?: string; userId?: string; reason?: string; commissionBasisPoints?: number; recurringCommissionsEnabled?: boolean; reapplyAfterDays?: number }>(event);
+  const body = await readBody<{ action?: string; userId?: string; code?: string; reason?: string; commissionBasisPoints?: number; recurringCommissionsEnabled?: boolean; reapplyAfterDays?: number }>(event);
   if (!body?.action) throw createError({ statusCode: 400, statusMessage: "Choose an affiliate management action." });
+  if (body.action === "code") {
+    if (typeof body.userId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.userId) || typeof body.code !== "string") throw createError({ statusCode: 400, statusMessage: "Enter an affiliate and a unique code." });
+    const { data, error } = await db.rpc("wallet_admin_update_affiliate_code", { p_admin: userId, p_user: body.userId, p_code: body.code.trim().toUpperCase() });
+    if (error || !data) throw createError({ statusCode: 409, statusMessage: error?.message || "Could not update affiliate code." });
+    return { ok: true, code: data.code };
+  }
   if (body.action === "suspend" || body.action === "reactivate") {
     if (typeof body.userId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.userId) || typeof body.reason !== "string" || body.reason.trim().length < 3) throw createError({ statusCode: 400, statusMessage: "A valid affiliate and administrative reason are required." });
     const { data, error } = await db.rpc("wallet_admin_set_affiliate_status", { p_admin: userId, p_user: body.userId, p_action: body.action, p_reason: body.reason.trim() });
