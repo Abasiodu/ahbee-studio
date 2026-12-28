@@ -275,7 +275,7 @@ export default function BrandSpotlightPage() {
                 <Input id="ad-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Handmade leather tote bags" />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label>Type</Label>
                   <Select value={kind} onValueChange={(v) => setKind(v as AdKind)}>
@@ -313,7 +313,7 @@ export default function BrandSpotlightPage() {
                 <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleImage} />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="ad-link">Link (optional)</Label>
                   <Input id="ad-link" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://yourbusiness.com" />
@@ -346,7 +346,7 @@ export default function BrandSpotlightPage() {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="ad-instagram" className="flex items-center gap-1.5">
                       <InstagramIcon className="h-4 w-4" /> Instagram

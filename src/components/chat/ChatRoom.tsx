@@ -31,9 +31,10 @@ export function ChatRoom() {
   const [username, setUsername] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const hasValidUsername = typeof profile?.username === "string" && /^[A-Za-z0-9_]{3,24}$/.test(profile.username);
 
   useEffect(() => {
-    if (!user?.id || !profile?.username) return;
+    if (!user?.id || !hasValidUsername) return;
     const channel = supabase.channel(`chat-notifications:${user.id}`);
     channel.on("postgres_changes", {
       event: "INSERT",
@@ -49,7 +50,7 @@ export function ChatRoom() {
     }).subscribe();
 
     return () => { void supabase.removeChannel(channel); };
-  }, [user?.id, profile?.username, toast]);
+  }, [user?.id, hasValidUsername, toast]);
 
   if (!profileReady) {
     return <div className="grid min-h-[60dvh] place-items-center p-4"><Card className="w-full max-w-md"><CardHeader><CardTitle>{profileLoading ? "Loading your Ahbee AI profile…" : "Profile temporarily unavailable"}</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm text-muted-foreground">{profileLoading ? "Your saved username is being checked." : "Your account profile could not be loaded. Your username has not been changed."}</p>{!profileLoading && <Button onClick={() => void refreshProfile()}>Try again</Button>}</CardContent></Card></div>;
@@ -58,17 +59,19 @@ export function ChatRoom() {
     return <div className="grid min-h-[60dvh] place-items-center p-4"><Card className="w-full max-w-md"><CardHeader><CardTitle>Profile temporarily unavailable</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm text-muted-foreground">Your account profile could not be loaded. Your username has not been changed.</p><Button onClick={() => void refreshProfile()}>Try again</Button></CardContent></Card></div>;
   }
 
-  if (!profile.username) {
+  if (!hasValidUsername) {
     return (
       <Card className="mx-auto mt-8 max-w-md">
         <CardHeader><CardTitle>Choose a community username</CardTitle></CardHeader>
         <CardContent>
           <form className="space-y-3" onSubmit={async (event) => {
             event.preventDefault();
+            const cleanUsername = username.trim().toLowerCase();
+            if (!/^[a-z0-9_]{3,24}$/.test(cleanUsername)) { setError("Use 3–24 letters, numbers, or underscores."); return; }
             setSaving(true);
             setError("");
             const { error: saveError } = await supabase.from("profiles")
-              .update({ username: username.trim().toLowerCase() }).eq("id", user?.id);
+              .update({ username: cleanUsername }).eq("id", user?.id);
             if (saveError) setError(saveError.code === "23505" ? "That username is taken." : "Could not save your username.");
             else await refreshProfile();
             setSaving(false);
