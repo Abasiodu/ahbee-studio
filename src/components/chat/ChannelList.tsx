@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -50,6 +50,7 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
   const [memberships, setMemberships] = useState<Set<string>>(new Set());
   const [userRequests, setUserRequests] = useState<Record<string, "pending" | "approved" | "rejected">>({});
   const [pendingCounts, setPendingCounts] = useState<Record<string, number>>({});
+  const hasLoadedRef = useRef(false);
 
   // Modals state
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -59,7 +60,7 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
   const [requestingRoomId, setRequestingRoomId] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
-    setLoading(true);
+    if (!hasLoadedRef.current) setLoading(true);
     try {
       const [fetchedRooms, adminStatus] = await Promise.all([
         fetchChatRooms(),
@@ -89,6 +90,7 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
         variant: "destructive",
       });
     } finally {
+      hasLoadedRef.current = true;
       setLoading(false);
     }
   }, [user?.id, toast]);
@@ -203,14 +205,14 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
     <div className="flex-1 overflow-y-auto p-4 space-y-6">
       {/* Admin Quick Action Banner */}
       {isAdmin && (
-        <div className="rounded-xl border border-orange-200 bg-orange-50/60 p-3.5 flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/5 p-3.5">
           <div className="flex items-center gap-2.5">
             <div className="h-8 w-8 rounded-lg bg-orange-500 flex items-center justify-center text-white shrink-0">
               <Shield className="h-4 w-4" />
             </div>
             <div>
-              <p className="text-xs font-bold text-orange-950">Chat Room Administrator</p>
-              <p className="text-[11px] text-orange-800">
+              <p className="text-xs font-bold text-foreground">Chat Room Administrator</p>
+              <p className="text-[11px] text-muted-foreground">
                 You can create channels, manage approvals, and edit membership policies.
               </p>
             </div>
@@ -247,8 +249,8 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
                 onClick={() => handleChannelClick(room)}
                 className={`group flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer ${
                   isSelected
-                    ? "border-orange-500 bg-orange-50/80 shadow-sm"
-                    : "border-border bg-card hover:border-orange-300 hover:bg-muted/40"
+                    ? "border-primary bg-primary/10 shadow-sm"
+                    : "border-border bg-card hover:border-primary/50 hover:bg-muted/40"
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -276,7 +278,7 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
 
                 <div className="flex items-center gap-1 shrink-0" onClick={(event) => event.stopPropagation()}>
                   {isAdmin ? (
-                    <Button size="sm" variant="ghost" onClick={() => handleDeleteRoom(room)} className="h-8 w-8 p-0 text-stone-500 hover:text-destructive" title="Delete channel" aria-label={`Delete ${room.name} channel`}>
+                    <Button size="sm" variant="ghost" onClick={() => handleDeleteRoom(room)} className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" title="Delete channel" aria-label={`Delete ${room.name} channel`}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   ) : (

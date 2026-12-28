@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useTheme } from "next-themes";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
@@ -119,6 +120,7 @@ function formatDate(value: string | null) {
 export default function SettingsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const { theme, setTheme } = useTheme();
 
   const [loading, setLoading] = useState(true);
 
@@ -530,6 +532,16 @@ export default function SettingsPage() {
               <CardDescription>How Ahbee AI behaves for your account.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <Label htmlFor="appearance-theme">Appearance</Label>
+                  <p className="text-xs text-muted-foreground">Choose light, dark or follow your device setting.</p>
+                </div>
+                <Select value={theme || "system"} onValueChange={setTheme}>
+                  <SelectTrigger id="appearance-theme" className="w-full sm:w-48"><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="system">System</SelectItem><SelectItem value="light">Light</SelectItem><SelectItem value="dark">Dark</SelectItem></SelectContent>
+                </Select>
+              </div>
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <Label htmlFor="compact-mode">Compact mode</Label>

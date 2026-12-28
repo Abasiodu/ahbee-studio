@@ -9,9 +9,9 @@ export function MainLayout() {
   return (
     <SidebarProvider>
       <SidebarNav />
-      <SidebarInset className="min-h-0 h-svh">
+      <SidebarInset className="min-h-0 h-svh min-w-0 w-full">
         <Header />
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto p-3 sm:p-6">
           <Outlet />
         </main>
       </SidebarInset>

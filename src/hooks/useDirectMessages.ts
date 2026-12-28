@@ -20,31 +20,42 @@ export function useDirectMessages(conversationId: string | null) {
   const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
   const moreRef = useRef(true);
+  const requestRef = useRef(0);
 
-  const loadMessages = useCallback(async (before?: string) => {
+  const loadMessages = useCallback(async (before?: string, background = false) => {
     if (!conversationId) return;
-    setLoading(true);
+    const requestId = ++requestRef.current;
+    if (!background) setLoading(true);
     setError(null);
     try {
-      const rows = await fetchDirectMessages(conversationId, 50, before);
+      const rows = (await fetchDirectMessages(conversationId, 50, before)).reverse();
+      if (requestId !== requestRef.current) return;
       if (before) {
-        setMessages((prev) => [...rows.reverse(), ...prev]);
+        setMessages((prev) => [...rows.filter((row) => !prev.some((item) => item.id === row.id)), ...prev]);
+      } else if (background) {
+        setMessages((prev) => {
+          const merged = new Map(prev.map((item) => [item.id, item]));
+          for (const row of rows) merged.set(row.id, { ...merged.get(row.id), ...row });
+          return [...merged.values()].sort((a, b) => a.created_at.localeCompare(b.created_at));
+        });
       } else {
-        setMessages(rows.reverse());
+        setMessages(rows);
         moreRef.current = rows.length === 50;
       }
     } catch (err: any) {
+      if (requestId !== requestRef.current) return;
       setError(err?.message || "Could not load messages.");
       toast({ title: "Error", description: err?.message || "Could not load messages.", variant: "destructive" });
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   }, [conversationId, toast]);
 
   useEffect(() => {
     if (!conversationId) return;
-    const refresh = () => { void loadMessages(); void supabase.rpc("mark_dm_read", { conversation: conversationId }); };
-    refresh();
+    const refresh = () => { void loadMessages(undefined, true); void supabase.rpc("mark_dm_read", { conversation: conversationId }); };
+    void loadMessages();
+    void supabase.rpc("mark_dm_read", { conversation: conversationId });
     const channel = supabase.channel(`dm:${conversationId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "direct_messages", filter: `conversation_id=eq.${conversationId}` }, refresh)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "direct_messages", filter: `conversation_id=eq.${conversationId}` }, refresh)
@@ -97,7 +108,7 @@ export function useDirectMessages(conversationId: string | null) {
     sending,
     error,
     sendMessage,
-    refresh: () => loadMessages(),
+    refresh: () => loadMessages(undefined, true),
   };
 }
 

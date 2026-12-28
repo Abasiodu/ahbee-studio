@@ -21,7 +21,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 type Tab = "channels" | "messages" | "settings";
 
 export function ChatRoom() {
-  const { user, profile } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
   const isMobile = useIsMobile();
@@ -63,7 +63,7 @@ export function ChatRoom() {
             const { error: saveError } = await supabase.from("profiles")
               .update({ username: username.trim().toLowerCase() }).eq("id", user?.id);
             if (saveError) setError(saveError.code === "23505" ? "That username is taken." : "Could not save your username.");
-            else window.location.reload();
+            else await refreshProfile();
             setSaving(false);
           }}>
             <p className="text-sm text-muted-foreground">Other members see your username, not your email address.</p>
@@ -79,22 +79,22 @@ export function ChatRoom() {
 
   const tabButton = (value: Tab, label: string, icon: React.ReactNode) => (
     <button type="button" onClick={() => setTab(value)} aria-current={tab === value ? "page" : undefined}
-      className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ${tab === value ? "bg-orange-500/10 text-orange-700" : "text-stone-500 hover:bg-stone-100 hover:text-stone-900"}`}>
+      className={`flex min-w-0 items-center justify-center gap-2 rounded-lg px-2 py-2 text-sm transition-colors sm:px-3 ${tab === value ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
       {icon}<span>{label}</span>
     </button>
   );
 
   return (
-    <section className="flex h-full min-h-[calc(100vh-4rem)] flex-col bg-background lg:flex-row">
+    <section className="flex h-dvh min-h-0 w-full min-w-0 flex-col bg-background lg:flex-row">
       {!isMobile && <aside className="flex w-full flex-shrink-0 flex-row border-b border-border bg-background/50 lg:w-52 lg:flex-col lg:border-b-0 lg:border-r">
         <nav className="flex w-full items-center justify-around gap-1 p-2 lg:flex-col lg:items-stretch lg:justify-start lg:gap-2 lg:pt-4" aria-label="Chat sections">
-          <button type="button" onClick={() => navigate("/dashboard")} className="flex items-center gap-2 rounded-lg p-2 text-sm text-stone-500 hover:bg-stone-100 hover:text-stone-900"><ArrowLeft className="size-4" />Back</button>
+          <button type="button" onClick={() => navigate("/dashboard")} className="flex items-center gap-2 rounded-lg p-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"><ArrowLeft className="size-4" />Back</button>
           {tabButton("channels", "Channels", <MessageCircle className="size-4" />)}
           {tabButton("messages", "Direct Messages", <Users className="size-4" />)}
           {tabButton("settings", "Settings", <Settings className="size-4" />)}
         </nav>
       </aside>}
-      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {isMobile && <header className="sticky top-0 z-20 border-b border-border bg-background/95 px-2 py-2 backdrop-blur">
           <div className="mb-2 flex items-center justify-between px-2"><h1 className="text-base font-bold">Ahbee AI Chat</h1><Button size="sm" variant="ghost" onClick={() => navigate("/dashboard")}><ArrowLeft className="mr-1 size-4" />Dashboard</Button></div>
           <nav aria-label="Chat sections" className="grid grid-cols-3 gap-1">
@@ -103,8 +103,8 @@ export function ChatRoom() {
             {tabButton("settings", "Settings", <Settings className="size-4" />)}
           </nav>
         </header>}
-        <div className="min-w-0 flex-1 overflow-hidden">
-          {tab === "channels" && <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex-row">
+        <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+          {tab === "channels" && <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex-row">
             <aside className={`${room ? "hidden" : "flex"} min-h-0 min-w-0 flex-col border-r border-border md:flex md:w-72 md:flex-shrink-0 lg:w-80`}>
               <div className="flex min-h-0 flex-1 flex-col space-y-2 p-3"><h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Channels</h2><ChannelList selectedRoomId={room} onSelect={setRoom} /></div>
             </aside>
@@ -113,8 +113,8 @@ export function ChatRoom() {
               {room ? <MessageList key={room} roomId={room} /> : <p className="p-8 text-center text-muted-foreground">Choose a channel to start chatting.</p>}
             </div>
           </div>}
-          {tab === "messages" && <div className="flex min-w-0 flex-1 flex-col overflow-hidden lg:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]">
-            <aside className="flex min-w-0 flex-col border-r border-border"><div className="space-y-2 p-3"><h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Direct Messages</h2><DirectMessageList onSelect={setConversation} /></div></aside>
+          {tab === "messages" && <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex-row">
+            <aside className={`${conversation ? "hidden" : "flex"} min-h-0 min-w-0 flex-col border-r border-border md:flex md:w-72 md:flex-shrink-0 lg:w-80`}><div className="flex min-h-0 flex-1 flex-col space-y-2 p-3"><h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Direct Messages</h2><DirectMessageList onSelect={setConversation} /></div></aside>
             <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
               {conversation && <Button className="m-2 lg:hidden" size="sm" variant="ghost" onClick={() => setConversation(null)}><ArrowLeft className="mr-1 size-4" />Back</Button>}
               {conversation ? <DirectMessageThread key={conversation} conversationId={conversation} /> : <p className="p-8 text-center text-muted-foreground">Choose a conversation to start messaging.</p>}

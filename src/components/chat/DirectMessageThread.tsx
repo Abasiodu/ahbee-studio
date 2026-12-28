@@ -80,8 +80,8 @@ export function DirectMessageThread({ conversationId }: DirectMessageThreadProps
   }
 
 
-  return <div className="flex min-h-[32rem] flex-col">
-    <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+  return <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2">
       <h2 className="font-semibold">Direct message</h2>
       <div className="flex flex-wrap items-center justify-end gap-2">
         {participant && <Button size="sm" variant="outline" onClick={async () => {
@@ -91,7 +91,7 @@ export function DirectMessageThread({ conversationId }: DirectMessageThreadProps
         }}>{blocked ? "Unblock user" : "Block user"}</Button>}
       </div>
     </div>
-    <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
+    <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 sm:p-4">
       {loading && !messages.length && <p>Loading conversation…</p>}
       {!loading && !messages.length && !error && <p className="text-muted-foreground">No messages yet.</p>}
       {messages.map((message) => <MessageItem reportScope="dm" isAdmin={isAdmin} key={message.id} currentUserId={user?.id ?? ""} message={{ ...message, room_id: conversationId, user_id: message.sender_id, username: message.sender_username, avatar_url: message.sender_avatar_url, parent_message_id: message.parent_message_id ?? null, reaction_count: message.reaction_count ?? 0, user_reaction: message.user_reaction ?? null, voice_url: message.voice_url ?? null, voice_duration: message.voice_duration ?? null }} onReply={blocked ? undefined : setReply} onReact={blocked ? undefined : react} onDelete={isAdmin ? deleteMessage : undefined} />)}

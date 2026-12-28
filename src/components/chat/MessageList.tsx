@@ -81,8 +81,8 @@ export function MessageList({ roomId }: { roomId: string }) {
   }
 
   return (
-    <div className="flex min-h-[32rem] flex-col">
-      <header className="space-y-2 border-b p-3">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <header className="shrink-0 space-y-2 border-b p-3">
         <div className="flex flex-wrap items-center justify-between gap-1">
           <h2 className="font-semibold">{channel.data?.name || "Channel"}</h2>
           <div className="flex items-center gap-1">
@@ -97,7 +97,7 @@ export function MessageList({ roomId }: { roomId: string }) {
         </form>
         {!!pinned.data?.length && <details className="rounded-md bg-muted px-3 py-2 text-sm"><summary>Pinned messages ({pinned.data.length})</summary><ul className="mt-2 space-y-2">{pinned.data.map((item) => <li className="break-words" key={item.id}>{item.announcement ? "Announcement: " : ""}{item.content || "Attachment"}</li>)}</ul></details>}
       </header>
-      <div className="max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
+      <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 sm:p-4">
         {loading && !messages.length && <p>Loading messages…</p>}
         {!query && !loading && !messages.length && !error && <p className="text-muted-foreground">No messages yet. Start the conversation.</p>}
         {!query && hasMore && messages.length > 0 && <Button size="sm" variant="outline" onClick={loadMore}>Load older messages</Button>}

@@ -18,31 +18,41 @@ export function useChat(roomId: string | null) {
   const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
   const moreRef = useRef(true);
+  const requestRef = useRef(0);
 
-  const loadMessages = useCallback(async (before?: string) => {
+  const loadMessages = useCallback(async (before?: string, background = false) => {
     if (!roomId) return;
-    setLoading(true);
+    const requestId = ++requestRef.current;
+    if (!background) setLoading(true);
     setError(null);
     try {
-      const rows = await fetchChatMessages(roomId, 50, before);
+      const rows = (await fetchChatMessages(roomId, 50, before)).reverse();
+      if (requestId !== requestRef.current) return;
       if (before) {
-        setMessages((prev) => [...rows.reverse(), ...prev]);
+        setMessages((prev) => [...rows.filter((row) => !prev.some((item) => item.id === row.id)), ...prev]);
+      } else if (background) {
+        setMessages((prev) => {
+          const merged = new Map(prev.map((item) => [item.id, item]));
+          for (const row of rows) merged.set(row.id, { ...merged.get(row.id), ...row });
+          return [...merged.values()].sort((a, b) => a.created_at.localeCompare(b.created_at));
+        });
       } else {
-        setMessages(rows.reverse());
+        setMessages(rows);
         moreRef.current = rows.length === 50;
       }
     } catch (err: any) {
+      if (requestId !== requestRef.current) return;
       setError(err?.message || "Could not load messages.");
       toast({ title: "Error", description: err?.message || "Could not load messages.", variant: "destructive" });
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   }, [roomId, toast]);
 
   useEffect(() => {
     if (!roomId) return;
-    const refresh = () => { void loadMessages(); };
-    refresh();
+    const refresh = () => { void loadMessages(undefined, true); };
+    void loadMessages();
     const channel = supabase.channel(`room:${roomId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages", filter: `room_id=eq.${roomId}` }, refresh)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_messages", filter: `room_id=eq.${roomId}` }, refresh)
@@ -161,6 +171,6 @@ export function useChat(roomId: string | null) {
     toggleReaction,
     loadMore,
     hasMore: moreRef.current,
-    refresh: () => loadMessages(),
+    refresh: () => loadMessages(undefined, true),
   };
 }
