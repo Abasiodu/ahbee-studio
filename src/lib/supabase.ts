@@ -125,6 +125,16 @@ export type Database = {
           updated_at?: string;
         };
       };
+      client_projects: {
+        Row: { id: string; user_id: string; client_id: string; name: string; description: string; start_date: string | null; deadline: string | null; priority: string; status: string; requirements: string; notes: string; archived: boolean; created_at: string; updated_at: string };
+        Insert: { id?: string; user_id: string; client_id: string; name: string; description?: string; start_date?: string | null; deadline?: string | null; priority?: string; status?: string; requirements?: string; notes?: string; archived?: boolean; created_at?: string; updated_at?: string };
+        Update: { user_id?: string; client_id?: string; name?: string; description?: string; start_date?: string | null; deadline?: string | null; priority?: string; status?: string; requirements?: string; notes?: string; archived?: boolean; updated_at?: string };
+      };
+      client_project_tasks: {
+        Row: { id: string; user_id: string; project_id: string; description: string; deadline: string | null; completed: boolean; completed_at: string | null; position: number; created_at: string; updated_at: string };
+        Insert: { id?: string; user_id: string; project_id: string; description: string; deadline?: string | null; completed?: boolean; completed_at?: string | null; position?: number; created_at?: string; updated_at?: string };
+        Update: { description?: string; deadline?: string | null; completed?: boolean; completed_at?: string | null; position?: number; updated_at?: string };
+      };
       seo_audits: {
         Row: {
           id: string;

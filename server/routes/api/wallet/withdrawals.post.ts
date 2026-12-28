@@ -8,7 +8,7 @@ export default defineHandler(async (event) => {
   if (!isAffiliate) throw createError({ statusCode: 403, statusMessage: "Approved affiliate access required." });
   await requireWalletUnlock(event, userId, db);
   const country = await getRegisteredWalletCountry(userId, db);
-  if (!isWalletPayoutCountry(country)) throw createError({ statusCode: 403, statusMessage: "International affiliates can use referral earnings for subscriptions; withdrawals are not yet available." });
+  if (!isWalletPayoutCountry(country)) throw createError({ statusCode: 403, statusMessage: "International payouts are not currently available because no supported international payout method is configured." });
   const body = await readBody<{ pin?: string; amountNaira?: number; idempotencyKey?: string }>(event);
   await consumeWalletRateLimit(userId, "withdrawal", db);
   await verifyWalletPin(userId, body?.pin, db);

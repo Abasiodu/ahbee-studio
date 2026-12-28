@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { ClientProjects } from "@/components/clients/ClientProjects";
 import { supabase } from "@/lib/supabase";
 import { useSubscription } from "@/hooks/useSubscription";
 import { formatDate } from "@/lib/utils";
@@ -81,6 +82,7 @@ export default function ClientsPage() {
   const [editing, setEditing] = useState<Client | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [projectsFor, setProjectsFor] = useState<Client | null>(null);
   const [formData, setFormData] = useState(emptyForm);
 
   useEffect(() => {
@@ -212,6 +214,8 @@ export default function ClientsPage() {
         </div>
       )}
 
+      {projectsFor && user && <ClientProjects key={projectsFor.id} userId={user.id} clientId={projectsFor.id} clientName={projectsFor.name} />}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-3">
           <Card>
@@ -314,7 +318,10 @@ export default function ClientsPage() {
                               </Badge>
                             </TableCell>
                             <TableCell className="text-right">
-                              <div className="flex justify-end gap-1">
+                              <div className="flex flex-wrap justify-end gap-1">
+                                <Button variant="outline" size="sm" onClick={() => setProjectsFor((current) => current?.id === client.id ? null : client)}>
+                                  {projectsFor?.id === client.id ? "Close projects" : "Projects"}
+                                </Button>
                                 <Button
                                   variant="outline"
                                   size="sm"

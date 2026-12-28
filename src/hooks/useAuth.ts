@@ -9,23 +9,43 @@ export function useAuth() {
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileReady, setProfileReady] = useState(false);
   const [isRecovery, setIsRecovery] = useState(false);
   const { toast } = useToast();
   const mountedRef = useRef(true);
-  const profileRequestUserRef = useRef<string | null>(null);
+  const profileRequestRef = useRef<{ userId: string; promise: Promise<void> } | null>(null);
+  const loadedProfileUserRef = useRef<string | null>(null);
 
-  const loadProfile = useCallback(async (userId: string) => {
-    profileRequestUserRef.current = userId;
-    try {
-      const { data } = await supabase
+  const loadProfile = useCallback((userId: string, force = false) => {
+    if (!force && loadedProfileUserRef.current === userId) return Promise.resolve();
+    if (profileRequestRef.current?.userId === userId) return profileRequestRef.current.promise;
+    if (loadedProfileUserRef.current !== userId) setProfile(null);
+    loadedProfileUserRef.current = null;
+    setProfileReady(false);
+    setProfileLoading(true);
+    const promise = (async () => {
+      const { data, error } = await supabase
         .from("profiles")
         .select("*")
         .eq("id", userId)
-        .single();
-      if (data && mountedRef.current && profileRequestUserRef.current === userId) setProfile(data);
-    } catch {
-      // Profile fetch failure must never block the app from rendering.
-    }
+        .maybeSingle();
+      if (!mountedRef.current || profileRequestRef.current?.promise !== promise) return;
+      if (!error) {
+        setProfile(data);
+        loadedProfileUserRef.current = userId;
+        setProfileReady(true);
+      }
+      setProfileLoading(false);
+      profileRequestRef.current = null;
+    })().catch(() => {
+      if (mountedRef.current && profileRequestRef.current?.promise === promise) {
+        setProfileLoading(false);
+        profileRequestRef.current = null;
+      }
+    });
+    profileRequestRef.current = { userId, promise };
+    return promise;
   }, []);
 
   useEffect(() => {
@@ -60,9 +80,12 @@ export function useAuth() {
           setUser({ id: session.user.id, email: session.user.email! });
           void loadProfile(session.user.id);
         } else {
-          profileRequestUserRef.current = null;
+          profileRequestRef.current = null;
+          loadedProfileUserRef.current = null;
           setUser(null);
           setProfile(null);
+          setProfileLoading(false);
+          setProfileReady(false);
         }
         // Always resolve loading on any auth event — this is what
         // prevents a permanently blank screen for signed-in users.
@@ -268,7 +291,7 @@ export function useAuth() {
 
   const refreshProfile = useCallback(async () => {
     if (!user) return;
-    await loadProfile(user.id);
+    await loadProfile(user.id, true);
   }, [user, loadProfile]);
 
   const updateEmail = useCallback(
@@ -325,6 +348,8 @@ export function useAuth() {
   return {
     user,
     profile,
+    profileLoading,
+    profileReady,
     loading,
     isRecovery,
     signUp,

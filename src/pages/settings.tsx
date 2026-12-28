@@ -640,11 +640,10 @@ export default function SettingsPage() {
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
-                Password and email changes are handled on your{" "}
+                You can update your password and email address from your{" "}
                 <Link to="/profile" className="text-orange-600 hover:underline">
-                  Profile page
-                </Link>{" "}
-                via Supabase Auth.
+                  Ahbee AI profile
+                </Link>.
               </p>
             </CardContent>
           </Card>

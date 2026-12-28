@@ -21,7 +21,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 type Tab = "channels" | "messages" | "settings";
 
 export function ChatRoom() {
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, profile, profileLoading, profileReady, refreshProfile } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
   const isMobile = useIsMobile();
@@ -51,7 +51,14 @@ export function ChatRoom() {
     return () => { void supabase.removeChannel(channel); };
   }, [user?.id, profile?.username, toast]);
 
-  if (!profile?.username) {
+  if (!profileReady) {
+    return <div className="grid min-h-[60dvh] place-items-center p-4"><Card className="w-full max-w-md"><CardHeader><CardTitle>{profileLoading ? "Loading your Ahbee AI profile…" : "Profile temporarily unavailable"}</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm text-muted-foreground">{profileLoading ? "Your saved username is being checked." : "Your account profile could not be loaded. Your username has not been changed."}</p>{!profileLoading && <Button onClick={() => void refreshProfile()}>Try again</Button>}</CardContent></Card></div>;
+  }
+  if (!profile) {
+    return <div className="grid min-h-[60dvh] place-items-center p-4"><Card className="w-full max-w-md"><CardHeader><CardTitle>Profile temporarily unavailable</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm text-muted-foreground">Your account profile could not be loaded. Your username has not been changed.</p><Button onClick={() => void refreshProfile()}>Try again</Button></CardContent></Card></div>;
+  }
+
+  if (!profile.username) {
     return (
       <Card className="mx-auto mt-8 max-w-md">
         <CardHeader><CardTitle>Choose a community username</CardTitle></CardHeader>
