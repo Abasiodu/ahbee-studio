@@ -59,7 +59,7 @@ const navigation: NavItem[] = [
   { title: "SEO Audit", url: "/seo-audit", icon: Search, feature: "seo_audits" },
   { title: "Clients", url: "/clients", icon: Users },
   { title: "Website Builder", url: "/website-builder", icon: Globe },
-  { title: "Email Marketing", url: "/email-marketing", icon: Mail, feature: "email_marketing" },
+  { title: "AI Email Campaign Studio", url: "/email-marketing", icon: Mail, feature: "email_marketing" },
   { title: "Reports", url: "/reports", icon: BarChart3 },
   { title: "Ahbee Advertising", url: "/brand-spotlight", icon: Megaphone, feature: "brand_spotlight" },
   { title: "Chat Room", url: "/chat", icon: MessageCircle, feature: "community_chat" },

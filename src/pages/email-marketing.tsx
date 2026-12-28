@@ -1,509 +1,179 @@
-"use client";
-
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { callAIStream, toUserFacingAiMessage } from "@/lib/api";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { callAI, toUserFacingAiMessage } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import {
-  Mail,
-  Plus,
-  Trash2,
-  Edit2,
-  Loader2,
-  AlertTriangle,
-  Sparkles,
-  Check,
-} from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Bold, Italic, Underline, List, ListOrdered, Link2, ImagePlus, Minus, AlignLeft, AlignCenter, AlignRight, Undo2, Redo2, Sparkles, Mail, Plus, Copy, Download, Archive, Trash2, Eye, Users, LayoutTemplate, WandSparkles, Check, X, FileText, CalendarDays, Clock3, ChevronDown, ChevronUp, ExternalLink } from "lucide-react";
 
-const campaignTypes = [
-  { value: "promotional", label: "Promotional Email" },
-  { value: "newsletter", label: "Newsletter" },
-  { value: "welcome", label: "Welcome Email" },
-  { value: "abandoned-cart", label: "Abandoned Cart" },
-];
+type Status = "draft" | "in_progress" | "ready_to_export" | "exported" | "archived";
+type Contact = { id: string; user_id: string; first_name: string; last_name: string; email: string; company_name: string; contact_group: string; tags: string[]; consent_status: string; custom_fields: Record<string, string> };
+type Template = { id: string; user_id: string; name: string; category: string; subject_line: string; preview_text: string; content: string };
+type Campaign = { id: string; user_id: string; name: string; subject_line: string | null; content: string | null; status: string; created_at: string; updated_at: string; details: Record<string, any> | null };
+type Draft = { name: string; subject: string; preview: string; content: string; objective: string; brand: string; service: string; audience: string; sellingPoints: string; offer: string; cta: string; language: string; length: string; tone: string; status: Status; notes: string; plannedDate: string; reminder: string; contactIds: string[]; sequence: Array<{ day: number; subject: string; preview: string; content: string }> };
+const emptyDraft = (): Draft => ({ name: "", subject: "", preview: "", content: "", objective: "", brand: "", service: "", audience: "", sellingPoints: "", offer: "", cta: "", language: "English", length: "medium", tone: "professional", status: "draft", notes: "", plannedDate: "", reminder: "", contactIds: [], sequence: [] });
+const tones = ["professional", "friendly", "persuasive", "conversational", "formal", "luxury", "promotional", "educational"];
+const templateSeeds = [
+  ["Welcome email", "welcome"], ["Business introduction", "introduction"], ["Product launch", "launch"], ["Sales promotion", "promotion"], ["Newsletter", "newsletter"], ["Customer follow-up", "follow-up"], ["Abandoned cart reminder", "cart"], ["Event invitation", "event"], ["Appointment reminder", "appointment"], ["Customer appreciation", "appreciation"], ["Re-engagement campaign", "re-engagement"], ["Business announcement", "announcement"], ["Educational campaign", "educational"], ["Seasonal offer", "seasonal"],
+].map(([name, category]) => ({ name, category, subject: `${name}: a note from {{company_name}}`, preview: `A thoughtful update from {{company_name}}.`, content: `<p>Hello {{first_name}},</p><p>We’re reaching out from {{company_name}} with an update that may be useful to you.</p><p>{{product_name}} is designed to help with your goals. Reply to this email if you’d like to learn more.</p><p>Warmly,<br>{{company_name}}</p>` }));
 
-const tones = [
-  { value: "professional", label: "Professional" },
-  { value: "friendly", label: "Friendly" },
-  { value: "persuasive", label: "Persuasive" },
-  { value: "casual", label: "Casual" },
-];
-
-const emptyForm = {
-  name: "",
-  subjectLine: "",
-  content: "",
-  campaignType: "promotional",
-  tone: "professional",
-};
+function escapeHtml(value: string) { return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char] || char)); }
+function sanitizeEmailHtml(html: string) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const allowed = new Set(["P", "BR", "H1", "H2", "H3", "STRONG", "B", "EM", "I", "U", "UL", "OL", "LI", "A", "IMG", "DIV", "SPAN", "HR", "BUTTON", "BLOCKQUOTE"]);
+  const walk = (node: Node) => {
+    [...node.childNodes].forEach((child) => {
+      if (child instanceof Element) {
+        if (!allowed.has(child.tagName)) { child.replaceWith(...child.childNodes); return; }
+        [...child.attributes].forEach((attr) => {
+          const name = attr.name.toLowerCase();
+          const safeUrl = /^(https?:|mailto:|data:image\/(png|jpeg|webp);base64,)/i.test(attr.value);
+          if (!["href", "src", "alt", "title", "style", "target", "rel", "width", "height"].includes(name) || (["href", "src"].includes(name) && !safeUrl) || name === "style" && /url\s*\(|expression\s*\(|javascript:/i.test(attr.value)) child.removeAttribute(attr.name);
+        });
+        walk(child);
+      }
+    });
+  };
+  walk(doc.body);
+  return doc.body.innerHTML;
+}
+function plainText(html: string) { const doc = new DOMParser().parseFromString(sanitizeEmailHtml(html), "text/html"); return (doc.body.innerText || doc.body.textContent || "").trim(); }
+function replaceFields(value: string, contact?: Contact, product = "") {
+  const fields: Record<string, string> = { first_name: contact?.first_name || "there", last_name: contact?.last_name || "", company_name: contact?.company_name || "your business", product_name: product, ...contact?.custom_fields };
+  return value.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, key: string) => escapeHtml(String(fields[key] ?? "")));
+}
+function download(name: string, content: string, mime: string) { const url = URL.createObjectURL(new Blob([content], { type: mime })); const a = document.createElement("a"); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url); }
+function parseCsv(text: string) {
+  const rows: string[][] = []; let row: string[] = []; let cell = ""; let quoted = false;
+  for (let i = 0; i < text.length; i++) { const ch = text[i]; if (ch === '"' && quoted && text[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') quoted = !quoted; else if (ch === "," && !quoted) { row.push(cell); cell = ""; } else if ((ch === "\n" || ch === "\r") && !quoted) { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); if (row.some(Boolean)) rows.push(row); row = []; cell = ""; } else cell += ch; }
+  row.push(cell); if (row.some(Boolean)) rows.push(row); return rows;
+}
 
 export default function EmailMarketing() {
   const { user } = useAuth();
-  const [campaigns, setCampaigns] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [generatingSubject, setGeneratingSubject] = useState(false);
-  const [generatingContent, setGeneratingContent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [savedFlash, setSavedFlash] = useState(false);
-
-  // Campaign form state
-  const [form, setForm] = useState(emptyForm);
+  const db = supabase as any;
+  const editorRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLInputElement>(null);
+  const csvRef = useRef<HTMLInputElement>(null);
+  const [tab, setTab] = useState<"campaigns" | "contacts" | "templates">("campaigns");
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [draft, setDraft] = useState<Draft>(emptyDraft());
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [draftMode, setDraftMode] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [search, setSearch] = useState("");
+  const [contactSearch, setContactSearch] = useState("");
+  const [contactGroupFilter, setContactGroupFilter] = useState("all");
+  const [previewMode, setPreviewMode] = useState<"desktop" | "tablet" | "mobile">("desktop");
+  const [previewContactId, setPreviewContactId] = useState("");
+  const [showEditor, setShowEditor] = useState(false);
+  const [showContacts, setShowContacts] = useState(false);
+  const [formContact, setFormContact] = useState({ first_name: "", last_name: "", email: "", company_name: "", contact_group: "", tags: "", consent_status: "unknown" });
+  const [sequenceCount, setSequenceCount] = useState("3");
+  const [sequenceInterval, setSequenceInterval] = useState("3");
+  const [aiOptions, setAiOptions] = useState<{ subjects: string[]; alternatives: any[]; followups: any[] }>({ subjects: [], alternatives: [], followups: [] });
 
-  useEffect(() => {
-    if (!user) return;
-    loadCampaigns();
-  }, [user]);
-
-  const loadCampaigns = async () => {
+  const load = useCallback(async () => {
     if (!user) return;
     setLoading(true);
-    const { data, error: loadError } = await supabase
-      .from("email_campaigns")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("updated_at", { ascending: false });
-    if (loadError) {
-      setError(`Could not load campaigns: ${loadError.message}`);
-    }
-    setCampaigns(data || []);
-    setLoading(false);
+    const [campaignRes, contactRes, templateRes] = await Promise.all([
+      db.from("email_campaigns").select("*").eq("user_id", user.id).order("updated_at", { ascending: false }),
+      db.from("email_contacts").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+      db.from("email_campaign_templates").select("*").eq("user_id", user.id).order("updated_at", { ascending: false }),
+    ]);
+    const failures = [campaignRes.error, contactRes.error, templateRes.error].filter(Boolean);
+    setError(failures.length ? "Some studio data could not be loaded. Please retry." : "");
+    setCampaigns(campaignRes.data || []); setContacts(contactRes.data || []); setTemplates(templateRes.data || []); setLoading(false);
+  }, [db, user]);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (editorRef.current && showEditor && editorRef.current.innerHTML !== draft.content) editorRef.current.innerHTML = draft.content; }, [draft.content, showEditor]);
+  const setField = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((old) => ({ ...old, [key]: value }));
+  const filteredCampaigns = useMemo(() => campaigns.filter((c) => c.name.toLowerCase().includes(search.toLowerCase())), [campaigns, search]);
+  const filteredContacts = useMemo(() => contacts.filter((c) => `${c.first_name} ${c.last_name} ${c.email} ${c.company_name} ${c.tags.join(" ")}`.toLowerCase().includes(contactSearch.toLowerCase()) && (contactGroupFilter === "all" || c.contact_group === contactGroupFilter)), [contacts, contactSearch, contactGroupFilter]);
+  const selectedContacts = contacts.filter((c) => draft.contactIds.includes(c.id)).slice(0, 200);
+  const previewContact = contacts.find((c) => c.id === previewContactId) || selectedContacts[0];
+  const statusCounts = { total: campaigns.filter((c) => c.status !== "archived").length, draft: campaigns.filter((c) => c.status === "draft").length, completed: campaigns.filter((c) => c.status === "exported").length };
+  const message = (text: string) => { setNotice(text); window.setTimeout(() => setNotice(""), 3500); };
+  const fail = (reason: unknown) => setError(reason instanceof Error ? reason.message : "Something went wrong. Please try again.");
+  const resetDraft = () => { setDraft(emptyDraft()); setEditingId(null); setShowEditor(false); setShowContacts(false); setError(""); };
+  const startCampaign = (campaign?: Campaign, duplicate = false) => {
+    if (!campaign) { setDraft(emptyDraft()); setEditingId(null); }
+    else { const d = campaign.details || {}; setDraft({ ...emptyDraft(), ...d, name: duplicate ? `${campaign.name} copy` : campaign.name, subject: campaign.subject_line || d.subject || "", content: campaign.content || d.content || "", status: duplicate ? "draft" : (campaign.status as Status) }); setEditingId(duplicate ? null : campaign.id); }
+    setShowEditor(true); setShowContacts(false); setTab("campaigns"); setError(""); window.scrollTo({ top: 0, behavior: "smooth" });
   };
-
-  const aiErrorMessage = (err: any, action: string) =>
-    `${action} failed. ${toUserFacingAiMessage(err, "Please try again.")}`;
-
-  const generateSubjectLine = async () => {
-    if (!form.name.trim()) return;
-    setGeneratingSubject(true);
-    setError(null);
+  const saveCampaign = async (quiet = false) => {
+    if (!user || !draft.name.trim()) return;
+    setBusy(true);
+    const content = sanitizeEmailHtml(draft.content);
+    const payload = { user_id: user.id, name: draft.name.trim(), subject_line: draft.subject, content, status: draft.status, details: { ...draft, content, subject: draft.subject, contactIds: draft.contactIds.slice(0, 200) }, updated_at: new Date().toISOString() };
+    const result = editingId ? await db.from("email_campaigns").update(payload).eq("id", editingId).eq("user_id", user.id) : await db.from("email_campaigns").insert(payload).select("id").single();
+    setBusy(false);
+    if (result.error) { setError("Could not save this campaign. Please try again."); return; }
+    if (!editingId && result.data?.id) setEditingId(result.data.id);
+    await load(); if (!quiet) message("Campaign saved to your private studio.");
+  };
+  useEffect(() => { if (!editingId || !user || !draft.name.trim()) return; const timer = window.setTimeout(() => { void saveCampaign(true); }, 1200); return () => window.clearTimeout(timer); }, [draft, editingId, user]);
+  const generate = async (kind: "campaign" | "subject" | "sequence" = "campaign", action = "") => {
+    if (!draft.name.trim() && kind !== "sequence") { setError("Add a campaign name first."); return; }
+    setGenerating(true); setError("");
+    const prompt = `Create ${kind === "sequence" ? "a complete email sequence" : kind === "subject" ? "subject-line options and preview text" : "a complete professional email campaign"}.\nCampaign name: ${draft.name}\nBrand: ${draft.brand}\nObjective: ${draft.objective}\nProduct/service: ${draft.service}\nAudience: ${draft.audience}\nSelling points: ${draft.sellingPoints}\nOffer: ${draft.offer}\nCall to action: ${draft.cta}\nLanguage: ${draft.language}\nLength: ${draft.length}\nTone: ${draft.tone}\nRequested edit: ${action}\nSequence count: ${sequenceCount}; proposed interval in days: ${sequenceInterval}.\nReturn valid JSON only. For a campaign use {"subjects":["..."],"preview":"...","body":"HTML email body using only safe semantic tags","ctas":["..."],"alternatives":[{"subject":"...","preview":"...","body":"..."}],"followups":[{"subject":"...","preview":"...","body":"..."}]}. For a subject request use {"subjects":["..."],"previewSuggestions":["..."],"improvements":["..."]}. For a sequence use {"emails":[{"day":1,"subject":"...","preview":"...","body":"..."}]}. Do not promise delivery, opens, clicks, or results.`;
     try {
-      const response = await callAIStream(
-        [
-          {
-            role: "system",
-            content: "You are an expert email copywriter. Write compelling subject lines.",
-          },
-          {
-            role: "user",
-            content: `Write 5 email subject lines for a ${form.campaignType} campaign called "${form.name}". Tone: ${form.tone}. Make them engaging and click-worthy.`,
-          },
-        ],
-        { temperature: 0.8, max_tokens: 500, onChunk: () => undefined }
-      );
-      const firstLine = response
-        .split("\n")
-        .map((l) => l.replace(/^[\d.\-•*)\s]+/, "").trim())
-        .find(Boolean);
-      setForm((prev) => ({ ...prev, subjectLine: firstLine || response }));
-    } catch (err: any) {
-      setError(aiErrorMessage(err, "Subject line generation"));
-    } finally {
-      setGeneratingSubject(false);
-    }
+      const raw = await callAI([{ role: "user", content: prompt }], { mode: "email", max_tokens: 1800, temperature: 0.7 });
+      const jsonText = raw.match(/\{[\s\S]*\}/)?.[0]; if (!jsonText) throw new Error("Ahbee AI returned an unreadable response. Please try again.");
+      const data = JSON.parse(jsonText);
+      if (kind === "subject") { const subjects = Array.isArray(data.subjects) ? data.subjects.map(String).slice(0, 8) : []; setAiOptions((old) => ({ ...old, subjects })); setField("subject", subjects[0] || ""); if (data.previewSuggestions?.[0]) setField("preview", data.previewSuggestions[0]); message("Subject ideas are ready. Choose and edit one before saving."); }
+      else if (kind === "sequence") { setField("sequence", (data.emails || []).slice(0, Math.min(10, Math.max(2, Number(sequenceCount)))).map((e: any, i: number) => ({ day: Number(e.day) || 1 + i * Number(sequenceInterval), subject: String(e.subject || ""), preview: String(e.preview || ""), content: sanitizeEmailHtml(String(e.body || "")) }))); message("Sequence plan generated. These are planning recommendations only."); }
+      else { setAiOptions({ subjects: Array.isArray(data.subjects) ? data.subjects.map(String).slice(0, 8) : [], alternatives: Array.isArray(data.alternatives) ? data.alternatives.slice(0, 3) : [], followups: Array.isArray(data.followups) ? data.followups.slice(0, 3) : [] }); setField("subject", data.subjects?.[0] || draft.subject); setField("preview", data.preview || ""); setField("content", sanitizeEmailHtml(String(data.body || ""))); message("Campaign draft generated. Review and edit it before export."); }
+    } catch (reason) { fail(new Error(toUserFacingAiMessage(reason, "AI generation failed. Please try again."))); }
+    finally { setGenerating(false); }
   };
+  const format = (command: string, value?: string) => { editorRef.current?.focus(); document.execCommand(command, false, value); if (editorRef.current) setField("content", sanitizeEmailHtml(editorRef.current.innerHTML)); };
+  const addLink = () => { const url = window.prompt("Enter an https:// or mailto: link"); if (url && /^(https:\/\/|mailto:)/i.test(url)) format("createLink", url); };
+  const addButton = () => { const label = window.prompt("Button label", draft.cta || "Learn more"); const url = window.prompt("Button link (https:// or mailto:)"); if (label && url && /^(https:\/\/|mailto:)/i.test(url)) { const html = `<p style="text-align:center"><a href="${escapeHtml(url)}" style="display:inline-block;background:#e96717;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">${escapeHtml(label)}</a></p>`; format("insertHTML", html); } };
+  const insertImage = (file?: File) => { if (!file) return; if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 2 * 1024 * 1024) { setError("Choose a PNG, JPEG or WebP image smaller than 2 MB."); return; } const reader = new FileReader(); reader.onload = () => format("insertHTML", `<img src="${reader.result}" alt="Campaign image" style="max-width:100%;height:auto;border-radius:8px" />`); reader.readAsDataURL(file); };
+  const copy = async (value: string, label: string) => { try { await navigator.clipboard.writeText(value); message(`${label} copied.`); } catch { setError("Clipboard access was unavailable. Select the content and copy it manually."); } };
+  const exportHtml = (content = draft.content, subject = draft.subject) => { const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head><body style="margin:0;background:#f5f5f5;font-family:Arial,sans-serif"><main style="max-width:640px;margin:24px auto;background:#fff;padding:32px;line-height:1.65">${sanitizeEmailHtml(content)}</main></body></html>`; download(`${(draft.name || "ahbee-campaign").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.html`, html, "text/html;charset=utf-8"); setField("status", "exported"); if (editingId) void saveCampaign(true); };
+  const textExport = (content = draft.content) => download(`${(draft.name || "ahbee-campaign").replace(/[^a-z0-9]+/gi, "-")}.txt`, plainText(content), "text/plain;charset=utf-8");
+  const exportEml = () => download("ahbee-campaign-draft.eml", `Subject: ${draft.subject.replace(/[\r\n]/g, " ")}\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n${sanitizeEmailHtml(draft.content)}`, "message/rfc822");
+  const personalizedRows = selectedContacts.map((contact) => ({ email: contact.email, subject: replaceFields(draft.subject, contact, draft.service), preview: replaceFields(draft.preview, contact, draft.service), content: plainText(replaceFields(sanitizeEmailHtml(draft.content), contact, draft.service)) }));
+  const exportPersonalized = () => { const quote = (v: string) => `"${String(v).replace(/"/g, '""')}"`; const csv = [["email", "subject", "preview", "content"], ...personalizedRows.map((r) => [r.email, r.subject, r.preview, r.content])].map((r) => r.map(quote).join(",")).join("\r\n"); download(`${draft.name || "campaign"}-personalized.csv`, csv, "text/csv;charset=utf-8"); };
+  const campaignAll = () => `Subject: ${draft.subject}\nPreview text: ${draft.preview}\n\n${plainText(draft.content)}`;
+  const saveTemplate = async () => { if (!user || !draft.name.trim()) return; const result = await db.from("email_campaign_templates").insert({ user_id: user.id, name: draft.name, category: "custom", subject_line: draft.subject, preview_text: draft.preview, content: sanitizeEmailHtml(draft.content) }); if (result.error) fail(new Error("Could not save template.")); else { await load(); message("Template saved."); } };
+  const useTemplate = (template: any) => { setDraft({ ...emptyDraft(), name: template.name, subject: template.subject_line || template.subject || "", preview: template.preview_text || template.preview || "", content: template.content || "" }); setEditingId(null); setShowEditor(true); setTab("campaigns"); };
+  const addContact = async () => { if (!user || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formContact.email.trim())) { setError("Enter a valid email address."); return; } const email = formContact.email.trim().toLowerCase(); if (contacts.some((contact) => contact.email.toLowerCase() === email)) { setError("That email address is already in your contact library."); return; } const result = await db.from("email_contacts").insert({ ...formContact, user_id: user.id, email, tags: formContact.tags.split(",").map((s: string) => s.trim()).filter(Boolean), custom_fields: {} }); if (result.error) { setError("Could not save contact. Check the address and try again."); return; } setFormContact({ first_name: "", last_name: "", email: "", company_name: "", contact_group: "", tags: "", consent_status: "unknown" }); await load(); message("Contact saved."); };
+  const importContacts = async (file?: File) => { if (!file || file.size > 5 * 1024 * 1024) { setError("Choose a CSV file smaller than 5 MB."); return; } const rows = parseCsv(await file.text()); if (rows.length < 2) { setError("The CSV needs a header row and at least one contact."); return; } const headers = rows[0].map((h) => h.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_")); const emailIndex = headers.indexOf("email"); if (emailIndex < 0) { setError("CSV must include an email column."); return; } const seen = new Set(contacts.map((c) => c.email.toLowerCase())); const rowsToInsert = rows.slice(1).map((r) => ({ user_id: user!.id, first_name: r[headers.indexOf("first_name")] || "", last_name: r[headers.indexOf("last_name")] || "", email: (r[emailIndex] || "").trim().toLowerCase(), company_name: r[headers.indexOf("company_name")] || r[headers.indexOf("company")] || "", contact_group: r[headers.indexOf("contact_group")] || r[headers.indexOf("group")] || "", tags: (r[headers.indexOf("tags")] || "").split(";").map((s) => s.trim()).filter(Boolean), consent_status: r[headers.indexOf("consent_status")] || "unknown", custom_fields: {} })).filter((r) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email) && !seen.has(r.email) && (seen.add(r.email), true)); if (rowsToInsert.length) { const result = await db.from("email_contacts").insert(rowsToInsert); if (result.error) { setError("Some contacts could not be imported. Please check the CSV and try again."); return; } } await load(); message(`${rowsToInsert.length} unique valid contacts imported.`); };
+  const exportContacts = (rows = filteredContacts) => { const fields = ["first_name", "last_name", "email", "company_name", "contact_group", "tags", "consent_status"]; const csv = [fields.join(","), ...rows.map((c) => fields.map((f) => `"${String(f === "tags" ? c.tags.join(";") : (c as any)[f] || "").replace(/"/g, '""')}"`).join(","))].join("\r\n"); download("ahbee-contacts.csv", csv, "text/csv;charset=utf-8"); };
+  const archive = async (campaign: Campaign) => { const status = campaign.status === "archived" ? "draft" : "archived"; const result = await db.from("email_campaigns").update({ status, updated_at: new Date().toISOString() }).eq("id", campaign.id).eq("user_id", user?.id); if (result.error) fail(new Error("Could not update campaign status.")); else await load(); };
+  const deleteCampaign = async (campaign: Campaign) => { if (!window.confirm(`Delete “${campaign.name}”? This cannot be undone.`)) return; const result = await db.from("email_campaigns").delete().eq("id", campaign.id).eq("user_id", user?.id); if (result.error) fail(new Error("Could not delete campaign.")); else { if (editingId === campaign.id) resetDraft(); await load(); } };
+  const recipientAddresses = [...new Set(selectedContacts.map((c) => c.email.trim().toLowerCase()))].slice(0, 200).join(", ");
+  const openMail = (provider: "gmail" | "outlook") => { const url = provider === "gmail" ? `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(plainText(draft.content))}` : `https://outlook.live.com/mail/0/deeplink/compose?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(plainText(draft.content))}`; window.open(url, "_blank", "noopener,noreferrer"); };
 
-  const generateContent = async () => {
-    if (!form.name.trim()) return;
-    setGeneratingContent(true);
-    setError(null);
-    try {
-      // Stream the email body into the editor as it is written.
-      setForm((prev) => ({ ...prev, content: "" }));
-      let streamed = "";
-      const response = await callAIStream(
-        [
-          {
-            role: "system",
-            content: "You are an expert email marketer. Write engaging email content.",
-          },
-          {
-            role: "user",
-            content: `Write a ${form.campaignType} email campaign called "${form.name}". Tone: ${form.tone}. Include a greeting, body content, call to action, and signature. Make it engaging and professional.`,
-          },
-        ],
-        {
-          temperature: 0.7,
-          max_tokens: 1500,
-          onChunk: (chunk) => {
-            streamed += chunk;
-            const snapshot = streamed;
-            setForm((prev) => ({ ...prev, content: snapshot }));
-          },
-        }
-      );
-      setForm((prev) => ({ ...prev, content: response }));
-    } catch (err: any) {
-      setError(aiErrorMessage(err, "Email content generation"));
-    } finally {
-      setGeneratingContent(false);
-    }
-  };
+  return <main className="mx-auto w-full min-w-0 max-w-7xl space-y-6 px-3 pb-10 sm:px-5">
+    <header className="flex flex-col gap-4 rounded-[28px] bg-primary p-5 text-primary-foreground sm:flex-row sm:items-center sm:justify-between sm:p-7"><div className="flex gap-3"><span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary-foreground/15"><Mail className="size-6" /></span><div><p className="text-xs font-bold uppercase tracking-[.17em] text-primary-foreground/75">Ahbee AI Studio</p><h1 className="mt-1 text-2xl font-bold sm:text-3xl">AI Email Campaign Studio</h1><p className="mt-1 max-w-2xl text-sm text-primary-foreground/85">Create, personalize, organize, preview and export professional campaigns. Ahbee AI does not send email.</p></div></div><Button className="w-full bg-primary-foreground text-primary hover:bg-primary-foreground/90 sm:w-auto" onClick={() => startCampaign()}><Plus className="mr-2 size-4" />Create campaign</Button></header>
+    {error && <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}<button aria-label="Dismiss" onClick={() => setError("")}><X className="size-4" /></button></div>}{notice && <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-200">{notice}</p>}
+    <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">{[["Total campaigns", statusCounts.total, Mail], ["Drafts", statusCounts.draft, FileText], ["Completed / exported", statusCounts.completed, Check], ["Saved templates", templates.length, LayoutTemplate], ["Saved contacts", contacts.length, Users]].map(([label, value, Icon]: any) => <Card key={label} className="border-border bg-card text-card-foreground"><CardContent className="flex min-w-0 items-center gap-3 p-4"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Icon className="size-5" /></span><div className="min-w-0"><p className="truncate text-xs text-muted-foreground">{label}</p><p className="text-xl font-bold">{value}</p></div></CardContent></Card>)}</section>
+    <nav className="flex flex-wrap gap-2 rounded-2xl border border-border bg-card p-2">{([["campaigns", "Campaigns", Mail], ["contacts", "Contacts", Users], ["templates", "Templates", LayoutTemplate]] as const).map(([key, label, Icon]) => <Button key={key} variant={tab === key ? "default" : "ghost"} className="flex-1 sm:flex-none" onClick={() => { setTab(key); setShowEditor(false); setShowContacts(false); }}><Icon className="mr-2 size-4" />{label}</Button>)}</nav>
 
-  const resetForm = () => {
-    setForm(emptyForm);
-    setEditingId(null);
-    setDraftMode(true);
-  };
+    {tab === "campaigns" && !showEditor && <section className="space-y-4"><div className="flex flex-col gap-3 sm:flex-row"><Input aria-label="Search campaigns" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search your campaigns" className="sm:max-w-sm" /><p className="self-center text-sm text-muted-foreground">Recently edited campaigns</p></div>{loading ? <Card><CardContent className="p-8 text-center text-muted-foreground">Loading your private studio…</CardContent></Card> : filteredCampaigns.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{filteredCampaigns.map((c) => <Card key={c.id} className="min-w-0 border-border bg-card text-card-foreground"><CardHeader className="space-y-2"><div className="flex items-start justify-between gap-2"><CardTitle className="break-words text-base">{c.name}</CardTitle><Badge variant={c.status === "exported" ? "default" : c.status === "archived" ? "outline" : "secondary"}>{c.status.replaceAll("_", " ")}</Badge></div><CardDescription className="line-clamp-2">{c.subject_line || "No subject line yet"}</CardDescription><p className="text-xs text-muted-foreground">Edited {new Date(c.updated_at).toLocaleDateString()}</p></CardHeader><CardContent className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => startCampaign(c)}><FileText className="mr-1 size-3.5" />Edit</Button><Button size="sm" variant="outline" onClick={() => startCampaign(c, true)}><Copy className="mr-1 size-3.5" />Duplicate</Button><Button size="sm" variant="outline" onClick={() => { startCampaign(c); setTimeout(() => document.getElementById("campaign-preview")?.scrollIntoView({ behavior: "smooth" }), 50); }}><Eye className="mr-1 size-3.5" />Preview</Button><Button size="sm" variant="outline" onClick={() => void archive(c)}><Archive className="mr-1 size-3.5" />{c.status === "archived" ? "Restore" : "Archive"}</Button><Button size="sm" variant="destructive" onClick={() => void deleteCampaign(c)}><Trash2 className="size-3.5" /></Button></CardContent></Card>)}</div> : <Card className="border-dashed"><CardContent className="grid justify-items-center gap-3 p-10 text-center"><span className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary"><Mail className="size-7" /></span><h2 className="text-lg font-semibold">Start with a campaign draft</h2><p className="max-w-md text-sm text-muted-foreground">Use Ahbee AI to shape your message, then edit and export it for your preferred email service.</p><Button onClick={() => startCampaign()}><Plus className="mr-2 size-4" />Create campaign</Button></CardContent></Card>}</section>}
 
-  const saveCampaign = async () => {
-    if (!user || !form.name.trim()) return;
-    setSaving(true);
-    setError(null);
+    {tab === "campaigns" && showEditor && <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,.85fr)]"><section className="min-w-0 space-y-4"><Card className="border-border bg-card text-card-foreground"><CardHeader><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle>{editingId ? "Edit campaign" : "New campaign"}</CardTitle><CardDescription>Drafts auto-save after a short pause. Edit and export; never sent from Ahbee AI.</CardDescription></div><div className="flex gap-2"><Button variant="outline" onClick={() => void saveCampaign()} disabled={busy || !draft.name.trim()}>{busy ? "Saving…" : "Save draft"}</Button><Button variant="ghost" onClick={resetDraft}>Close</Button></div></div></CardHeader><CardContent className="space-y-4"><div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="campaign-name">Campaign name</Label><Input id="campaign-name" value={draft.name} onChange={(e) => setField("name", e.target.value)} placeholder="Spring product announcement" /></div><div className="space-y-2"><Label>Status</Label><Select value={draft.status} onValueChange={(v) => setField("status", v as Status)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{(["draft", "in_progress", "ready_to_export", "exported", "archived"] as Status[]).map((s) => <SelectItem key={s} value={s}>{s.replaceAll("_", " ")}</SelectItem>)}</SelectContent></Select></div></div><div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="brand">Business / brand</Label><Input id="brand" value={draft.brand} onChange={(e) => setField("brand", e.target.value)} /></div><div className="space-y-2"><Label htmlFor="campaign-objective">Campaign objective</Label><Input id="campaign-objective" value={draft.objective} onChange={(e) => setField("objective", e.target.value)} placeholder="Introduce a service, invite, inform…" /></div></div><div className="space-y-2"><Label htmlFor="service">Product or service description</Label><Textarea id="service" rows={2} value={draft.service} onChange={(e) => setField("service", e.target.value)} /></div><div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="audience">Target audience</Label><Input id="audience" value={draft.audience} onChange={(e) => setField("audience", e.target.value)} /></div><div className="space-y-2"><Label htmlFor="selling-points">Key selling points</Label><Input id="selling-points" value={draft.sellingPoints} onChange={(e) => setField("sellingPoints", e.target.value)} /></div></div><div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="offer">Special offer</Label><Input id="offer" value={draft.offer} onChange={(e) => setField("offer", e.target.value)} /></div><div className="space-y-2"><Label htmlFor="cta">Call to action</Label><Input id="cta" value={draft.cta} onChange={(e) => setField("cta", e.target.value)} placeholder="Book a consultation" /></div></div><div className="grid grid-cols-2 gap-3 sm:grid-cols-4"><div className="space-y-2"><Label>Language</Label><Input value={draft.language} onChange={(e) => setField("language", e.target.value)} /></div><div className="space-y-2"><Label>Length</Label><Select value={draft.length} onValueChange={(v) => setField("length", v)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["short", "medium", "long"].map((x) => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent></Select></div><div className="col-span-2 space-y-2"><Label>Writing tone</Label><Select value={draft.tone} onValueChange={(v) => setField("tone", v)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{tones.map((x) => <SelectItem key={x} value={x}>{x[0].toUpperCase() + x.slice(1)}</SelectItem>)}</SelectContent></Select></div></div><div className="flex flex-wrap gap-2"><Button onClick={() => void generate()} disabled={generating}>{generating ? <span className="animate-pulse">Ahbee AI is drafting…</span> : <><Sparkles className="mr-2 size-4" />Generate campaign</>}</Button><Button variant="outline" onClick={() => void generate("subject")} disabled={generating}><WandSparkles className="mr-2 size-4" />Subject ideas</Button><Button variant="outline" onClick={() => void generate("campaign", "Shorten the current email while preserving key facts and CTA.")} disabled={generating}>Shorten</Button><Button variant="outline" onClick={() => void generate("campaign", "Expand the current email with useful detail, preserving facts and CTA.")} disabled={generating}>Expand</Button><Button variant="outline" onClick={() => void generate("campaign", "Improve clarity, grammar, flow and persuasiveness without inventing claims.")} disabled={generating}>Improve</Button></div><div className="space-y-2"><Label htmlFor="subject">Subject line</Label><div className="flex gap-2"><Input id="subject" value={draft.subject} onChange={(e) => setField("subject", e.target.value)} placeholder="Subject line" /><Button aria-label="Generate subject line" variant="outline" onClick={() => void generate("subject")}><Sparkles className="size-4" /></Button></div><p className="text-xs text-muted-foreground">{draft.subject.length} characters. Clear, specific wording is easier to scan; no performance is guaranteed.</p></div><div className="space-y-2"><Label htmlFor="preview-text">Preview text</Label><Input id="preview-text" value={draft.preview} onChange={(e) => setField("preview", e.target.value)} /></div><div className="space-y-2"><Label>Email content</Label><div className="flex flex-wrap gap-1 rounded-t-xl border border-border bg-muted/50 p-2">{[[Bold, "bold"], [Italic, "italic"], [Underline, "underline"], [List, "insertUnorderedList"], [ListOrdered, "insertOrderedList"], [AlignLeft, "justifyLeft"], [AlignCenter, "justifyCenter"], [AlignRight, "justifyRight"], [Undo2, "undo"], [Redo2, "redo"]].map(([Icon, cmd]: any) => <Button key={cmd} type="button" size="icon" variant="ghost" className="size-8" aria-label={cmd} onClick={() => format(cmd)}><Icon className="size-4" /></Button>)}<Button type="button" size="sm" variant="ghost" onClick={addLink}><Link2 className="mr-1 size-4" />Link</Button><Button type="button" size="sm" variant="ghost" onClick={addButton}>CTA button</Button><Button type="button" size="icon" variant="ghost" className="size-8" aria-label="Add image" onClick={() => imageRef.current?.click()}><ImagePlus className="size-4" /></Button><Button type="button" size="icon" variant="ghost" className="size-8" aria-label="Add divider" onClick={() => format("insertHTML", "<hr />")}><Minus className="size-4" /></Button><input ref={imageRef} type="file" className="hidden" accept="image/png,image/jpeg,image/webp" onChange={(e) => insertImage(e.target.files?.[0])} /></div><div ref={editorRef} contentEditable suppressContentEditableWarning role="textbox" aria-label="Email body editor" aria-multiline="true" onInput={(e) => setField("content", sanitizeEmailHtml(e.currentTarget.innerHTML))} className="min-h-64 rounded-b-xl border border-t-0 border-border bg-background p-4 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring [&_a]:text-primary [&_h1]:text-2xl [&_h2]:text-xl [&_img]:max-w-full [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6" />{!draft.content && <p className="-mt-[15rem] pointer-events-none px-4 text-sm text-muted-foreground">Write here or generate a campaign with Ahbee AI…</p>}</div><div className="space-y-2"><Label htmlFor="notes">Internal notes / reminder</Label><Textarea id="notes" rows={2} value={draft.notes} onChange={(e) => setField("notes", e.target.value)} placeholder="Private planning notes. Never included in exports." /></div><div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="planned-date">Planned campaign date</Label><Input id="planned-date" type="date" value={draft.plannedDate} onChange={(e) => setField("plannedDate", e.target.value)} /></div><div className="space-y-2"><Label htmlFor="reminder">Internal reminder</Label><Input id="reminder" value={draft.reminder} onChange={(e) => setField("reminder", e.target.value)} placeholder="Review offer with the team" /></div></div><Button variant="outline" onClick={() => setShowContacts((v) => !v)}><Users className="mr-2 size-4" />Recipients ({selectedContacts.length}/200)</Button>{showContacts && <div className="max-h-64 space-y-2 overflow-y-auto rounded-xl border border-border p-3">{contacts.map((c) => <label key={c.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.contactIds.includes(c.id)} disabled={!draft.contactIds.includes(c.id) && draft.contactIds.length >= 200} onChange={(e) => setField("contactIds", e.target.checked ? [...draft.contactIds, c.id].slice(0, 200) : draft.contactIds.filter((id) => id !== c.id))} />{c.first_name} {c.last_name} · {c.email} <span className="text-muted-foreground">({c.consent_status})</span></label>)}</div>}</CardContent></Card>
+      <Card className="border-border bg-card text-card-foreground"><CardHeader><CardTitle>Email sequences</CardTitle><CardDescription>Planning recommendations only. Nothing is scheduled or sent.</CardDescription></CardHeader><CardContent className="space-y-3"><div className="grid grid-cols-2 gap-3"><div className="space-y-1"><Label>Emails</Label><Input type="number" min="2" max="10" value={sequenceCount} onChange={(e) => setSequenceCount(e.target.value)} /></div><div className="space-y-1"><Label>Interval in days</Label><Input type="number" min="1" max="60" value={sequenceInterval} onChange={(e) => setSequenceInterval(e.target.value)} /></div></div><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => void generate("sequence")} disabled={generating}><Sparkles className="mr-2 size-4" />Generate sequence</Button>{draft.sequence.length > 0 && <Button variant="outline" onClick={() => download(`${draft.name || "sequence"}-sequence.json`, JSON.stringify(draft.sequence, null, 2), "application/json")}>Export sequence</Button>}</div>{draft.sequence.map((email, i) => <article key={`${i}-${email.day}`} className="rounded-xl border border-border p-3"><p className="text-xs font-semibold text-primary">Email {i + 1} · Proposed day {email.day}</p><p className="mt-1 font-medium">{email.subject}</p><p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{plainText(email.content)}</p></article>)}</CardContent></Card>
+      <Card className="border-border bg-card text-card-foreground"><CardHeader><CardTitle>Send &amp; Export</CardTitle><CardDescription>Create your email campaign with Ahbee AI and export it for delivery through your preferred email service.</CardDescription></CardHeader><CardContent className="space-y-3"><div className="grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => void copy(draft.subject, "Subject")}>Copy Subject</Button><Button variant="outline" onClick={() => void copy(plainText(draft.content), "Email content")}>Copy Email Content</Button><Button variant="outline" onClick={() => void copy(recipientAddresses, "Recipient addresses")} disabled={!recipientAddresses}>Copy All Recipient Addresses</Button><Button variant="outline" onClick={() => exportHtml()}>Download HTML</Button><Button variant="outline" onClick={() => textExport()}>Download plain text</Button><Button variant="outline" onClick={exportEml}>Download EML draft</Button><Button variant="outline" onClick={() => openMail("gmail")}>Open Gmail <ExternalLink className="ml-1 size-3" /></Button><Button variant="outline" onClick={() => openMail("outlook")}>Open Outlook <ExternalLink className="ml-1 size-3" /></Button><Button variant="outline" onClick={() => void copy(campaignAll(), "Complete campaign")}>Copy complete campaign</Button><Button variant="outline" onClick={exportPersonalized} disabled={!selectedContacts.length}>Export personalized CSV</Button></div><p className="text-xs leading-relaxed text-muted-foreground">Recipient addresses are unique and limited to 200. Copy them, then paste them into the BCC field of your preferred email application. Do not paste a large list into a public recipient field. Respect your provider’s sending limits, recipient consent and unsubscribe requests. Ahbee AI does not send, schedule, or confirm delivery of these emails.</p></CardContent></Card></section>
+      <aside className="min-w-0 space-y-4"><Card id="campaign-preview" className="overflow-hidden border-border bg-card text-card-foreground"><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><div><CardTitle>Inbox preview</CardTitle><CardDescription>Safe preview; scripts are removed from email content.</CardDescription></div><Select value={previewMode} onValueChange={(v: any) => setPreviewMode(v)}><SelectTrigger className="w-32"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="desktop">Desktop</SelectItem><SelectItem value="tablet">Tablet</SelectItem><SelectItem value="mobile">Mobile</SelectItem></SelectContent></Select></div></CardHeader><CardContent><div className={`mx-auto overflow-hidden rounded-xl border border-border bg-background text-foreground transition-[width] ${previewMode === "mobile" ? "w-[320px] max-w-full" : previewMode === "tablet" ? "w-[560px] max-w-full" : "w-full"}`}><div className="border-b border-border p-4"><p className="text-xs text-muted-foreground">From: {draft.brand || "Your business"}</p><p className="mt-2 font-semibold">{replaceFields(draft.subject || "Your subject line", previewContact, draft.service)}</p><p className="mt-1 text-xs text-muted-foreground">{replaceFields(draft.preview || "Preview text appears here", previewContact, draft.service)}</p>{selectedContacts.length > 0 && <Select value={previewContact?.id || ""} onValueChange={setPreviewContactId}><SelectTrigger className="mt-3 h-8"><SelectValue placeholder="Personalized contact preview" /></SelectTrigger><SelectContent>{selectedContacts.map((c) => <SelectItem key={c.id} value={c.id}>{c.first_name} {c.last_name} · {c.email}</SelectItem>)}</SelectContent></Select>}</div><div className="min-h-44 p-4 text-sm leading-7" dangerouslySetInnerHTML={{ __html: replaceFields(sanitizeEmailHtml(draft.content || "<p>Your email content preview will appear here.</p>"), previewContact, draft.service) }} /></div></CardContent></Card><Card className="border-border bg-card text-card-foreground"><CardHeader><CardTitle>Template library</CardTitle><CardDescription>Choose a starter; customize and save your own version.</CardDescription></CardHeader><CardContent className="space-y-2">{templateSeeds.map((t) => <button key={t.category} onClick={() => useTemplate(t)} className="flex w-full items-center justify-between gap-2 rounded-xl border border-border p-3 text-left text-sm hover:bg-muted"><span>{t.name}</span><ChevronDown className="size-4 text-muted-foreground" /></button>)}{templates.map((t) => <button key={t.id} onClick={() => useTemplate(t)} className="flex w-full items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3 text-left text-sm"><span>{t.name}</span><Badge variant="secondary">Saved</Badge></button>)}<Button variant="outline" className="w-full" onClick={() => void saveTemplate()} disabled={!draft.name.trim() || !draft.content}><Plus className="mr-2 size-4" />Save current campaign as template</Button></CardContent></Card></aside></div>}
 
-    const campaignData = {
-      user_id: user.id,
-      name: form.name,
-      subject_line: form.subjectLine || null,
-      content: form.content || null,
-      status: draftMode ? "draft" : "ready",
-    };
+    {tab === "contacts" && <section className="space-y-4"><Card className="border-border bg-card text-card-foreground"><CardHeader><CardTitle>Private contact library</CardTitle><CardDescription>Contacts are isolated to your account and are never emailed by Ahbee AI. Only add recipients with appropriate consent.</CardDescription></CardHeader><CardContent className="space-y-4"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{([["first_name", "First name"], ["last_name", "Last name"], ["email", "Email address"], ["company_name", "Company"]] as const).map(([key, label]) => <div key={key} className="space-y-1"><Label htmlFor={`contact-${key}`}>{label}</Label><Input id={`contact-${key}`} type={key === "email" ? "email" : "text"} value={formContact[key]} onChange={(e) => setFormContact({ ...formContact, [key]: e.target.value })} /></div>)}</div><div className="grid gap-3 sm:grid-cols-3"><div className="space-y-1"><Label>Group</Label><Input value={formContact.contact_group} onChange={(e) => setFormContact({ ...formContact, contact_group: e.target.value })} /></div><div className="space-y-1"><Label>Tags (comma separated)</Label><Input value={formContact.tags} onChange={(e) => setFormContact({ ...formContact, tags: e.target.value })} /></div><div className="space-y-1"><Label>Recipient consent</Label><Select value={formContact.consent_status} onValueChange={(v) => setFormContact({ ...formContact, consent_status: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["unknown", "consented", "not_consented", "unsubscribed"].map((x) => <SelectItem key={x} value={x}>{x.replaceAll("_", " ")}</SelectItem>)}</SelectContent></Select></div></div><div className="flex flex-wrap gap-2"><Button onClick={() => void addContact()}><Plus className="mr-2 size-4" />Add contact</Button><Button variant="outline" onClick={() => csvRef.current?.click()}>Import CSV</Button><input ref={csvRef} type="file" className="hidden" accept=".csv,text/csv" onChange={(e) => void importContacts(e.target.files?.[0])} /><Button variant="outline" onClick={() => exportContacts()}>Export contacts as CSV</Button><span className="self-center text-xs text-muted-foreground">CSV columns: first_name, last_name, email, company_name, contact_group, tags, consent_status.</span></div></CardContent></Card><div className="flex flex-col gap-3 sm:flex-row"><Input aria-label="Search contacts" placeholder="Search contacts" value={contactSearch} onChange={(e) => setContactSearch(e.target.value)} className="sm:max-w-sm" /><Select value={contactGroupFilter} onValueChange={setContactGroupFilter}><SelectTrigger className="sm:w-48"><SelectValue placeholder="Filter by group" /></SelectTrigger><SelectContent><SelectItem value="all">All groups</SelectItem>{[...new Set(contacts.map((c) => c.contact_group).filter(Boolean))].map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}</SelectContent></Select></div><div className="grid gap-3 sm:hidden">{filteredContacts.map((c) => <Card key={c.id}><CardContent className="space-y-2 p-4"><p className="font-semibold">{c.first_name} {c.last_name}</p><p className="break-all text-sm">{c.email}</p><p className="text-xs text-muted-foreground">{c.company_name} · {c.contact_group || "No group"}</p><div className="flex items-center justify-between"><Badge variant="outline">{c.consent_status}</Badge><Button size="sm" variant="destructive" onClick={async () => { await db.from("email_contacts").delete().eq("id", c.id).eq("user_id", user?.id); await load(); }}>Remove</Button></div></CardContent></Card>)}</div><div className="hidden overflow-x-auto rounded-2xl border border-border sm:block"><table className="w-full min-w-[700px] text-left text-sm"><thead className="bg-muted/60"><tr>{["Name", "Email", "Company", "Group / tags", "Consent", ""].map((h) => <th key={h} className="p-3 font-semibold">{h}</th>)}</tr></thead><tbody>{filteredContacts.map((c) => <tr key={c.id} className="border-t border-border"><td className="p-3">{c.first_name} {c.last_name}</td><td className="p-3">{c.email}</td><td className="p-3">{c.company_name || "—"}</td><td className="p-3">{c.contact_group} {c.tags.length ? `· ${c.tags.join(", ")}` : ""}</td><td className="p-3"><Badge variant="outline">{c.consent_status}</Badge></td><td className="p-3"><Button size="sm" variant="destructive" onClick={async () => { await db.from("email_contacts").delete().eq("id", c.id).eq("user_id", user?.id); await load(); }}>Remove</Button></td></tr>)}</tbody></table>{!filteredContacts.length && <p className="p-8 text-center text-sm text-muted-foreground">No contacts match.</p>}</div></section>}
 
-    let saveError: any = null;
-    if (editingId) {
-      const res = await supabase
-        .from("email_campaigns")
-        .update({ ...campaignData, updated_at: new Date().toISOString() })
-        .eq("id", editingId);
-      saveError = res.error;
-    } else {
-      const res = await supabase.from("email_campaigns").insert(campaignData);
-      saveError = res.error;
-    }
-
-    setSaving(false);
-    if (saveError) {
-      setError(`Could not save campaign: ${saveError.message}`);
-      return;
-    }
-
-    setSavedFlash(true);
-    setTimeout(() => setSavedFlash(false), 2000);
-    resetForm();
-    loadCampaigns();
-  };
-
-  const startEdit = (campaign: any) => {
-    setEditingId(campaign.id);
-    setForm({
-      name: campaign.name || "",
-      subjectLine: campaign.subject_line || "",
-      content: campaign.content || "",
-      campaignType: "promotional",
-      tone: "professional",
-    });
-    setDraftMode(campaign.status !== "ready");
-    setError(null);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  const deleteCampaign = async (id: string) => {
-    if (!window.confirm("Are you sure you want to delete this campaign?")) return;
-    await supabase.from("email_campaigns").delete().eq("id", id);
-    if (editingId === id) resetForm();
-    loadCampaigns();
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Email Marketing</h1>
-          <p className="text-muted-foreground">
-            Create and manage email campaigns with AI assistance
-          </p>
-        </div>
-        <Button
-          onClick={() => {
-            resetForm();
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
-        >
-          <Plus className="w-4 h-4 mr-2" />
-          New Campaign
-        </Button>
-      </div>
-
-      {error && (
-        <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
-          <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
-          <p className="text-destructive">{error}</p>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Campaign builder */}
-        <div className="lg:col-span-5">
-          <Card>
-            <CardHeader>
-              <CardTitle>{editingId ? "Edit Campaign" : "Campaign Builder"}</CardTitle>
-              <CardDescription>
-                Create email campaigns with AI-generated content
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              <div className="space-y-2">
-                <Label>Campaign Name</Label>
-                <Input
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="e.g. Summer Sale 2024"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label>Campaign Type</Label>
-                  <Select
-                    value={form.campaignType}
-                    onValueChange={(v) => setForm({ ...form, campaignType: v })}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {campaignTypes.map((t) => (
-                        <SelectItem key={t.value} value={t.value}>
-                          {t.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label>Tone</Label>
-                  <Select
-                    value={form.tone}
-                    onValueChange={(v) => setForm({ ...form, tone: v })}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select tone" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {tones.map((t) => (
-                        <SelectItem key={t.value} value={t.value}>
-                          {t.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Subject Line</Label>
-                <div className="flex gap-2">
-                  <Input
-                    value={form.subjectLine}
-                    onChange={(e) => setForm({ ...form, subjectLine: e.target.value })}
-                    placeholder="Enter subject line..."
-                    className="flex-1"
-                  />
-                  <Button
-                    onClick={generateSubjectLine}
-                    disabled={generatingSubject || !form.name.trim()}
-                    size="sm"
-                    variant="outline"
-                  >
-                    {generatingSubject ? (
-                      <Loader2 className="w-3 h-3 mr-1 animate-spin" />
-                    ) : (
-                      <Sparkles className="w-3 h-3 mr-1" />
-                    )}
-                    AI
-                  </Button>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Email Content</Label>
-                <Button
-                  onClick={generateContent}
-                  disabled={generatingContent || !form.name.trim()}
-                  className="w-full"
-                  variant="outline"
-                >
-                  {generatingContent ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Generating...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-4 h-4 mr-2" /> Generate AI Content
-                    </>
-                  )}
-                </Button>
-                <Textarea
-                  value={form.content}
-                  onChange={(e) => setForm({ ...form, content: e.target.value })}
-                  placeholder="Write your email content..."
-                  className="min-h-[200px]"
-                />
-              </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="draft-mode"
-                  checked={draftMode}
-                  onChange={(e) => setDraftMode(e.target.checked)}
-                  className="accent-orange-500"
-                />
-                <Label htmlFor="draft-mode">Save as draft</Label>
-              </div>
-
-              <p className="text-xs text-muted-foreground">
-                Email campaigns can be drafted and saved here. Sending campaigns is not available.
-              </p>
-
-              <div className="flex gap-2">
-                <Button
-                  onClick={saveCampaign}
-                  disabled={saving || !form.name.trim()}
-                  className="flex-1 py-3"
-                >
-                  {saving ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Saving...
-                    </>
-                  ) : savedFlash ? (
-                    <>
-                      <Check className="w-4 h-4 mr-2 text-green-400" /> Saved
-                    </>
-                  ) : editingId ? (
-                    "Update Campaign"
-                  ) : (
-                    "Save Campaign"
-                  )}
-                </Button>
-                {editingId && (
-                  <Button variant="outline" onClick={resetForm} disabled={saving}>
-                    Cancel
-                  </Button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Campaign list */}
-        <div className="lg:col-span-7">
-          <Card>
-            <CardHeader>
-              <CardTitle>Campaigns</CardTitle>
-              <CardDescription>{campaigns.length} campaign(s)</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {loading ? (
-                <div className="flex items-center justify-center py-10">
-                  <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Campaign</TableHead>
-                        <TableHead className="text-center">Status</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {campaigns.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={3} className="text-center py-8 text-muted-foreground">
-                            No campaigns yet. Create your first one with the builder.
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        campaigns.map((campaign) => (
-                          <TableRow key={campaign.id}>
-                            <TableCell>
-                              <div className="font-medium">{campaign.name}</div>
-                              {campaign.subject_line && (
-                                <div className="text-xs text-muted-foreground">
-                                  "{campaign.subject_line}"
-                                </div>
-                              )}
-                            </TableCell>
-                            <TableCell className="text-center">
-                              <Badge
-                                variant={
-                                  campaign.status === "draft"
-                                    ? "secondary"
-                                    : campaign.status === "ready"
-                                      ? "default"
-                                      : "outline"
-                                }
-                              >
-                                {campaign.status}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <div className="flex justify-end gap-1">
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => startEdit(campaign)}
-                                >
-                                  <Edit2 className="w-3 h-3 mr-1" />
-                                  Edit
-                                </Button>
-                                <Button
-                                  variant="destructive"
-                                  size="sm"
-                                  onClick={() => deleteCampaign(campaign.id)}
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </Button>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-            </CardContent>
-            <CardFooter>
-              <p className="text-xs text-muted-foreground">
-                Campaigns are saved in your account and are not sent from Ahbee AI.
-              </p>
-            </CardFooter>
-          </Card>
-        </div>
-      </div>
-    </div>
-  );
+    {tab === "templates" && <section className="space-y-4"><div><h2 className="text-xl font-bold">Professional templates</h2><p className="text-sm text-muted-foreground">Editable starting points across common campaign types. Customize before exporting.</p></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{templateSeeds.map((t) => <Card key={t.category} className="border-border bg-card text-card-foreground"><CardHeader><CardTitle className="text-base">{t.name}</CardTitle><CardDescription>{t.category.replaceAll("-", " ")}</CardDescription></CardHeader><CardContent className="flex gap-2"><Button size="sm" onClick={() => useTemplate(t)}>Customize</Button><Button size="sm" variant="outline" onClick={() => { setDraft({ ...emptyDraft(), name: t.name, subject: t.subject, preview: t.preview, content: t.content }); void db.from("email_campaign_templates").insert({ user_id: user?.id, name: t.name, category: t.category, subject_line: t.subject, preview_text: t.preview, content: t.content }).then(load); }}>Save template</Button></CardContent></Card>)}{templates.map((t) => <Card key={t.id} className="border-primary/30 bg-primary/5"><CardHeader><CardTitle className="text-base">{t.name}</CardTitle><CardDescription>Saved template · {t.category}</CardDescription></CardHeader><CardContent className="flex gap-2"><Button size="sm" onClick={() => useTemplate(t)}>Customize</Button><Button size="sm" variant="destructive" onClick={async () => { await db.from("email_campaign_templates").delete().eq("id", t.id).eq("user_id", user?.id); await load(); }}>Delete</Button></CardContent></Card>)}</div></section>}
+    <footer className="rounded-xl border border-border bg-muted/40 p-4 text-sm text-muted-foreground">Create your email campaign with Ahbee AI and export it for delivery through your preferred email service. Remember recipient consent, unsubscribe requests and your chosen provider’s sending limits.</footer>
+  </main>;
 }
