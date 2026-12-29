@@ -1,6 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { signIn } from "./fixtures/test-user";
 
+test.use({ trace: "off", screenshot: "off" });
+
 async function openChat(page: import("@playwright/test").Page) {
   await signIn(page);
   await page.goto("/chat");
@@ -39,7 +41,7 @@ async function measureChatWidths(page: import("@playwright/test").Page) {
 
 test.describe("Chatroom lifecycle and responsive layout", () => {
   test("keeps a channel, draft, and scrollable layout stable across refresh and focus for 60 seconds", async ({ page }) => {
-      test.setTimeout(120_000);
+    test.setTimeout(120_000);
     await page.setViewportSize({ width: 390, height: 844 });
     await openChat(page);
     const channel = page.locator("div.cursor-pointer.rounded-xl").first();
@@ -58,7 +60,7 @@ test.describe("Chatroom lifecycle and responsive layout", () => {
   });
 
   test("keeps a direct message, draft, and viewport width stable across background refreshes", async ({ page }) => {
-      test.setTimeout(120_000);
+    test.setTimeout(120_000);
     await page.setViewportSize({ width: 390, height: 844 });
     await openChat(page);
     await page.getByRole("button", { name: "Messages" }).click();
