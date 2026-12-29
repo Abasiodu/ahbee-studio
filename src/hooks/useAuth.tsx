@@ -5,6 +5,13 @@ import { useToast } from "@/components/ui/use-toast";
 
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 
+function sameProfile(a: Profile | null, b: Profile | null) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keys = Object.keys(a) as (keyof Profile)[];
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.is(a[key], b[key]));
+}
+
 function useAuthState() {
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -17,6 +24,9 @@ function useAuthState() {
   const authEventVersionRef = useRef(0);
   const profileRequestRef = useRef<{ userId: string; promise: Promise<void> } | null>(null);
   const loadedProfileUserRef = useRef<string | null>(null);
+  const setStableUser = useCallback((next: { id: string; email: string } | null) => {
+    setUser((current) => current?.id === next?.id && current?.email === next?.email ? current : next);
+  }, []);
 
   const loadProfile = useCallback((userId: string, force = false) => {
     if (!force && loadedProfileUserRef.current === userId) return Promise.resolve();
@@ -36,7 +46,7 @@ function useAuthState() {
         .maybeSingle();
       if (!mountedRef.current || profileRequestRef.current?.promise !== promise) return;
       if (!error) {
-        setProfile(data);
+        setProfile((current) => sameProfile(current, data) ? current : data);
         loadedProfileUserRef.current = userId;
         setProfileReady(true);
       }
@@ -64,10 +74,10 @@ function useAuthState() {
       .then(({ data: { session } }) => {
         if (!mountedRef.current || authEventVersionRef.current !== authEventVersion) return;
         if (session?.user) {
-          setUser({ id: session.user.id, email: session.user.email! });
+          setStableUser({ id: session.user.id, email: session.user.email! });
           void loadProfile(session.user.id);
         } else {
-          setUser(null);
+          setStableUser(null);
           setProfile(null);
           setProfileReady(false);
           setProfileLoading(false);
@@ -83,12 +93,12 @@ function useAuthState() {
       authEventVersionRef.current += 1;
       if (event === "PASSWORD_RECOVERY") setIsRecovery(true);
       if (session?.user) {
-        setUser({ id: session.user.id, email: session.user.email! });
+        setStableUser({ id: session.user.id, email: session.user.email! });
         void loadProfile(session.user.id);
       } else {
         profileRequestRef.current = null;
         loadedProfileUserRef.current = null;
-        setUser(null);
+        setStableUser(null);
         setProfile(null);
         setProfileLoading(false);
         setProfileReady(false);
@@ -101,7 +111,7 @@ function useAuthState() {
       window.clearTimeout(safetyTimeout);
       authListener.subscription.unsubscribe();
     };
-  }, [loadProfile]);
+  }, [loadProfile, setStableUser]);
 
   const signUp = useCallback(async (email: string, password: string, fullName: string, referralCode?: string, countryName?: string) => {
     const [firstName, ...rest] = fullName.trim().split(/\s+/);
@@ -135,13 +145,13 @@ function useAuthState() {
       return { error };
     }
     if (data.user) {
-      setUser({ id: data.user.id, email: data.user.email || email });
+      setStableUser({ id: data.user.id, email: data.user.email || email });
       setIsRecovery(false);
       void loadProfile(data.user.id);
     }
     setLoading(false);
     return { error: null };
-  }, [loadProfile, toast]);
+  }, [loadProfile, setStableUser, toast]);
 
   const signInWithGoogle = useCallback(async () => {
     try {

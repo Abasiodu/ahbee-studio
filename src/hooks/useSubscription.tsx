@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { getBillingStatus } from "@/lib/billing";
 import {
@@ -26,7 +26,9 @@ export type SubscriptionState = {
   requiredPlanForFeature: (feature: FeatureKey) => PlanTier;
 };
 
-export function useSubscription(): SubscriptionState {
+const SubscriptionContext = createContext<SubscriptionState | null>(null);
+
+export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   const [plan, setPlan] = useState<PlanTier>("free");
   const [status, setStatus] = useState<string>("inactive");
@@ -113,17 +115,28 @@ export function useSubscription(): SubscriptionState {
     };
   }, [authLoading, userId, refresh]);
 
-  return {
+  const hasPlan = useCallback((minimum: PlanTier) => hasPlanAtLeast(plan, minimum), [plan]);
+  const hasFeatureForPlan = useCallback((feature: FeatureKey) => hasFeature(plan, feature), [plan]);
+  const loading = authLoading || (!!userId && loadedUserId !== userId);
+  const value = useMemo<SubscriptionState>(() => ({
     plan,
     status,
     isPremium,
     currentPeriodEnd,
     cancelAtPeriodEnd,
-    loading: authLoading || (!!userId && loadedUserId !== userId),
+    loading,
     error,
     refresh,
-    hasFeature: useCallback((feature: FeatureKey) => hasFeature(plan, feature), [plan]),
-    hasPlanAtLeast: useCallback((minimum: PlanTier) => hasPlanAtLeast(plan, minimum), [plan]),
+    hasFeature: hasFeatureForPlan,
+    hasPlanAtLeast: hasPlan,
     requiredPlanForFeature,
-  };
+  }), [plan, status, isPremium, currentPeriodEnd, cancelAtPeriodEnd, loading, error, refresh, hasFeatureForPlan, hasPlan]);
+
+  return <SubscriptionContext.Provider value={value}>{children}</SubscriptionContext.Provider>;
+}
+
+export function useSubscription(): SubscriptionState {
+  const subscription = useContext(SubscriptionContext);
+  if (!subscription) throw new Error("useSubscription must be used within SubscriptionProvider");
+  return subscription;
 }

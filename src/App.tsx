@@ -38,6 +38,7 @@ import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 import { FeatureGate } from "@/components/subscription/feature-gate";
+import { SubscriptionProvider } from "@/hooks/useSubscription";
 import type { FeatureKey } from "@/lib/plans";
 
 const queryClient = new QueryClient();
@@ -98,6 +99,7 @@ const App = () => (
       <Sonner />
       <PwaInstallPrompt />
       <AuthProvider>
+      <SubscriptionProvider>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <Routes>
           <Route path="/" element={<Index />} />
@@ -158,6 +160,7 @@ const App = () => (
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
+      </SubscriptionProvider>
       </AuthProvider>
     </TooltipProvider>
     </ThemeProvider>
