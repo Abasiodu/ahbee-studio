@@ -34,7 +34,7 @@ import AdminAffiliatesPage from "./pages/admin-affiliates";
 import TermsPage from "./pages/legal/terms";
 import PrivacyPolicyPage from "./pages/legal/privacy-policy";
 import RefundPolicyPage from "./pages/legal/refund-policy";
-import { useAuth } from "@/hooks/useAuth";
+import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 import { FeatureGate } from "@/components/subscription/feature-gate";
@@ -97,6 +97,7 @@ const App = () => (
       <Toaster />
       <Sonner />
       <PwaInstallPrompt />
+      <AuthProvider>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <Routes>
           <Route path="/" element={<Index />} />
@@ -157,6 +158,7 @@ const App = () => (
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
+      </AuthProvider>
     </TooltipProvider>
     </ThemeProvider>
   </QueryClientProvider>

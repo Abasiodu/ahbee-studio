@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { getBillingStatus } from "@/lib/billing";
 import {
@@ -27,55 +27,83 @@ export type SubscriptionState = {
 };
 
 export function useSubscription(): SubscriptionState {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [plan, setPlan] = useState<PlanTier>("free");
   const [status, setStatus] = useState<string>("inactive");
   const [isPremium, setIsPremium] = useState(false);
   const [currentPeriodEnd, setCurrentPeriodEnd] = useState<string | null>(null);
   const [cancelAtPeriodEnd, setCancelAtPeriodEnd] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const requestRef = useRef<{ userId: string; promise: Promise<void> } | null>(null);
+  const userId = user?.id ?? null;
 
-  const refresh = useCallback(async () => {
-    if (!user) {
+  const refresh = useCallback(() => {
+    if (!userId) {
       setPlan("free");
       setStatus("inactive");
       setIsPremium(false);
       setCurrentPeriodEnd(null);
       setCancelAtPeriodEnd(false);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      const s = await getBillingStatus();
-      // Server already resolves expired/inactive rows to Free; the client
-      // re-checks the period end so a stale response can never unlock premium.
-      // past_due keeps access until the paid period ends while payment is retried.
-      const statusLower = String(s.status || "").toLowerCase();
-      const active =
-        Boolean(s.isPremium) &&
-        (statusLower === "active" || statusLower === "past_due") &&
-        (!s.currentPeriodEnd || new Date(s.currentPeriodEnd).getTime() > Date.now());
-      setPlan(active ? normalizePlan(s.plan) : "free");
-      setStatus(s.status);
-      setIsPremium(active);
-      setCurrentPeriodEnd(s.currentPeriodEnd);
-      setCancelAtPeriodEnd(Boolean(s.cancelAtPeriodEnd));
+      setLoadedUserId(null);
       setError(null);
-    } catch (err: any) {
-      // Fail closed: unknown plan = Free, so premium features stay locked.
-      setPlan("free");
-      setIsPremium(false);
-      setError(err?.message || "Could not load your subscription.");
-    } finally {
-      setLoading(false);
+      requestRef.current = null;
+      return Promise.resolve();
     }
-  }, [user]);
+    if (requestRef.current?.userId === userId) return requestRef.current.promise;
+
+    const promise = (async () => {
+      try {
+        const s = await getBillingStatus();
+        if (requestRef.current?.promise !== promise) return;
+        const statusLower = String(s.status || "").toLowerCase();
+        const active =
+          Boolean(s.isPremium) &&
+          (statusLower === "active" || statusLower === "past_due") &&
+          (!s.currentPeriodEnd || new Date(s.currentPeriodEnd).getTime() > Date.now());
+        setPlan(active ? normalizePlan(s.plan) : "free");
+        setStatus(s.status || "inactive");
+        setIsPremium(active);
+        setCurrentPeriodEnd(s.currentPeriodEnd || null);
+        setCancelAtPeriodEnd(Boolean(s.cancelAtPeriodEnd));
+        setLoadedUserId(userId);
+        setError(null);
+      } catch (err: any) {
+        if (requestRef.current?.promise !== promise) return;
+        setPlan("free");
+        setStatus("inactive");
+        setIsPremium(false);
+        setCurrentPeriodEnd(null);
+        setCancelAtPeriodEnd(false);
+        setLoadedUserId(userId);
+        setError(err?.message || "Could not load your subscription.");
+      } finally {
+        if (requestRef.current?.promise === promise) requestRef.current = null;
+      }
+    })();
+    requestRef.current = { userId, promise };
+    return promise;
+  }, [userId]);
 
   useEffect(() => {
-    void refresh();
-    if (!user) return;
+    if (authLoading) return;
+    if (!userId) {
+      void refresh();
+      return;
+    }
+    if (loadedUserId !== userId) {
+      setPlan("free");
+      setStatus("inactive");
+      setIsPremium(false);
+      setCurrentPeriodEnd(null);
+      setCancelAtPeriodEnd(false);
+      setError(null);
+      void refresh();
+    }
+  }, [authLoading, userId, loadedUserId, refresh]);
+
+  useEffect(() => {
+    if (authLoading || !userId) return;
     const interval = window.setInterval(() => { void refresh(); }, 15000);
     const onFocus = () => { void refresh(); };
     window.addEventListener("focus", onFocus);
@@ -83,7 +111,7 @@ export function useSubscription(): SubscriptionState {
       window.clearInterval(interval);
       window.removeEventListener("focus", onFocus);
     };
-  }, [refresh, user]);
+  }, [authLoading, userId, refresh]);
 
   return {
     plan,
@@ -91,17 +119,11 @@ export function useSubscription(): SubscriptionState {
     isPremium,
     currentPeriodEnd,
     cancelAtPeriodEnd,
-    loading,
+    loading: authLoading || (!!userId && loadedUserId !== userId),
     error,
     refresh,
-    hasFeature: useCallback(
-      (feature: FeatureKey) => hasFeature(plan, feature),
-      [plan]
-    ),
-    hasPlanAtLeast: useCallback(
-      (minimum: PlanTier) => hasPlanAtLeast(plan, minimum),
-      [plan]
-    ),
+    hasFeature: useCallback((feature: FeatureKey) => hasFeature(plan, feature), [plan]),
+    hasPlanAtLeast: useCallback((minimum: PlanTier) => hasPlanAtLeast(plan, minimum), [plan]),
     requiredPlanForFeature,
   };
 }
