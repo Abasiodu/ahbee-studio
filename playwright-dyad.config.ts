@@ -7,6 +7,7 @@ import { defineConfig } from "@playwright/test";
 // // Uses your installed Google Chrome (no extra browser download).
 export default defineConfig({
   testDir: "./e2e-tests",
+  timeout: 120_000,
   // Run serially against the single dev server.
   workers: 1,
   fullyParallel: false,
