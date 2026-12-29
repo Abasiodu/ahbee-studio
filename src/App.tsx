@@ -97,7 +97,7 @@ const App = () => (
       <Toaster />
       <Sonner />
       <PwaInstallPrompt />
-      <BrowserRouter>
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <Routes>
           <Route path="/" element={<Index />} />
           {/* Public legal pages — no authentication required */}
