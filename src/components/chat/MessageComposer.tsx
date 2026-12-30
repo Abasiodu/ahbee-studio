@@ -42,7 +42,7 @@ export function MessageComposer({ scope, id, reply, clearReply, onSend }: {
     setVoiceDuration(duration);
   };
 
-  return <form className="space-y-2 border-t p-3" onSubmit={submit}>
+  return <form className="shrink-0 space-y-2 border-t bg-background p-3" onSubmit={submit}>
     {reply !== undefined && <div className="flex gap-2 rounded-md bg-muted px-2 py-1 text-sm"><span className="min-w-0 flex-1 truncate">Replying to: {reply}</span><button type="button" onClick={clearReply}>Cancel</button></div>}
     {file && <div className="flex gap-2 text-sm"><span className="min-w-0 truncate">{file.name}</span><button type="button" onClick={() => setFile(undefined)}>Remove</button></div>}
     {voiceUrl && <div className="flex gap-2 text-sm"><span className="min-w-0 truncate">Voice note ({Math.floor(voiceDuration / 60)}:{String(voiceDuration % 60).padStart(2, "0")})</span><button type="button" onClick={() => { setVoiceUrl(null); setVoiceDuration(null); }}>Remove</button></div>}
@@ -53,7 +53,7 @@ export function MessageComposer({ scope, id, reply, clearReply, onSend }: {
         <VoiceRecorder scope={scope} id={id} onVoiceNote={handleVoiceNote} />
       </div>
       <div className="flex items-end gap-2">
-        <Textarea className="min-h-12 min-w-0 flex-1 resize-y" rows={2} aria-label="Message" placeholder="Type a message…" maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} />
+        <Textarea className="min-h-12 max-h-32 min-w-0 flex-1 resize-none overflow-y-auto" rows={2} aria-label="Message" placeholder="Type a message…" maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} />
         <Button aria-label="Send message" size="icon" className="size-12 shrink-0" disabled={busy || (!text.trim() && !file && !voiceUrl)}><Send className="size-4" /></Button>
       </div>
     </div>

@@ -25,6 +25,34 @@ export function ChatRoom() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const isMobile = useIsMobile();
+
+  useEffect(() => {
+    if (!isMobile) {
+      document.documentElement.style.removeProperty("--chat-visual-viewport-height");
+      return;
+    }
+
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+
+    const syncViewportHeight = () => {
+      if (viewport.scale > 1) {
+        document.documentElement.style.removeProperty("--chat-visual-viewport-height");
+        return;
+      }
+      document.documentElement.style.setProperty("--chat-visual-viewport-height", `${Math.round(viewport.height)}px`);
+    };
+
+    syncViewportHeight();
+    viewport.addEventListener("resize", syncViewportHeight);
+    viewport.addEventListener("scroll", syncViewportHeight);
+    return () => {
+      viewport.removeEventListener("resize", syncViewportHeight);
+      viewport.removeEventListener("scroll", syncViewportHeight);
+      document.documentElement.style.removeProperty("--chat-visual-viewport-height");
+    };
+  }, [isMobile]);
+
   const [tab, setTab] = useState<Tab>("channels");
   const [room, setRoom] = useState<string | null>(null);
   const [conversation, setConversation] = useState<string | null>(null);
@@ -95,7 +123,7 @@ export function ChatRoom() {
   );
 
   return (
-    <section className="flex h-dvh min-h-0 w-full min-w-0 flex-col bg-background lg:flex-row">
+    <section className="flex h-dvh min-h-0 w-full min-w-0 flex-col bg-background lg:flex-row" style={{ height: "var(--chat-visual-viewport-height, 100dvh)" }}>
       {!isMobile && <aside className="flex w-full flex-shrink-0 flex-row border-b border-border bg-background/50 lg:w-52 lg:flex-col lg:border-b-0 lg:border-r">
         <nav className="flex w-full items-center justify-around gap-1 p-2 lg:flex-col lg:items-stretch lg:justify-start lg:gap-2 lg:pt-4" aria-label="Chat sections">
           <button type="button" onClick={() => navigate("/dashboard")} className="flex items-center gap-2 rounded-lg p-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"><ArrowLeft className="size-4" />Back</button>
