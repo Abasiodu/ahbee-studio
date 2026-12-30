@@ -58,8 +58,8 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="flex items-center justify-between px-4 sm:px-6 py-3">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center justify-between gap-2 px-3 py-3 sm:px-6">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           {location.pathname !== "/dashboard" && (
             <button
               type="button"
@@ -75,12 +75,12 @@ export function Header() {
               <ArrowLeft className="size-4" />
             </button>
           )}
-          <SidebarTrigger className="text-foreground/70 hover:text-foreground" />
-          <AhbeeLogo className="h-8 w-auto" />
-          <span className="truncate text-sm font-semibold text-foreground">{title}</span>
+          <SidebarTrigger className="shrink-0 text-foreground/70 hover:text-foreground" />
+          <AhbeeLogo className="hidden h-8 w-auto sm:block" />
+          <span className="min-w-0 truncate text-sm font-semibold text-foreground">{title}</span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-3">
           <PlanBadge className="hidden sm:inline-flex" />
 
           <div className="hidden md:flex items-center gap-1">
