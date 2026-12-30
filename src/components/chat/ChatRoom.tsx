@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, MessageCircle, Settings, Users } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -31,7 +31,41 @@ export function ChatRoom() {
   const [username, setUsername] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const chatViewportRef = useRef<HTMLElement>(null);
   const hasValidUsername = typeof profile?.username === "string" && /^[A-Za-z0-9_]{3,24}$/.test(profile.username);
+
+  useEffect(() => {
+    if (!isMobile) return;
+    const viewport = window.visualViewport;
+    const element = chatViewportRef.current;
+    if (!viewport || !element) return;
+    const previous = {
+      position: element.style.position,
+      top: element.style.top,
+      left: element.style.left,
+      width: element.style.width,
+      height: element.style.height,
+    };
+    const syncViewport = () => {
+      element.style.position = "fixed";
+      element.style.top = `${viewport.offsetTop}px`;
+      element.style.left = `${viewport.offsetLeft}px`;
+      element.style.width = `${viewport.width}px`;
+      element.style.height = `${viewport.height}px`;
+    };
+    syncViewport();
+    viewport.addEventListener("resize", syncViewport);
+    viewport.addEventListener("scroll", syncViewport);
+    return () => {
+      viewport.removeEventListener("resize", syncViewport);
+      viewport.removeEventListener("scroll", syncViewport);
+      element.style.position = previous.position;
+      element.style.top = previous.top;
+      element.style.left = previous.left;
+      element.style.width = previous.width;
+      element.style.height = previous.height;
+    };
+  }, [isMobile, hasValidUsername]);
 
   useEffect(() => {
     if (!user?.id || !hasValidUsername) return;
@@ -95,7 +129,7 @@ export function ChatRoom() {
   );
 
   return (
-    <section className="flex h-dvh min-h-0 w-full min-w-0 flex-col bg-background lg:flex-row">
+    <section ref={chatViewportRef} className="flex h-dvh min-h-0 w-full min-w-0 flex-col bg-background lg:flex-row">
       {!isMobile && <aside className="flex w-full flex-shrink-0 flex-row border-b border-border bg-background/50 lg:w-52 lg:flex-col lg:border-b-0 lg:border-r">
         <nav className="flex w-full items-center justify-around gap-1 p-2 lg:flex-col lg:items-stretch lg:justify-start lg:gap-2 lg:pt-4" aria-label="Chat sections">
           <button type="button" onClick={() => navigate("/dashboard")} className="flex items-center gap-2 rounded-lg p-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"><ArrowLeft className="size-4" />Back</button>

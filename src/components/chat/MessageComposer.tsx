@@ -53,7 +53,7 @@ export function MessageComposer({ scope, id, reply, clearReply, onSend }: {
         <VoiceRecorder scope={scope} id={id} onVoiceNote={handleVoiceNote} />
       </div>
       <div className="flex items-end gap-2">
-        <Textarea className="min-h-12 min-w-0 flex-1 resize-y" rows={2} aria-label="Message" placeholder="Type a message…" maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} />
+        <Textarea className="min-h-12 min-w-0 max-w-full flex-1 resize-y text-base md:text-sm" rows={2} aria-label="Message" placeholder="Type a message…" maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} />
         <Button aria-label="Send message" size="icon" className="size-12 shrink-0" disabled={busy || (!text.trim() && !file && !voiceUrl)}><Send className="size-4" /></Button>
       </div>
     </div>
