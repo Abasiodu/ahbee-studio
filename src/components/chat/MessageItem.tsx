@@ -38,10 +38,10 @@ export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, 
   const [reason, setReason] = useState("inappropriate");
   return <article className={`flex gap-2 ${own ? "flex-row-reverse" : ""}`}>
     <div className="shrink-0"><AvatarWithUsername username={message.username} avatarUrl={message.avatar_url} size="sm" /></div>
-    <div className={`min-w-0 ${own ? "text-right" : ""}`}>
-      <header className={`flex items-center gap-2 text-xs ${own ? "justify-end" : ""}`}>
-        <strong>{own ? "You" : message.username || "Member"}</strong>
-        <time className="text-muted-foreground" dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+    <div className={`min-w-0 flex-1 ${own ? "text-right" : ""}`}>
+      <header className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-tight ${own ? "justify-end" : ""}`}>
+        <strong className="min-w-0 break-words [overflow-wrap:anywhere]">{own ? "You" : message.username || "Member"}</strong>
+        <time className="shrink-0 text-muted-foreground" dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
         {!message.deleted_at && ((own && (onEdit || onDelete)) || (isAdmin && onDelete) || (!own && reportScope)) && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-6" aria-label="Message options"><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent>
           {own && onEdit && <DropdownMenuItem onClick={() => onEdit(message)}>Edit message</DropdownMenuItem>}
           {onDelete && (own || isAdmin) && <DropdownMenuItem onClick={() => onDelete(message)}>Delete message</DropdownMenuItem>}
@@ -49,11 +49,11 @@ export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, 
           {!own && onBlockUser && <DropdownMenuItem className="text-destructive" onClick={() => onBlockUser(message.user_id)}>Block user</DropdownMenuItem>}
         </DropdownMenuContent></DropdownMenu>}
       </header>
-      <div className={`rounded-xl px-3 py-2 text-left text-sm ${message.deleted_at ? "bg-muted text-muted-foreground italic" : own ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
-        {message.deleted_at ? <p>This message was deleted.</p> : <>
+      <div className={`max-w-full rounded-xl px-3 py-2 text-left text-sm ${message.deleted_at ? "bg-muted text-muted-foreground italic" : own ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
+        {message.deleted_at ? <p className="break-words [overflow-wrap:anywhere]">This message was deleted.</p> : <>
           {(message.pinned || message.announcement) && <p className="mb-1 text-xs font-semibold">{message.announcement ? "Announcement" : "Pinned message"}</p>}
-          {message.parent_message_id && <p className="mb-1 flex items-center gap-1 text-xs opacity-75"><Reply className="size-3" /> Reply</p>}
-          <p className="whitespace-pre-wrap break-words">{message.content}</p>
+          {message.parent_message_id && <p className="mb-1 flex items-center gap-1 text-xs opacity-75"><Reply className="size-3 shrink-0" /> Reply</p>}
+          <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.content}</p>
           {message.image_url && <Attachment path={message.image_url} image />}
           {message.file_url && message.file_type !== "audio/webm" && !message.voice_url && <Attachment path={message.file_url} image={false} />}
           {message.file_type === "audio/webm" && message.voice_url && <VoiceNotePlayer voiceUrl={message.voice_url} duration={message.voice_duration ?? 0} className="mt-2" />}

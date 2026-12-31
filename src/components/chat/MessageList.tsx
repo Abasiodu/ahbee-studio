@@ -83,9 +83,9 @@ export function MessageList({ roomId }: { roomId: string }) {
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <header className="shrink-0 space-y-2 border-b p-3">
-        <div className="flex flex-wrap items-center justify-between gap-1">
-          <h2 className="font-semibold">{channel.data?.name || "Channel"}</h2>
-          <div className="flex items-center gap-1">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <h2 className="min-w-0 flex-1 break-words font-semibold [overflow-wrap:anywhere]">{channel.data?.name || "Channel"}</h2>
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
             {channel.data?.admin && <Button variant="outline" size="sm" onClick={announce}>Post announcement</Button>}
             {channel.data?.admin && <Button variant="outline" size="sm" onClick={() => setShareDialogOpen(true)}><Share2 className="mr-1 h-3.5 w-3.5" /> Share</Button>}
           </div>

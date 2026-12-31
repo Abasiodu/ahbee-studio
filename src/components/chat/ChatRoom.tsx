@@ -27,31 +27,28 @@ export function ChatRoom() {
   const isMobile = useIsMobile();
 
   useEffect(() => {
-    if (!isMobile) {
-      document.documentElement.style.removeProperty("--chat-visual-viewport-height");
-      return;
-    }
-
     const viewport = window.visualViewport;
     if (!viewport) return;
 
+    const root = document.documentElement;
     const syncViewportHeight = () => {
       if (viewport.scale > 1) {
-        document.documentElement.style.removeProperty("--chat-visual-viewport-height");
+        root.style.removeProperty("--chat-visual-viewport-height");
         return;
       }
-      document.documentElement.style.setProperty("--chat-visual-viewport-height", `${Math.round(viewport.height)}px`);
+      const height = `${Math.round(viewport.height)}px`;
+      if (root.style.getPropertyValue("--chat-visual-viewport-height") !== height) {
+        root.style.setProperty("--chat-visual-viewport-height", height);
+      }
     };
 
     syncViewportHeight();
     viewport.addEventListener("resize", syncViewportHeight);
-    viewport.addEventListener("scroll", syncViewportHeight);
     return () => {
       viewport.removeEventListener("resize", syncViewportHeight);
-      viewport.removeEventListener("scroll", syncViewportHeight);
-      document.documentElement.style.removeProperty("--chat-visual-viewport-height");
+      root.style.removeProperty("--chat-visual-viewport-height");
     };
-  }, [isMobile]);
+  }, []);
 
   const [tab, setTab] = useState<Tab>("channels");
   const [room, setRoom] = useState<string | null>(null);

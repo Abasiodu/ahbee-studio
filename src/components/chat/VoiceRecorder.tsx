@@ -182,75 +182,31 @@ export function VoiceRecorder({
   const isIdle = !isRecording && !recordingUrl && !isPreviewing;
 
   return (
-    <div className="space-y-2">
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
+      {error && <p role="alert" className="basis-full break-words text-xs text-destructive [overflow-wrap:anywhere]">{error}</p>}
       {isIdle ? (
-        <Button
-          onClick={startRecording}
-          disabled={uploading}
-          className="w-full flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-600 text-white"
-        >
-          <Mic className="size-4" /> Record voice note
+        <Button type="button" onClick={() => void startRecording()} disabled={uploading} variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-primary hover:bg-primary/10" aria-label="Record voice note" title="Record voice note">
+          <Mic className="size-5" />
         </Button>
       ) : isRecording ? (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-medium">Recording…</span>
-            <span className="text-sm font-mono text-orange-600">
-              {Math.floor(duration / 60)}
-              :
-              {String(duration % 60).padStart(2, "0")}
-            </span>
-          </div>
-          <Button
-            onClick={stopRecording}
-            className="w-full flex items-center justify-center gap-2 bg-destructive hover:bg-destructive/90 text-white"
-          >
-            <StopCircle className="size-4" /> Stop recording
+        <>
+          <span className="px-1 text-right text-xs font-mono text-primary" aria-live="polite">{Math.floor(duration / 60)}:{String(duration % 60).padStart(2, "0")}</span>
+          <Button type="button" onClick={stopRecording} variant="destructive" size="icon" className="size-11 shrink-0 rounded-full" aria-label="Stop recording" title="Stop recording">
+            <StopCircle className="size-5" />
           </Button>
-        </div>
+        </>
       ) : (
         <>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-medium">Voice note preview</span>
-            <span className="text-sm font-mono text-muted-foreground">
-              {Math.floor(duration / 60)}:{String(duration % 60).padStart(2, "0")}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              onClick={isPreviewing ? pausePreview : playPreview}
-              size="icon"
-              className="shrink-0"
-            >
-              {isPreviewing ? (
-                <Pause className="size-4" />
-              ) : (
-                <Play className="size-4" />
-              )}
-            </Button>
-            <Button
-              onClick={deleteRecording}
-              variant="outline"
-              size="icon"
-              className="shrink-0 text-destructive"
-            >
-              <Trash2 className="size-4" />
-            </Button>
-            <Button
-              onClick={uploadAndSend}
-              disabled={uploading}
-              className="flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-600 text-white"
-            >
-              {uploading ? (
-                <Loader2 className="size-4" />
-              ) : (
-                <Send className="size-4" />
-              )}
-              <span>Send</span>
-            </Button>
-          </div>
+          <span className="sr-only">Voice note preview, {Math.floor(duration / 60)}:{String(duration % 60).padStart(2, "0")}</span>
+          <Button type="button" onClick={isPreviewing ? pausePreview : playPreview} variant="ghost" size="icon" className="size-11 shrink-0 rounded-full" aria-label={isPreviewing ? "Pause voice note" : "Preview voice note"} title={isPreviewing ? "Pause voice note" : "Preview voice note"}>
+            {isPreviewing ? <Pause className="size-5" /> : <Play className="size-5" />}
+          </Button>
+          <Button type="button" onClick={deleteRecording} variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-destructive" aria-label="Delete voice note" title="Delete voice note">
+            <Trash2 className="size-5" />
+          </Button>
+          <Button type="button" onClick={() => void uploadAndSend()} disabled={uploading} variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-primary" aria-label={uploading ? "Sending voice note" : "Attach voice note"} title={uploading ? "Sending voice note" : "Attach voice note"}>
+            {uploading ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
+          </Button>
         </>
       )}
     </div>

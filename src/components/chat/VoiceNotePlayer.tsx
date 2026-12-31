@@ -78,13 +78,13 @@ export function VoiceNotePlayer({ voiceUrl, duration, className }: VoiceNotePlay
         <span role="alert" className="text-xs text-destructive">{error}</span>
       ) : (
         <>
-          <Button onClick={togglePlay} variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label={isPlaying ? "Pause voice note" : "Play voice note"}>
+          <Button onClick={togglePlay} variant="ghost" size="icon" className="size-10 shrink-0 rounded-full" aria-label={isPlaying ? "Pause voice note" : "Play voice note"}>
             {isPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
           </Button>
           <div className="min-w-0 flex-1">
             <div className="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
               <span>{formatTime(currentTime)}</span>
-              <span className="text-stone-400">/</span>
+              <span className="text-muted-foreground">/</span>
               <span>{formatTime(duration)}</span>
             </div>
             <input
@@ -110,7 +110,7 @@ export function VoiceNotePlayer({ voiceUrl, duration, className }: VoiceNotePlay
             }}
             variant="ghost"
             size="icon"
-            className="h-8 w-8 shrink-0"
+            className="size-10 shrink-0 rounded-full"
             aria-label={volume === 0 ? "Enable voice note audio" : "Mute voice note audio"}
           >
             {volume === 0 ? <VolumeOff className="size-4" /> : <Volume2 className="size-4" />}

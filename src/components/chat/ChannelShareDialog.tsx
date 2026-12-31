@@ -102,9 +102,9 @@ export function ChannelShareDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="w-[calc(100%-1rem)] max-h-[calc(100dvh-1rem)] max-w-md overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Share Channel</DialogTitle>
+          <DialogTitle className="break-words [overflow-wrap:anywhere]">Share Channel</DialogTitle>
           <DialogDescription>
             Invite people to #{room.name} with a shareable link. Anyone with the link can read messages; they’ll be asked to sign up to join the conversation.
           </DialogDescription>
@@ -113,13 +113,13 @@ export function ChannelShareDialog({
         <div className="space-y-4">
           {hasLink ? (
             <div className="space-y-2">
-              <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
-                <Link className="h-4 w-4 shrink-0 text-orange-600" />
+              <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
+                <Link className="h-4 w-4 shrink-0 text-primary" />
                 <a
                   href={fullLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex-1 break-all text-sm font-medium text-orange-700 underline underline-offset-2 hover:text-orange-800"
+                  className="min-w-0 flex-1 break-all text-sm font-medium text-primary underline underline-offset-2 hover:text-foreground"
                 >
                   {fullLink.replace(/^https?:\/\//, "")}
                 </a>

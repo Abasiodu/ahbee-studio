@@ -209,10 +209,10 @@ export function ChannelMembershipDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col">
+      <DialogContent className="flex min-h-0 w-[calc(100%-1rem)] max-h-[calc(100dvh-1rem)] max-w-2xl flex-col overflow-y-auto sm:max-h-[85dvh]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-orange-600" />
+          <DialogTitle className="flex min-w-0 items-start gap-2 break-words [overflow-wrap:anywhere]">
+            <ShieldCheck className="h-5 w-5 shrink-0 text-primary" />
             Manage Membership: #{roomName}
           </DialogTitle>
           <DialogDescription>
@@ -227,18 +227,18 @@ export function ChannelMembershipDialog({
             Only administrators can manage channel memberships.
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto space-y-6 pr-1">
+          <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain pr-1">
             {/* Join Requests Section (Only for approval-required channels) */}
             {membershipPolicy === "approval_required" && (
-              <div className="space-y-3 rounded-xl border border-orange-200 bg-orange-50/50 p-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-sm text-orange-950">Pending Join Requests</span>
+              <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-3 sm:p-4">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="break-words text-sm font-semibold text-foreground [overflow-wrap:anywhere]">Pending Join Requests</span>
                     <Badge variant="secondary" className="bg-orange-200 text-orange-900 font-bold">
                       {joinRequests.length}
                     </Badge>
                   </div>
-                  <span className="text-xs text-orange-800">
+                  <span className="text-xs text-muted-foreground">
                     Non-approved users cannot read private messages.
                   </span>
                 </div>
@@ -252,32 +252,32 @@ export function ChannelMembershipDialog({
                     {joinRequests.map((req) => (
                       <div
                         key={req.id}
-                        className="flex items-center justify-between p-2.5 rounded-lg border border-orange-200/60 bg-white"
+                        className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-2.5 sm:flex-row sm:items-center sm:justify-between"
                       >
-                        <div className="flex items-center gap-2.5">
-                          <div className="h-8 w-8 rounded-full bg-orange-100 flex items-center justify-center text-orange-700 font-bold text-xs shrink-0 overflow-hidden">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-xs shrink-0 overflow-hidden">
                             {req.avatar_url ? (
                               <img src={req.avatar_url} alt={req.username || ""} className="h-full w-full object-cover" />
                             ) : (
                               (req.username || "U").charAt(0).toUpperCase()
                             )}
                           </div>
-                          <div>
-                            <p className="text-sm font-semibold text-stone-900">
+                          <div className="min-w-0">
+                            <p className="break-words text-sm font-semibold text-foreground [overflow-wrap:anywhere]">
                               @{req.username || "anonymous"}
                             </p>
-                            <p className="text-[11px] text-stone-500">
+                            <p className="text-[11px] text-muted-foreground">
                               Requested {new Date(req.requested_at).toLocaleDateString()}
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
                           <Button
                             size="sm"
                             disabled={actionInProgress === req.id}
                             onClick={() => handleApprove(req)}
-                            className="h-8 bg-green-600 hover:bg-green-700 text-white text-xs px-2.5"
+                            className="h-10 bg-green-600 hover:bg-green-700 text-white text-xs px-2.5"
                           >
                             <Check className="h-3.5 w-3.5 mr-1" /> Approve
                           </Button>
@@ -286,7 +286,7 @@ export function ChannelMembershipDialog({
                             variant="outline"
                             disabled={actionInProgress === req.id}
                             onClick={() => handleReject(req)}
-                            className="h-8 text-xs px-2.5 text-stone-700 hover:text-destructive"
+                            className="h-10 text-xs px-2.5 text-foreground hover:text-destructive"
                           >
                             <X className="h-3.5 w-3.5 mr-1" /> Reject
                           </Button>
@@ -303,7 +303,7 @@ export function ChannelMembershipDialog({
               <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Add Member Directly
               </label>
-              <form onSubmit={handleAddMember} className="flex gap-2">
+              <form onSubmit={handleAddMember} className="flex flex-col gap-2 sm:flex-row">
                 <Input
                   placeholder="Enter exact username (e.g. johndoe)…"
                   value={newUsername}
@@ -313,7 +313,7 @@ export function ChannelMembershipDialog({
                 <Button
                   type="submit"
                   disabled={searchingUser || !newUsername.trim()}
-                  className="bg-orange-600 hover:bg-orange-700 text-white shrink-0"
+                  className="min-h-10 shrink-0 bg-primary text-primary-foreground sm:w-auto"
                 >
                   <UserPlus className="h-4 w-4 mr-1.5" />
                   {searchingUser ? "Adding…" : "Add"}
@@ -323,7 +323,7 @@ export function ChannelMembershipDialog({
 
             {/* Current Members List */}
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Channel Members
@@ -333,7 +333,7 @@ export function ChannelMembershipDialog({
                   </Badge>
                 </div>
 
-                <div className="relative w-44">
+                <div className="relative w-full min-w-0 sm:w-44">
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                   <Input
                     placeholder="Filter members…"
@@ -359,9 +359,9 @@ export function ChannelMembershipDialog({
                   {filteredMembers.map((member) => (
                     <div
                       key={member.user_id}
-                      className="flex items-center justify-between p-2 rounded-lg border border-border bg-background hover:bg-muted/40 transition-colors"
+                      className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border bg-background p-2 transition-colors hover:bg-muted/40"
                     >
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
                         <div className="h-7 w-7 rounded-full bg-muted flex items-center justify-center text-xs font-semibold overflow-hidden shrink-0">
                           {member.avatar_url ? (
                             <img src={member.avatar_url} alt={member.username || ""} className="h-full w-full object-cover" />
@@ -369,8 +369,8 @@ export function ChannelMembershipDialog({
                             (member.username || "U").charAt(0).toUpperCase()
                           )}
                         </div>
-                        <div>
-                          <p className="text-xs font-medium text-foreground">
+                        <div className="min-w-0">
+                          <p className="break-words text-xs font-medium text-foreground [overflow-wrap:anywhere]">
                             @{member.username || "anonymous"}
                           </p>
                           <p className="text-[10px] text-muted-foreground">

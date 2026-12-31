@@ -205,9 +205,9 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
     <div className="flex-1 overflow-y-auto p-4 space-y-6">
       {/* Admin Quick Action Banner */}
       {isAdmin && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/5 p-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-orange-500 flex items-center justify-center text-white shrink-0">
+        <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-primary/25 bg-primary/5 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground shrink-0">
               <Shield className="h-4 w-4" />
             </div>
             <div>
@@ -221,7 +221,7 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
           <Button
             size="sm"
             onClick={() => setCreateDialogOpen(true)}
-            className="bg-orange-600 hover:bg-orange-700 text-white text-xs h-8 shadow-sm shrink-0"
+            className="h-10 w-full shrink-0 bg-primary text-primary-foreground shadow-sm sm:w-auto"
           >
             <Plus className="h-3.5 w-3.5 mr-1" /> New Channel
           </Button>
@@ -247,13 +247,13 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
               <div
                 key={room.id}
                 onClick={() => handleChannelClick(room)}
-                className={`group flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer ${
+                className={`group flex min-w-0 flex-col items-stretch gap-2 rounded-xl border p-2.5 transition-all cursor-pointer sm:flex-row sm:items-center sm:justify-between ${
                   isSelected
                     ? "border-primary bg-primary/10 shadow-sm"
                     : "border-border bg-card hover:border-primary/50 hover:bg-muted/40"
                 }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex min-w-0 items-center gap-3">
                   <div className="h-8 w-8 rounded-lg bg-muted flex items-center justify-center text-muted-foreground shrink-0 overflow-hidden">
                     {room.image_url ? (
                       <img src={room.image_url} alt={room.name} className="h-full w-full object-cover" />
@@ -261,28 +261,28 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
                       <Hash className="h-4 w-4 text-orange-600" />
                     )}
                   </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-foreground truncate">{room.name}</p>
-                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      <p className="min-w-0 break-words text-sm font-semibold text-foreground [overflow-wrap:anywhere] sm:truncate">{room.name}</p>
+                      <Badge variant="secondary" className="h-5 max-w-full shrink-0 px-1.5 text-[10px]">
                         Default
                       </Badge>
                     </div>
                     {room.description && (
-                      <p className="text-xs text-muted-foreground truncate max-w-sm">
+                      <p className="min-w-0 max-w-full break-words text-xs text-muted-foreground [overflow-wrap:anywhere] sm:line-clamp-2">
                         {room.description}
                       </p>
                     )}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0" onClick={(event) => event.stopPropagation()}>
+                <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-1 sm:w-auto sm:shrink-0" onClick={(event) => event.stopPropagation()}>
                   {isAdmin ? (
-                    <Button size="sm" variant="ghost" onClick={() => handleDeleteRoom(room)} className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" title="Delete channel" aria-label={`Delete ${room.name} channel`}>
+                    <Button size="sm" variant="ghost" onClick={() => handleDeleteRoom(room)} className="h-9 w-9 p-0 text-muted-foreground hover:text-destructive" title="Delete channel" aria-label={`Delete ${room.name} channel`}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   ) : (
-                    <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">Open</span>
+                    <span className="max-w-full rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-center text-[11px] font-medium text-emerald-800 dark:text-emerald-200">Open</span>
                   )}
                 </div>
               </div>
@@ -339,13 +339,13 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
                 <div
                   key={room.id}
                   onClick={() => handleChannelClick(room)}
-                  className={`group flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer ${
+                  className={`group flex min-w-0 flex-col items-stretch gap-2 rounded-xl border p-2.5 transition-all cursor-pointer sm:flex-row sm:items-center sm:justify-between ${
                     isSelected
-                      ? "border-orange-500 bg-orange-50/80 shadow-sm"
-                      : "border-border bg-card hover:border-orange-300 hover:bg-muted/40"
+                      ? "border-primary bg-primary/10 shadow-sm"
+                      : "border-border bg-card hover:border-primary/50 hover:bg-muted/40"
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex min-w-0 items-center gap-3">
                     <div className="h-8 w-8 rounded-lg bg-muted flex items-center justify-center text-muted-foreground shrink-0 overflow-hidden">
                       {room.image_url ? (
                         <img src={room.image_url} alt={room.name} className="h-full w-full object-cover" />
@@ -356,22 +356,22 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
                       )}
                     </div>
 
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-semibold text-foreground truncate">{room.name}</p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <p className="min-w-0 break-words text-sm font-semibold text-foreground [overflow-wrap:anywhere] sm:truncate">{room.name}</p>
                         {isApprovalRequired ? (
-                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-amber-300 text-amber-800 bg-amber-50">
+                          <Badge variant="outline" className="h-5 max-w-full shrink-0 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] text-amber-800 dark:text-amber-200">
                             Private
                           </Badge>
                         ) : (
-                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-stone-200">
+                          <Badge variant="outline" className="h-5 max-w-full shrink-0 border-emerald-500/30 bg-emerald-500/10 px-1.5 text-[10px] text-emerald-800 dark:text-emerald-200">
                             Open
                           </Badge>
                         )}
                       </div>
 
                       {room.description && (
-                        <p className="text-xs text-muted-foreground truncate max-w-sm">
+                        <p className="min-w-0 max-w-full break-words text-xs text-muted-foreground [overflow-wrap:anywhere] sm:line-clamp-2">
                           {room.description}
                         </p>
                       )}
@@ -379,10 +379,10 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
                   </div>
 
                   {/* Actions / Status on the right */}
-                  <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-1 sm:w-auto sm:shrink-0" onClick={(e) => e.stopPropagation()}>
                     {/* Admin Actions */}
                     {isAdmin ? (
-                      <div className="flex items-center gap-1">
+                      <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-1 sm:w-auto">
                         {isApprovalRequired && pendingCount > 0 && (
                           <span className="flex items-center gap-1 text-[11px] font-bold bg-amber-500 text-white px-2 py-0.5 rounded-full shadow-sm animate-pulse">
                             <Clock className="h-3 w-3" /> {pendingCount}
@@ -393,8 +393,9 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
                           size="sm"
                           variant="ghost"
                           onClick={() => setMembershipRoom(room)}
-                          className="h-7 px-2 text-xs text-stone-600 hover:text-stone-900"
+                          className="h-9 min-w-9 px-2 text-muted-foreground hover:text-foreground"
                           title="Manage members & approvals"
+                          aria-label="Manage members and approvals"
                         >
                           <Users className="h-3.5 w-3.5 mr-1" />
                           <span className="hidden sm:inline">Members</span>
@@ -404,8 +405,9 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
                           size="sm"
                           variant="ghost"
                           onClick={() => setEditingRoom(room)}
-                          className="h-7 w-7 p-0 text-stone-500 hover:text-stone-900"
+                          className="h-9 w-9 p-0 text-muted-foreground hover:text-foreground"
                           title="Edit channel details"
+                          aria-label={`Edit ${room.name} channel`}
                         >
                           <Edit2 className="h-3.5 w-3.5" />
                         </Button>
@@ -414,8 +416,9 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
                           size="sm"
                           variant="ghost"
                           onClick={() => { setShareRoom(room); }}
-                          className="h-7 w-7 p-0 text-stone-500 hover:text-stone-900"
+                          className="h-9 w-9 p-0 text-muted-foreground hover:text-foreground"
                           title="Copy channel share link"
+                          aria-label={`Share ${room.name} channel`}
                         >
                           <Share2 className="h-3.5 w-3.5" />
                         </Button>
@@ -424,22 +427,23 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
                           size="sm"
                           variant="ghost"
                           onClick={() => handleDeleteRoom(room)}
-                          className="h-7 w-7 p-0 text-stone-400 hover:text-destructive"
+                          className="h-9 w-9 p-0 text-muted-foreground hover:text-destructive"
                           title="Delete channel"
+                          aria-label={`Delete ${room.name} channel`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       </div>
                     ) : (
                       /* Regular User Status & Join Buttons */
-                      <div>
+                      <div className="flex w-full min-w-0 justify-end">
                         {isMember ? (
-                          <span className="flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-medium">
-                            <Check className="h-3 w-3" /> Member
+                          <span className="flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-center text-[11px] font-medium text-emerald-800 dark:text-emerald-200">
+                            <Check className="h-3 w-3 shrink-0" /> Member
                           </span>
                         ) : isApprovalRequired ? (
                           requestStatus === "pending" ? (
-                            <span className="flex items-center gap-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-medium">
+                            <span className="flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-center text-[11px] font-medium text-amber-800 dark:text-amber-200">
                               <Clock className="h-3 w-3" /> Pending
                             </span>
                           ) : (
@@ -448,7 +452,7 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
                               variant="outline"
                               disabled={requestingRoomId === room.id}
                               onClick={(e) => handleRequestJoin(e, room)}
-                              className="h-7 text-xs px-2.5 border-orange-300 text-orange-700 hover:bg-orange-50"
+                              className="h-auto min-h-9 max-w-full whitespace-normal border-primary/40 px-3 py-2 text-left leading-tight text-primary"
                             >
                               <Lock className="h-3 w-3 mr-1" /> Request to Join
                             </Button>
@@ -459,7 +463,7 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
                             variant="outline"
                             disabled={requestingRoomId === room.id}
                             onClick={(e) => handleRequestJoin(e, room)}
-                            className="h-7 text-xs px-2.5"
+                            className="h-9 max-w-full px-3"
                           >
                             Join
                           </Button>
