@@ -2,6 +2,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { createError, deleteCookie, getCookie, getRequestURL, setCookie } from "nitro/h3";
 import { getServiceClient, verifyUser } from "./gsc";
+import { getSupabasePublishableKey } from "./integrations";
 
 const scryptAsync = promisify(scrypt);
 const PIN_COOKIE = "wallet_unlock";
@@ -107,7 +108,7 @@ export async function verifyAccountPassword(userId: string, password: unknown) {
   const { data: userResult, error: userError } = await db.auth.admin.getUserById(userId);
   if (userError || !userResult.user?.email) throw createError({ statusCode: 401, statusMessage: "Could not verify your account." });
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || process.env.NITRO_SUPABASE_URL;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+  const key = getSupabasePublishableKey();
   if (!url || !key) throw createError({ statusCode: 503, statusMessage: "Account reauthentication is not configured." });
   const { createClient } = await import("@supabase/supabase-js");
   const authClient = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });

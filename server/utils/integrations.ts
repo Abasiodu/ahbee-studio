@@ -63,18 +63,21 @@ const KNOWN_PROJECT_HOST = "urkazogwcbpdolklwezk.supabase.co";
 function looksLikeRealKey(value: string | undefined): boolean {
   if (!value) return false;
   const v = value.trim();
-  // Placeholder values in .env (short strings) can never authenticate.
   if (v.length < 40) return false;
-  return (
-    v.startsWith("sb_publishable_") ||
-    v.startsWith("sb_secret_") ||
-    v.startsWith("eyJ")
-  );
+  if (v.startsWith("sb_publishable_")) return true;
+  if (!v.startsWith("eyJ")) return false;
+  try {
+    const payload = JSON.parse(Buffer.from(v.split(".")[1] || "", "base64url").toString("utf8"));
+    return payload.role === "anon";
+  } catch {
+    return false;
+  }
 }
 
-function publishableKey(): string | undefined {
+export function getSupabasePublishableKey(): string | undefined {
   const candidates = [
     process.env.SUPABASE_PUBLISHABLE_KEY,
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY,
     process.env.SUPABASE_ANON_KEY,
     process.env.VITE_SUPABASE_ANON_KEY,
   ];
@@ -99,8 +102,11 @@ function looksLikeServiceRoleKey(value: string | undefined): boolean {
 }
 
 function serviceRoleKey(): string | undefined {
-  const v = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  return looksLikeServiceRoleKey(v) ? v!.trim() : undefined;
+  const candidates = [process.env.SUPABASE_SECRET_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY];
+  for (const value of candidates) {
+    if (looksLikeServiceRoleKey(value)) return value!.trim();
+  }
+  return undefined;
 }
 
 /**
@@ -147,7 +153,7 @@ export function getUserClient(token: string) {
       auth: { persistSession: false, autoRefreshToken: false },
     });
   }
-  const anonKey = publishableKey();
+  const anonKey = getSupabasePublishableKey();
   if (!anonKey) {
     throw createError({
       statusCode: 503,
@@ -194,7 +200,7 @@ export async function verifyUserIdentity(
       statusMessage: "Server database credentials are not configured.",
     });
   }
-  const anonKey = publishableKey();
+  const anonKey = getSupabasePublishableKey();
   if (anonKey) {
     try {
       const anonClient = createClient(url, anonKey, {
@@ -253,7 +259,7 @@ export async function verifyUser(event: any): Promise<string> {
   // the publishable key is misconfigured (wrong project, stale value), the
   // service-role check below may still succeed — and vice versa. Only when
   // every available check fails do we return 401.
-  const anonKey = publishableKey();
+  const anonKey = getSupabasePublishableKey();
   if (anonKey) {
     try {
       const anonClient = createClient(url, anonKey, {

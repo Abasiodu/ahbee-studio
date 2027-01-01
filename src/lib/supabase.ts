@@ -7,6 +7,7 @@ export const supabaseUrl =
   import.meta.env.VITE_SUPABASE_URL ??
   "https://urkazogwcbpdolklwezk.supabase.co";
 export const supabaseAnonKey =
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ??
   import.meta.env.VITE_SUPABASE_ANON_KEY ??
   "sb_publishable_dzY9tahuip82T-VObt1FCA_RLLozKcq";
 
