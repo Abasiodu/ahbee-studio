@@ -113,7 +113,7 @@ function useAuthState() {
     };
   }, [loadProfile, setStableUser]);
 
-  const signUp = useCallback(async (email: string, password: string, fullName: string, referralCode?: string, countryName?: string) => {
+  const signUp = useCallback(async (email: string, password: string, fullName: string, referralCode: string | undefined, countryName: string | undefined, captchaToken: string) => {
     const [firstName, ...rest] = fullName.trim().split(/\s+/);
     const { data, error } = await supabase.auth.signUp({
       email,
@@ -127,6 +127,7 @@ function useAuthState() {
           ...(countryName?.trim() ? { country_name: countryName.trim() } : {}),
         },
         emailRedirectTo: appLink("/auth/callback"),
+        captchaToken,
       },
     });
     if (error) {
@@ -138,8 +139,8 @@ function useAuthState() {
     return { error: null, needsConfirmation };
   }, [toast]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  const signIn = useCallback(async (email: string, password: string, captchaToken: string) => {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken } });
     if (error) {
       toast({ title: "Login failed", description: error.message, variant: "destructive" });
       return { error };
@@ -153,7 +154,7 @@ function useAuthState() {
     return { error: null };
   }, [loadProfile, setStableUser, toast]);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (captchaToken: string) => {
     try {
       const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
       if (!clientId) {
@@ -172,7 +173,7 @@ function useAuthState() {
           ux_mode: "popup",
           callback: async (response: any) => {
             try {
-              const { error } = await supabase.auth.signInWithIdToken({ provider: "google", token: response.credential });
+              const { error } = await supabase.auth.signInWithIdToken({ provider: "google", token: response.credential, options: { captchaToken } });
               if (error) throw error;
               resolve({ error: null });
             } catch (error: any) {
@@ -194,10 +195,10 @@ function useAuthState() {
     }
   }, [toast]);
 
-  const signInWithOtp = useCallback(async (email: string, userMetadata?: Record<string, string>) => {
+  const signInWithOtp = useCallback(async (email: string, userMetadata: Record<string, string> | undefined, captchaToken: string) => {
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: appLink("/auth/callback"), shouldCreateUser: true, ...(userMetadata ? { data: userMetadata } : {}) },
+      options: { emailRedirectTo: appLink("/auth/callback"), shouldCreateUser: true, captchaToken, ...(userMetadata ? { data: userMetadata } : {}) },
     });
     if (error) {
       toast({ title: "Email link failed", description: error.message, variant: "destructive" });
@@ -224,8 +225,8 @@ function useAuthState() {
     return { error: null };
   }, [toast]);
 
-  const resetPassword = useCallback(async (email: string) => {
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appLink("/auth/update-password") });
+  const resetPassword = useCallback(async (email: string, captchaToken: string) => {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appLink("/auth/update-password"), captchaToken });
     if (error) {
       toast({ title: "Password reset failed", description: error.message, variant: "destructive" });
       return { error };

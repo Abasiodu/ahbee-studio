@@ -100,9 +100,12 @@ export async function clearWalletUnlock(event: any, userId: string, db = getServ
   deleteCookie(event, PIN_COOKIE, { path: "/api/wallet" });
 }
 
-export async function verifyAccountPassword(userId: string, password: unknown) {
+export async function verifyAccountPassword(userId: string, password: unknown, captchaToken: unknown) {
   if (typeof password !== "string" || password.length < 1 || password.length > 256) {
     throw createError({ statusCode: 400, statusMessage: "Confirm your account password to reset the PIN." });
+  }
+  if (typeof captchaToken !== "string" || captchaToken.length < 1 || captchaToken.length > 4096) {
+    throw createError({ statusCode: 400, statusMessage: "Please complete the security verification." });
   }
   const db = getServiceClient();
   const { data: userResult, error: userError } = await db.auth.admin.getUserById(userId);
@@ -112,7 +115,7 @@ export async function verifyAccountPassword(userId: string, password: unknown) {
   if (!url || !key) throw createError({ statusCode: 503, statusMessage: "Account reauthentication is not configured." });
   const { createClient } = await import("@supabase/supabase-js");
   const authClient = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data, error } = await authClient.auth.signInWithPassword({ email: userResult.user.email, password });
+  const { data, error } = await authClient.auth.signInWithPassword({ email: userResult.user.email, password, options: { captchaToken } });
   if (error || data.user?.id !== userId) throw createError({ statusCode: 401, statusMessage: "Account password could not be verified." });
 }
 

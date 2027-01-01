@@ -16,21 +16,31 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MailOpen, ArrowLeft, Mail } from "lucide-react";
+import { TurnstileWidget, captchaErrorMessage } from "@/components/turnstile-widget";
 
 export default function ResetPasswordPage() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
+  const [requestError, setRequestError] = useState("");
   const navigate = useNavigate();
   const { resetPassword } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!captchaToken) { setRequestError("Please complete the security verification."); return; }
+    setRequestError("");
     setLoading(true);
-    const { error } = await resetPassword(email);
-    setLoading(false);
-    if (!error) {
-      setSent(true);
+    try {
+      const { error } = await resetPassword(email, captchaToken);
+      if (!error) setSent(true);
+      else setRequestError(captchaErrorMessage(error.message));
+    } finally {
+      setCaptchaToken(null);
+      setCaptchaReset((value) => value + 1);
+      setLoading(false);
     }
   };
 
@@ -103,7 +113,13 @@ export default function ResetPasswordPage() {
                 />
               </div>
             </div>
-            <Button type="submit" className="w-full py-3" disabled={loading}>
+            <TurnstileWidget
+              resetSignal={captchaReset}
+              onToken={setCaptchaToken}
+              onExpired={() => setRequestError("Security verification expired. Please try again.")}
+            />
+            {requestError && <p role="alert" className="text-sm text-destructive">{requestError}</p>}
+            <Button type="submit" className="w-full py-3" disabled={loading || !captchaToken}>
               {loading ? "Sending..." : "Send reset instructions"}
             </Button>
           </form>

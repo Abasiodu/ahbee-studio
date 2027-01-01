@@ -4,11 +4,11 @@ import { createWalletUnlock, getWalletIdentity, hashWalletPin, verifyAccountPass
 
 export default defineHandler(async (event) => {
   const { userId, db } = await getWalletIdentity(event);
-  const body = await readBody<{ password?: string; pin?: string; confirmPin?: string }>(event);
+  const body = await readBody<{ password?: string; captchaToken?: string; pin?: string; confirmPin?: string }>(event);
   if (!/^\d{4}$/.test(body?.pin || "") || body?.pin !== body?.confirmPin) {
     throw createError({ statusCode: 400, statusMessage: "Choose and confirm a four-digit PIN." });
   }
-  await verifyAccountPassword(userId, body?.password);
+  await verifyAccountPassword(userId, body?.password, body?.captchaToken);
   const { salt, hash } = await hashWalletPin(body.pin);
   const { error } = await db.rpc("wallet_set_pin", {
     p_user_id: userId,

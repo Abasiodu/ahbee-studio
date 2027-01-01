@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/password-input";
 import { Label } from "@/components/ui/label";
 import { Mail, Lock } from "lucide-react";
+import { TurnstileWidget, captchaErrorMessage } from "@/components/turnstile-widget";
 
 export default function LoginPage() {
   const location = useLocation();
@@ -24,20 +25,29 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [requestError, setRequestError] = useState(() => (location.state as { authError?: string } | null)?.authError || "");
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [linkSent, setLinkSent] = useState(false);
   const navigate = useNavigate();
   const { signIn, signInWithOtp } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!captchaToken) {
+      setRequestError("Please complete the security verification.");
+      return;
+    }
     setRequestError("");
     setLoading(true);
     try {
-      const { error } = await signIn(email, password);
+      const { error } = await signIn(email, password, captchaToken);
       if (!error) navigate("/dashboard");
+      else setRequestError(captchaErrorMessage(error.message));
     } catch (error) {
-      setRequestError(error instanceof Error ? error.message : "Could not sign in. Please try again.");
+      setRequestError(error instanceof Error ? captchaErrorMessage(error.message) : "Could not sign in. Please try again.");
     } finally {
+      setCaptchaToken(null);
+      setCaptchaReset((value) => value + 1);
       setLoading(false);
     }
   };
@@ -93,10 +103,15 @@ export default function LoginPage() {
                 Forgot password?
               </Link>
             </div>
+            <TurnstileWidget
+              resetSignal={captchaReset}
+              onToken={setCaptchaToken}
+              onExpired={() => setRequestError("Security verification expired. Please try again.")}
+            />
             <Button
               type="submit"
               className="w-full py-3"
-              disabled={loading}
+              disabled={loading || !captchaToken}
             >
               {loading ? "Signing in..." : "Sign in"}
             </Button>
@@ -108,10 +123,20 @@ export default function LoginPage() {
               type="button"
               variant="ghost"
               className="w-full"
-              disabled={linkSent || !email.trim()}
+              disabled={loading || linkSent || !email.trim() || !captchaToken}
               onClick={async () => {
-                const { error } = await signInWithOtp(email.trim());
-                if (!error) setLinkSent(true);
+                if (!captchaToken) { setRequestError("Please complete the security verification."); return; }
+                setRequestError("");
+                setLoading(true);
+                try {
+                  const { error } = await signInWithOtp(email.trim(), undefined, captchaToken);
+                  if (!error) setLinkSent(true);
+                  else setRequestError(captchaErrorMessage(error.message));
+                } finally {
+                  setCaptchaToken(null);
+                  setCaptchaReset((value) => value + 1);
+                  setLoading(false);
+                }
               }}
             >
               {linkSent ? "Sign in link sent. Check your email." : "Email me a sign in link instead"}

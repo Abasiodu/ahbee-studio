@@ -12,11 +12,12 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Shield, ArrowRight, MessageCircle, UserPlus } from "lucide-react";
 import { fetchRoomByShareToken, type ChatRoom } from "@/lib/chat";
 import { useToast } from "@/components/ui/use-toast";
+import { TurnstileWidget, captchaErrorMessage } from "@/components/turnstile-widget";
 
 export function ChatInvitePage() {
   const { token } = useParams<{ token: string }>();
   const navigate = useNavigate();
-  const { user, signUp, signInWithGoogle, isAuthenticated, profile } = useAuth();
+  const { user, signUp, isAuthenticated, profile } = useAuth();
   const { toast } = useToast();
   const [room, setRoom] = useState<ChatRoom | null>(null);
   const [roomLoading, setRoomLoading] = useState(Boolean(token));
@@ -29,6 +30,9 @@ export function ChatInvitePage() {
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
+  const [authError, setAuthError] = useState("");
 
   const { messages, loading, error, sendMessage } = useChat(room?.id || null);
 
@@ -88,9 +92,11 @@ export function ChatInvitePage() {
   const handleSignup = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!signupEmail || !signupPassword || !signupFullName || !signupCountry.trim()) return;
+    if (!captchaToken) { setAuthError("Please complete the security verification."); return; }
+    setAuthError("");
     setBusy(true);
     try {
-      const { error, needsConfirmation } = await signUp(signupEmail, signupPassword, signupFullName, undefined, signupCountry.trim());
+      const { error, needsConfirmation } = await signUp(signupEmail, signupPassword, signupFullName, undefined, signupCountry.trim(), captchaToken);
       if (error) throw error;
       if (needsConfirmation) {
         toast({ title: "Check your email", description: "Please confirm your account to join the channel." });
@@ -99,8 +105,12 @@ export function ChatInvitePage() {
         await handleJoinAfterAuth();
       }
     } catch (err: any) {
-      toast({ title: "Sign up failed", description: err?.message || "Could not create account.", variant: "destructive" });
+      const message = err?.message || "Could not create account.";
+      setAuthError(captchaErrorMessage(message));
+      toast({ title: "Sign up failed", description: captchaErrorMessage(message), variant: "destructive" });
     } finally {
+      setCaptchaToken(null);
+      setCaptchaReset((value) => value + 1);
       setBusy(false);
     }
   };
@@ -108,14 +118,20 @@ export function ChatInvitePage() {
   const handleLogin = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!loginEmail || !loginPassword) return;
+    if (!captchaToken) { setAuthError("Please complete the security verification."); return; }
+    setAuthError("");
     setBusy(true);
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email: loginEmail, password: loginPassword });
+      const { error } = await supabase.auth.signInWithPassword({ email: loginEmail, password: loginPassword, options: { captchaToken } });
       if (error) throw error;
       await handleJoinAfterAuth();
     } catch (err: any) {
-      toast({ title: "Login failed", description: err?.message || "Could not sign in.", variant: "destructive" });
+      const message = err?.message || "Could not sign in.";
+      setAuthError(captchaErrorMessage(message));
+      toast({ title: "Login failed", description: captchaErrorMessage(message), variant: "destructive" });
     } finally {
+      setCaptchaToken(null);
+      setCaptchaReset((value) => value + 1);
       setBusy(false);
     }
   };
@@ -277,14 +293,16 @@ export function ChatInvitePage() {
                       required
                     />
                   </div>
-                  <Button type="submit" disabled={busy} className="w-full bg-orange-600 hover:bg-orange-700">
+                  <TurnstileWidget resetSignal={captchaReset} onToken={setCaptchaToken} onExpired={() => setAuthError("Security verification expired. Please try again.")} />
+                  {authError && <p role="alert" className="text-sm text-destructive">{authError}</p>}
+                  <Button type="submit" disabled={busy || !captchaToken} className="w-full bg-orange-600 hover:bg-orange-700">
                     {busy ? "Creating…" : "Create account"}
                   </Button>
                   <p className="text-xs text-center text-muted-foreground">
                     Already have an account?{" "}
                     <button
                       type="button"
-                      onClick={() => setAuthMode("login")}
+                      onClick={() => { setAuthMode("login"); setCaptchaToken(null); setAuthError(""); setCaptchaReset((value) => value + 1); }}
                       className="underline text-orange-600"
                     >
                       Sign in
@@ -313,14 +331,16 @@ export function ChatInvitePage() {
                       required
                     />
                   </div>
-                  <Button type="submit" disabled={busy} className="w-full bg-orange-600 hover:bg-orange-700">
+                  <TurnstileWidget resetSignal={captchaReset} onToken={setCaptchaToken} onExpired={() => setAuthError("Security verification expired. Please try again.")} />
+                  {authError && <p role="alert" className="text-sm text-destructive">{authError}</p>}
+                  <Button type="submit" disabled={busy || !captchaToken} className="w-full bg-orange-600 hover:bg-orange-700">
                     {busy ? "Signing in…" : "Sign in"}
                   </Button>
                   <p className="text-xs text-center text-muted-foreground">
                     Don't have an account?{" "}
                     <button
                       type="button"
-                      onClick={() => setAuthMode("signup")}
+                      onClick={() => { setAuthMode("signup"); setCaptchaToken(null); setAuthError(""); setCaptchaReset((value) => value + 1); }}
                       className="underline text-orange-600"
                     >
                       Sign up

@@ -6,6 +6,7 @@ import { WalletAdminPayouts } from "@/components/wallet-admin-payouts";
 import { WalletAdminRiskPanels } from "@/components/wallet-admin-risk-panels";
 import { WalletManualPayouts } from "@/components/wallet-manual-payouts";
 import { AffiliateApplication } from "@/components/affiliate-application";
+import { TurnstileWidget } from "@/components/turnstile-widget";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -69,6 +70,8 @@ export default function WalletPage() {
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   const [password, setPassword] = useState("");
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [pinMode, setPinMode] = useState<"setup" | "verify" | "reset">("verify");
   const [subscriptionPlan, setSubscriptionPlan] = useState<"growth" | "business_pro">("growth");
   const [subscriptionPin, setSubscriptionPin] = useState("");
@@ -161,12 +164,16 @@ export default function WalletPage() {
     void supabase.auth.getSession().then(({ data: { session } }) => session?.access_token && fetch("/api/wallet/pin/lock", { method: "POST", credentials: "include", keepalive: true, headers: { Authorization: `Bearer ${session.access_token}` } }).catch(() => undefined)).catch(() => undefined);
   }, []);
 
-  const unlock = () => run(async () => {
-    if (pinMode === "setup") await walletApi("/api/wallet/pin/setup", { pin, confirmPin });
-    else if (pinMode === "reset") await walletApi("/api/wallet/pin/reset", { password, pin, confirmPin });
-    else await walletApi("/api/wallet/pin/verify", { pin });
-    setWalletStatus({ hasPin: true, unlocked: true }); setPin(""); setConfirmPin(""); setPassword("");
-  }, pinMode === "setup" ? "Affiliate Wallet activated and unlocked." : "Affiliate Wallet unlocked.");
+  const unlock = async () => {
+    if (pinMode === "reset" && !captchaToken) { setError("Please complete the security verification."); return; }
+    await run(async () => {
+      if (pinMode === "setup") await walletApi("/api/wallet/pin/setup", { pin, confirmPin });
+      else if (pinMode === "reset") await walletApi("/api/wallet/pin/reset", { password, pin, confirmPin, captchaToken });
+      else await walletApi("/api/wallet/pin/verify", { pin });
+      setWalletStatus({ hasPin: true, unlocked: true }); setPin(""); setConfirmPin(""); setPassword("");
+    }, pinMode === "setup" ? "Affiliate Wallet activated and unlocked." : "Affiliate Wallet unlocked.");
+    if (pinMode === "reset") { setCaptchaToken(null); setCaptchaReset((value) => value + 1); }
+  };
 
   const paySubscription = () => run(async () => {
     await walletApi("/api/wallet/subscribe", { plan: subscriptionPlan, pin: subscriptionPin });
@@ -220,11 +227,11 @@ export default function WalletPage() {
   if (!walletStatus?.unlocked) return <div className="mx-auto w-full max-w-xl px-3 py-8 sm:px-4 sm:py-16">
     <Card className="overflow-hidden rounded-[28px] border-border bg-card text-card-foreground shadow-xl"><div className="bg-primary px-5 py-6 text-primary-foreground sm:px-8"><p className="text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground/75">Administrator-approved affiliate</p><h1 className="mt-2 text-2xl font-bold">{pinMode === "setup" ? "Activate Affiliate Wallet" : pinMode === "reset" ? "Reset wallet PIN" : "Unlock Affiliate Wallet"}</h1><p className="mt-2 text-sm leading-6 text-primary-foreground/80">{pinMode === "setup" ? "Your signed-in, confirmed affiliate email is matched to the code issued by the administrator. Create a four-digit PIN to activate your wallet." : "Your PIN protects your affiliate earnings, payout details and transaction history."}</p></div>
       <CardContent className="space-y-4 p-5 sm:p-8">{error && <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
-        {pinMode === "reset" && <div className="space-y-2"><Label htmlFor="wallet-password">Account password</Label><Input id="wallet-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="bg-background text-foreground" /></div>}
+        {pinMode === "reset" && <><div className="space-y-2"><Label htmlFor="wallet-password">Account password</Label><Input id="wallet-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="bg-background text-foreground" /></div><TurnstileWidget resetSignal={captchaReset} onToken={setCaptchaToken} onExpired={() => setError("Security verification expired. Please try again.")} /></>}
         <div className="space-y-2"><Label htmlFor="wallet-pin">{pinMode === "verify" ? "Four-digit PIN" : "New four-digit PIN"}</Label><Input id="wallet-pin" type="password" inputMode="numeric" pattern="[0-9]*" maxLength={4} autoComplete="one-time-code" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))} onKeyDown={(e) => { if (e.key === "Enter" && pinMode === "verify") void unlock(); }} className="h-12 bg-background text-center text-xl tracking-[0.7em] text-foreground" /></div>
         {pinMode !== "verify" && <div className="space-y-2"><Label htmlFor="wallet-confirm-pin">Confirm PIN</Label><Input id="wallet-confirm-pin" type="password" inputMode="numeric" maxLength={4} value={confirmPin} onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 4))} className="h-12 bg-background text-center text-xl tracking-[0.7em] text-foreground" /></div>}
-        <Button className="h-12 w-full" disabled={busy || pin.length !== 4 || (pinMode !== "verify" && confirmPin.length !== 4) || (pinMode === "reset" && !password)} onClick={() => void unlock()}>{busy ? "Please wait…" : pinMode === "setup" ? "Create PIN and activate wallet" : pinMode === "reset" ? "Verify account and reset PIN" : "Unlock wallet"}</Button>
-        {walletStatus?.hasPin && <button type="button" className="w-full text-center text-sm font-semibold text-muted-foreground hover:text-primary" onClick={() => { setPinMode(pinMode === "reset" ? "verify" : "reset"); setPin(""); setConfirmPin(""); setError(""); }}>{pinMode === "reset" ? "Back to PIN entry" : "Forgot PIN? Reset with account password"}</button>}
+        <Button className="h-12 w-full" disabled={busy || pin.length !== 4 || (pinMode !== "verify" && confirmPin.length !== 4) || (pinMode === "reset" && (!password || !captchaToken))} onClick={() => void unlock()}>{busy ? "Please wait…" : pinMode === "setup" ? "Create PIN and activate wallet" : pinMode === "reset" ? "Verify account and reset PIN" : "Unlock wallet"}</Button>
+        {walletStatus?.hasPin && <button type="button" className="w-full text-center text-sm font-semibold text-muted-foreground hover:text-primary" onClick={() => { const nextMode = pinMode === "reset" ? "verify" : "reset"; setPinMode(nextMode); if (nextMode !== "reset") { setCaptchaToken(null); setCaptchaReset((value) => value + 1); } setPin(""); setConfirmPin(""); setError(""); }}>{pinMode === "reset" ? "Back to PIN entry" : "Forgot PIN? Reset with account password"}</button>}
         <p className="text-center text-xs text-muted-foreground">PINs use a salted server-side scrypt verifier, five-attempt lockout and a short-lived secure session.</p>
       </CardContent>
     </Card>

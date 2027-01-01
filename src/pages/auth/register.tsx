@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Mail, User } from "lucide-react";
+import { TurnstileWidget, captchaErrorMessage } from "@/components/turnstile-widget";
 
 export default function RegisterPage() {
   const [params] = useSearchParams();
@@ -27,13 +28,18 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [countryName, setCountryName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
+  const [authError, setAuthError] = useState("");
   const navigate = useNavigate();
   const { signInWithOtp } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!captchaToken) { setAuthError("Please complete the security verification."); return; }
     setLoading(true);
     setReferralError("");
+    setAuthError("");
     const code = referralCode.trim().toUpperCase();
     if (code) {
       const { data, error } = await supabase.rpc("referral_code_is_active", { input_code: code });
@@ -43,13 +49,17 @@ export default function RegisterPage() {
         return;
       }
     }
-    const { error } = await signInWithOtp(email, {
-      full_name: fullName.trim(),
-      country_name: countryName.trim(),
-    });
-    setLoading(false);
-    if (!error) {
-      navigate("/dashboard");
+    try {
+      const { error } = await signInWithOtp(email, {
+        full_name: fullName.trim(),
+        country_name: countryName.trim(),
+      }, captchaToken);
+      if (!error) navigate("/dashboard");
+      else setAuthError(captchaErrorMessage(error.message));
+    } finally {
+      setCaptchaToken(null);
+      setCaptchaReset((value) => value + 1);
+      setLoading(false);
     }
   };
 
@@ -111,7 +121,13 @@ export default function RegisterPage() {
               <Input id="referral-code" autoComplete="off" maxLength={32} value={referralCode} onChange={(event) => setReferralCode(event.target.value.toUpperCase())} />
               {referralError && <p role="alert" className="text-sm text-destructive">{referralError}</p>}
             </div>
-            <Button type="submit" className="w-full py-3" disabled={loading}>
+            <TurnstileWidget
+              resetSignal={captchaReset}
+              onToken={setCaptchaToken}
+              onExpired={() => setAuthError("Security verification expired. Please try again.")}
+            />
+            {authError && <p role="alert" className="text-sm text-destructive">{authError}</p>}
+            <Button type="submit" className="w-full py-3" disabled={loading || !captchaToken}>
               {loading ? "Sending sign-in link…" : "Create account"}
             </Button>
           </form>
