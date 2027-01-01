@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
-import { AhbeeLogo } from "@/components/ahbee-logo";
 import {
   Card,
   CardContent,
@@ -56,7 +55,6 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <Card className="w-full max-w-md shadow-2xl">
         <CardHeader className="text-center">
-          <AhbeeLogo className="mx-auto mb-2 h-24 sm:h-28" />
           <CardTitle>Welcome back</CardTitle>
           <CardDescription>
             Sign in to your Ahbee AI account to manage your marketing activities
@@ -152,9 +150,6 @@ export default function LoginPage() {
             <Link to="/register" className="text-orange-600 hover:text-orange-500 font-medium">
               Create an account
             </Link>
-          </p>
-          <p className="text-xs text-muted-foreground text-center">
-            Developed by <a href="https://ahbeeagency.com" target="_blank" rel="noopener noreferrer" className="text-orange-600 hover:underline">Ahbee Agency</a>
           </p>
         </CardFooter>
       </Card>

@@ -47,12 +47,6 @@ export default function UpdatePasswordPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <Card className="w-full max-w-md shadow-2xl">
         <CardHeader className="text-center">
-          <div className="flex items-center justify-center gap-2 mb-4">
-            <div className="w-10 h-10 rounded-lg bg-orange-500 flex items-center justify-center">
-              <span className="text-white font-bold">A</span>
-            </div>
-            <span className="text-2xl font-bold tracking-tight">Ahbee AI</span>
-          </div>
           <CardTitle>Set a new password</CardTitle>
           <CardDescription>
             Enter a new password for your account

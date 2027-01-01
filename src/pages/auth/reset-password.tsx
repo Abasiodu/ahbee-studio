@@ -15,7 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MailOpen, ArrowLeft, Mail } from "lucide-react";
+import { Mail } from "lucide-react";
 import { TurnstileWidget, captchaErrorMessage } from "@/components/turnstile-widget";
 
 export default function ResetPasswordPage() {
@@ -49,12 +49,6 @@ export default function ResetPasswordPage() {
       <div className="flex min-h-screen items-center justify-center bg-background px-4">
         <Card className="w-full max-w-md shadow-2xl">
           <CardHeader className="text-center">
-            <div className="flex items-center justify-center gap-2 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-green-500 flex items-center justify-center">
-                <MailOpen className="text-white" />
-              </div>
-              <span className="text-2xl font-bold tracking-tight">Ahbee AI</span>
-            </div>
             <CardTitle>Check your email</CardTitle>
             <CardDescription>
               We've sent password reset instructions to your email address.
@@ -71,11 +65,6 @@ export default function ResetPasswordPage() {
               Back to sign in
             </Button>
           </CardContent>
-          <CardFooter className="flex flex-col gap-4">
-            <p className="text-xs text-muted-foreground text-center">
-              Developed by <a href="https://ahbeeagency.com" target="_blank" rel="noopener noreferrer" className="text-orange-600 hover:underline">Ahbee Agency</a>
-            </p>
-          </CardFooter>
         </Card>
       </div>
     );
@@ -85,12 +74,6 @@ export default function ResetPasswordPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <Card className="w-full max-w-md shadow-2xl">
         <CardHeader className="text-center">
-          <div className="flex items-center justify-center gap-2 mb-4">
-            <div className="w-10 h-10 rounded-lg bg-orange-500 flex items-center justify-center">
-              <span className="text-white font-bold">A</span>
-            </div>
-            <span className="text-2xl font-bold tracking-tight">Ahbee AI</span>
-          </div>
           <CardTitle>Reset your password</CardTitle>
           <CardDescription>
             Enter your email and we'll send you instructions to reset your password
@@ -130,9 +113,6 @@ export default function ResetPasswordPage() {
             <Link to="/auth/login" className="text-orange-600 hover:text-orange-500 font-medium">
               Sign in
             </Link>
-          </p>
-          <p className="text-xs text-muted-foreground text-center">
-            Developed by <a href="https://ahbeeagency.com" target="_blank" rel="noopener noreferrer" className="text-orange-600 hover:underline">Ahbee Agency</a>
           </p>
         </CardFooter>
       </Card>

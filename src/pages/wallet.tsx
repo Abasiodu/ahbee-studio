@@ -135,8 +135,8 @@ export default function WalletPage() {
 
   const run = async (task: () => Promise<unknown>, success: string, refresh = true) => {
     setBusy(true); setError(""); setNotice("");
-    try { await task(); setNotice(success); if (refresh) { if (!adminOnly) await loadPrivate(); await loadAdmin(); } }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "That request could not be completed."); }
+    try { await task(); setNotice(success); if (refresh) { if (!adminOnly) await loadPrivate(); await loadAdmin(); } return true; }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "That request could not be completed."); return false; }
     finally { setBusy(false); }
   };
 
@@ -166,12 +166,13 @@ export default function WalletPage() {
 
   const unlock = async () => {
     if (pinMode === "reset" && !captchaToken) { setError("Please complete the security verification."); return; }
-    await run(async () => {
+    const unlocked = await run(async () => {
       if (pinMode === "setup") await walletApi("/api/wallet/pin/setup", { pin, confirmPin });
       else if (pinMode === "reset") await walletApi("/api/wallet/pin/reset", { password, pin, confirmPin, captchaToken });
       else await walletApi("/api/wallet/pin/verify", { pin });
       setWalletStatus({ hasPin: true, unlocked: true }); setPin(""); setConfirmPin(""); setPassword("");
     }, pinMode === "setup" ? "Affiliate Wallet activated and unlocked." : "Affiliate Wallet unlocked.");
+    if (!unlocked) setWalletStatus((current) => current ? { ...current, unlocked: false } : current);
     if (pinMode === "reset") { setCaptchaToken(null); setCaptchaReset((value) => value + 1); }
   };
 

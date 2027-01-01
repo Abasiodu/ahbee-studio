@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
-import { AhbeeLogo } from "@/components/ahbee-logo";
 import { supabase } from "@/lib/supabase";
+import { PasswordInput } from "@/components/password-input";
 import {
   Card,
   CardContent,
@@ -26,17 +26,22 @@ export default function RegisterPage() {
   const [referralError, setReferralError] = useState("");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [countryName, setCountryName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [needsConfirmation, setNeedsConfirmation] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaReset, setCaptchaReset] = useState(0);
   const [authError, setAuthError] = useState("");
   const navigate = useNavigate();
-  const { signInWithOtp } = useAuth();
+  const { signUp } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!captchaToken) { setAuthError("Please complete the security verification."); return; }
+    if (password.length < 8) { setAuthError("Password must be at least 8 characters."); return; }
+    if (password !== confirmPassword) { setAuthError("Passwords do not match."); return; }
     setLoading(true);
     setReferralError("");
     setAuthError("");
@@ -50,12 +55,17 @@ export default function RegisterPage() {
       }
     }
     try {
-      const { error } = await signInWithOtp(email, {
-        full_name: fullName.trim(),
-        country_name: countryName.trim(),
-      }, captchaToken);
-      if (!error) navigate("/dashboard");
-      else setAuthError(captchaErrorMessage(error.message));
+      const { error, needsConfirmation: confirmationRequired } = await signUp(
+        email,
+        password,
+        fullName,
+        code || undefined,
+        countryName.trim(),
+        captchaToken,
+      );
+      if (error) setAuthError(captchaErrorMessage(error.message));
+      else if (confirmationRequired) setNeedsConfirmation(true);
+      else navigate("/dashboard");
     } finally {
       setCaptchaToken(null);
       setCaptchaReset((value) => value + 1);
@@ -63,14 +73,26 @@ export default function RegisterPage() {
     }
   };
 
+  if (needsConfirmation) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
+        <Card className="w-full max-w-md shadow-xl">
+          <CardHeader className="text-center">
+            <CardTitle>Check your email</CardTitle>
+            <CardDescription>We sent an account confirmation link to {email}. Confirm your email before signing in.</CardDescription>
+          </CardHeader>
+          <CardContent className="text-center">
+            <Link to="/auth/login" className="font-medium text-orange-600 hover:underline">Return to sign in</Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
       <Card className="w-full max-w-md shadow-2xl">
         <CardHeader className="text-center">
-          <div className="mb-4 flex items-center justify-center gap-3">
-            <AhbeeLogo alt="" className="h-24 sm:h-28" />
-            <span className="text-2xl font-bold tracking-tight">Ahbee AI</span>
-          </div>
           <CardTitle>Create an account</CardTitle>
           <CardDescription>
             Join Ahbee AI to manage your digital marketing activities with AI
@@ -108,8 +130,17 @@ export default function RegisterPage() {
                 />
               </div>
               <p className="text-xs text-muted-foreground">
-                We’ll send a sign-in link to this email — no password needed.
+                We’ll send an email confirmation link before your account is activated.
               </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="register-password">Password</Label>
+              <PasswordInput id="register-password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={8} required />
+              <p className="text-xs text-muted-foreground">Use at least 8 characters.</p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="register-confirm-password">Confirm password</Label>
+              <PasswordInput id="register-confirm-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} required />
             </div>
             <div className="space-y-2">
               <Label htmlFor="registered-country">Country</Label>
@@ -155,7 +186,7 @@ export default function RegisterPage() {
             </Link>
           </p>
           <p className="text-xs text-muted-foreground text-center">
-            Developed by <a href="https://ahbeeagency.com" target="_blank" rel="noopener noreferrer" className="text-orange-600 hover:underline">Ahbee Agency</a>
+            Have an existing email-link account? Sign in with an email link, then set a password from your Profile.
           </p>
         </CardFooter>
       </Card>

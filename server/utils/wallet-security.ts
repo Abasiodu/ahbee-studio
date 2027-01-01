@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { createError, deleteCookie, getCookie, getRequestURL, setCookie } from "nitro/h3";
+import { createError, deleteCookie, getCookie, getRequestHeader, getRequestURL, setCookie } from "nitro/h3";
 import { getServiceClient, verifyUser } from "./gsc";
 import { getSupabasePublishableKey } from "./integrations";
 
@@ -88,8 +88,9 @@ export async function createWalletUnlock(event: any, userId: string, db = getSer
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
   const { error } = await db.rpc("wallet_unlock_session_create", { p_user_id: userId, p_token_hash: tokenHash, p_expires_at: expiresAt });
   if (error) throw createError({ statusCode: 503, statusMessage: "Could not unlock the wallet." });
-  const secure = getRequestURL(event).protocol === "https:";
-  setCookie(event, PIN_COOKIE, token, { httpOnly: true, secure, sameSite: "strict", path: "/api/wallet", maxAge: 600 });
+  const forwardedProtocol = (getRequestHeader(event, "x-forwarded-proto") || "").split(",")[0].trim().toLowerCase();
+  const secure = getRequestURL(event).protocol === "https:" || forwardedProtocol === "https" || process.env.NODE_ENV === "production";
+  setCookie(event, PIN_COOKIE, token, { httpOnly: true, secure, sameSite: secure ? "none" : "lax", path: "/api/wallet", maxAge: 600 });
 }
 
 export async function clearWalletUnlock(event: any, userId: string, db = getServiceClient()) {
