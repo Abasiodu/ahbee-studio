@@ -1,6 +1,6 @@
 import { defineHandler } from "nitro";
-import { readBody, createError, getRequestURL } from "nitro/h3";
-import { verifyUser, getServiceClient } from "../../../../utils/gsc";
+import { readBody, createError } from "nitro/h3";
+import { verifyUser, getServiceClient, getAppOrigin } from "../../../../utils/gsc";
 import {
   PLANS,
   paystackFetch,
@@ -42,7 +42,7 @@ export default defineHandler(async (event) => {
   }
 
   const plan = PLANS[planKey];
-  const origin = getRequestURL(event).origin;
+  const origin = getAppOrigin(event);
   const reference = `ahbee_${planKey}_${userId}_${Date.now()}`;
 
   const transaction = await paystackFetch("/transaction/initialize", {

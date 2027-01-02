@@ -92,8 +92,7 @@ export function getPaystackConfig() {
   });
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok || data?.status === false) {
-    const detail = data?.message || `Paystack API error (${res.status})`;
-    const error = createError({ statusCode: 502, statusMessage: `Paystack rejected the request (${res.status}): ${detail}` });
+    const error = createError({ statusCode: 502, statusMessage: "Payment provider request failed. Please try again." });
     Object.assign(error, { paystackHttpStatus: res.status, paystackRejected: (res.status >= 400 && res.status < 500) || (res.ok && data?.status === false) });
     throw error;
   }

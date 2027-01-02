@@ -100,10 +100,10 @@ export default defineHandler(async (event) => {
 
   const clientMessages = body.messages
     .filter((m) => m && typeof m.content === "string" && m.content.trim().length > 0)
-    .slice(-30)
+    .slice(-20)
     .map((m) => ({
-      role: m.role === "assistant" || m.role === "system" ? m.role : "user",
-      content: m.content.slice(0, 12000),
+      role: m.role === "assistant" ? "assistant" : "user",
+      content: m.content.slice(0, 4000),
     }));
 
   if (clientMessages.length === 0) {

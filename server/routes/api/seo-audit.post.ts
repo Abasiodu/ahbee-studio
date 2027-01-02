@@ -1,11 +1,30 @@
 import { defineHandler } from "nitro";
 import { readBody, createError } from "nitro/h3";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { verifyUser } from "../../utils/gsc";
+import { requirePlan } from "../../utils/plans";
+
+function isPublicAddress(address: string): boolean {
+  if (isIP(address) === 4) {
+    const [a, b] = address.split(".").map(Number);
+    return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127));
+  }
+  const value = address.toLowerCase();
+  return /^2[0-9a-f]{3}:/.test(value) && !value.startsWith("2001:db8:");
+}
+
+async function validatePublicUrl(url: URL): Promise<void> {
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("Invalid protocol");
+  if (url.username || url.password) throw new Error("Credentials are not allowed");
+  const hostname = url.hostname.replace(/^\[|\]$/g, "");
+  const addresses = isIP(hostname) ? [{ address: hostname }] : await lookup(hostname, { all: true, verbatim: true });
+  if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address))) throw new Error("Private destination blocked");
+}
 
 export default defineHandler(async (event) => {
-  // TEMPORARY (pre-launch testing): SEO audit plan gate removed.
-  // Restore `await requirePlan(userId, "business_pro")` before launch.
   const userId = await verifyUser(event);
+  await requirePlan(userId, "business_pro");
 
   const body = await readBody<{ url: string }>(event);
 
@@ -19,32 +38,47 @@ export default defineHandler(async (event) => {
   let url: URL;
   try {
     url = new URL(body.url);
-    if (!url.protocol.startsWith("http")) {
-      throw new Error("Invalid protocol");
-    }
+    await validatePublicUrl(url);
   } catch {
-    throw createError({
-      statusCode: 400,
-      statusMessage: "Invalid URL format",
-    });
+    throw createError({ statusCode: 400, statusMessage: "URL must use HTTP(S) and resolve to a public address." });
   }
 
   try {
     const startTime = Date.now();
     const response = await fetch(url.toString(), {
-      headers: {
-        "User-Agent": "Ahbee AI SEO Audit Bot/1.0",
-      },
+      redirect: "manual",
+      signal: AbortSignal.timeout(5000),
+      headers: { "User-Agent": "Ahbee AI SEO Audit Bot/1.0", Range: "bytes=0-1048575" },
     });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      if (!location) throw createError({ statusCode: 502, statusMessage: "Website redirect could not be safely followed." });
+      const redirected = new URL(location, url);
+      await validatePublicUrl(redirected);
+      throw createError({ statusCode: 400, statusMessage: "Redirected websites are not supported for audits." });
+    }
+    const declaredLength = Number(response.headers.get("content-length") || 0);
+    if (declaredLength > 1_048_576) throw createError({ statusCode: 413, statusMessage: "Website response is too large." });
 
     if (!response.ok) {
-      throw createError({
-        statusCode: response.status,
-        statusMessage: `Failed to fetch website: ${response.statusText}`,
-      });
+      throw createError({ statusCode: 502, statusMessage: "The website could not be audited." });
     }
 
-    const html = await response.text();
+    const reader = response.body?.getReader();
+    if (!reader) throw createError({ statusCode: 502, statusMessage: "Website response was empty." });
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 1_048_576) {
+        await reader.cancel();
+        throw createError({ statusCode: 413, statusMessage: "Website response is too large." });
+      }
+      chunks.push(value);
+    }
+    const html = new TextDecoder().decode(Buffer.concat(chunks));
     const loadTime = Date.now() - startTime;
 
     // Parse basic SEO elements
@@ -134,9 +168,7 @@ export default defineHandler(async (event) => {
     };
   } catch (err: any) {
     if (err.statusCode) throw err;
-    throw createError({
-      statusCode: 500,
-      statusMessage: err.message || "Failed to perform SEO audit",
-    });
+    console.error("[seo-audit] upstream request failed:", err?.message || String(err));
+    throw createError({ statusCode: 502, statusMessage: "The website could not be audited." });
   }
 });

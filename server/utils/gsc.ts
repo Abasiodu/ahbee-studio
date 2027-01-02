@@ -47,11 +47,11 @@ export async function googleFetch(
   });
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const message = data?.error?.message || `Google API error (${res.status})`;
+    const message = `Google API request failed (${res.status})`;
     if (res.status === 401 || res.status === 403) {
       await setIntegrationError(userId, message, client);
     }
-    throw createError({ statusCode: res.status >= 400 && res.status < 600 ? res.status : 502, statusMessage: message });
+    throw createError({ statusCode: 502, statusMessage: "Google Search Console is temporarily unavailable." });
   }
   return data;
 }

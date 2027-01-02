@@ -41,7 +41,7 @@ function useAuthState() {
     const promise = (async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("*")
+        .select("id,email,first_name,last_name,full_name,username,avatar_url,agency_name,role,created_at,updated_at")
         .eq("id", userId)
         .maybeSingle();
       if (!mountedRef.current || profileRequestRef.current?.promise !== promise) return;
@@ -265,7 +265,6 @@ function useAuthState() {
     full_name?: string | null;
     avatar_url?: string | null;
     agency_name?: string | null;
-    role?: string | null;
   }) => {
     if (!user) return { error: new Error("Not authenticated") };
     const payload: Record<string, string | null> = { ...updates };
@@ -279,7 +278,7 @@ function useAuthState() {
       .from("profiles")
       .update({ ...payload, updated_at: new Date().toISOString() })
       .eq("id", user.id)
-      .select()
+      .select("id,email,first_name,last_name,full_name,username,avatar_url,agency_name,role,created_at,updated_at")
       .single();
     if (error) {
       toast({ title: "Update failed", description: error.message, variant: "destructive" });

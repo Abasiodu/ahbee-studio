@@ -134,35 +134,19 @@ export async function consumeFreeAiUsage(
     const supabase = client || getServiceClient();
     const month = currentMonthKey();
 
-    const { data: row } = await supabase
-      .from("ai_usage")
-      .select("count, month")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    const currentCount = row && row.month === month ? Number(row.count || 0) : 0;
-    if (currentCount >= FREE_AI_MONTHLY_LIMIT) {
-      throw createError({
-        statusCode: 403,
-        statusMessage: freeAiLimitMessage(),
-      });
-    }
-
-    const nextCount = currentCount + 1;
-    const { error } = await supabase.from("ai_usage").upsert(
-      {
-        user_id: userId,
-        month,
-        count: nextCount,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id" }
-    );
+    const { data: nextCount, error } = await supabase.rpc("consume_free_ai_usage", {
+      p_user_id: userId,
+      p_month: month,
+      p_limit: FREE_AI_MONTHLY_LIMIT,
+    });
     if (error) {
-      console.error("[consumeFreeAiUsage] upsert failed:", error.message);
-      return null;
+      console.error("[consumeFreeAiUsage] atomic increment failed:", error.message);
+      throw createError({ statusCode: 503, statusMessage: "AI usage could not be verified. Please try again." });
     }
-    return nextCount;
+    if (nextCount === null) {
+      throw createError({ statusCode: 403, statusMessage: freeAiLimitMessage() });
+    }
+    return Number(nextCount);
   } catch (err: any) {
     if (err?.statusCode === 403) throw err;
     console.error("[consumeFreeAiUsage] failed:", err?.message || String(err));

@@ -124,7 +124,7 @@ export default function ProfilePage() {
     setUploadingAvatar(true);
     try {
       const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-      const path = `${user.id}/avatar-${Date.now()}.${ext}`;
+      const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
       const { error: uploadError } = await supabase.storage
         .from("avatars")
         .upload(path, file, { upsert: true, cacheControl: "3600" });
@@ -180,7 +180,6 @@ export default function ProfilePage() {
     const { error } = await updateProfile({
       full_name: fullName.trim(),
       agency_name: agencyName.trim() || null,
-      role,
     });
     setSavingProfile(false);
     hydratedRef.current = true;
@@ -352,20 +351,8 @@ export default function ProfilePage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="account-role">Account role</Label>
-                <Select value={role} onValueChange={setRole}>
-                  <SelectTrigger id="account-role">
-                    <SelectValue placeholder="Choose your role" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Agency Owner">Company / Agency Owner</SelectItem>
-                    <SelectItem value="Manager">Manager</SelectItem>
-                    <SelectItem value="Assistant">Assistant</SelectItem>
-                    <SelectItem value="Marketer">Marketer</SelectItem>
-                    <SelectItem value="Designer">Designer</SelectItem>
-                    <SelectItem value="Other">Other</SelectItem>
-                  </SelectContent>
-                </Select>
+                <Label>Account role</Label>
+                <div className="flex h-10 items-center rounded-md border border-input bg-muted/50 px-3 text-sm text-muted-foreground">{role || "Agency Owner"}</div>
               </div>
               <div className="flex items-end gap-2 pb-2 text-sm">
                 <span className="text-muted-foreground">Member since:</span>

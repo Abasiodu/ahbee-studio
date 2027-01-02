@@ -334,9 +334,12 @@ export function getAppOrigin(event: any): string {
         statusMessage: "APP_ORIGIN must use https outside local development.",
       });
     }
-    return allowed;
+    return parsed.origin;
   }
-  return getRequestURL(event).origin;
+  const requestOrigin = getRequestURL(event).origin;
+  const requestUrl = new URL(requestOrigin);
+  if (requestUrl.hostname === "localhost" || requestUrl.hostname === "127.0.0.1") return requestUrl.origin;
+  throw createError({ statusCode: 503, statusMessage: "APP_ORIGIN must be configured for secure redirects." });
 }
 
 // ---------------------------------------------------------------------------
