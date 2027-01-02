@@ -50,15 +50,15 @@ export function MessageComposer({ scope, id, reply, clearReply, onSend }: {
     setVoiceDuration(duration);
   };
 
-  return <form className="shrink-0 border-t border-border bg-background/95 px-3 py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur" onSubmit={submit}>
-    {(reply !== undefined || file || voiceUrl || error) && <div className="mb-2 flex min-w-0 flex-col gap-1.5">
+  return <form className="z-10 shrink-0 border-t border-border bg-background/95 px-3 py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-4" onSubmit={submit}>
+    {(reply !== undefined || file || voiceUrl || error) && <div className="mx-auto mb-2 flex w-full min-w-0 max-w-4xl flex-col gap-1.5">
       {reply !== undefined && <div className="flex min-w-0 items-center gap-2 rounded-xl bg-muted px-3 py-2 text-sm"><span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">Replying to: {reply}</span><Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" onClick={clearReply} aria-label="Cancel reply"><X className="size-4" /></Button></div>}
       {file && <div className="flex min-w-0 items-center gap-2 text-sm"><Paperclip className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 truncate">{file.name}</span><Button type="button" size="sm" variant="ghost" className="min-h-9 shrink-0" onClick={() => setFile(undefined)}>Remove</Button></div>}
       {voiceUrl && <div className="flex min-w-0 items-center gap-2 text-sm"><span className="min-w-0 flex-1 truncate">Voice note ({Math.floor((voiceDuration ?? 0) / 60)}:{String((voiceDuration ?? 0) % 60).padStart(2, "0")})</span><Button type="button" size="sm" variant="ghost" className="min-h-9 shrink-0" onClick={() => { setVoiceUrl(null); setVoiceDuration(null); }}>Remove</Button></div>}
       {error && <p role="alert" className="break-words text-sm text-destructive [overflow-wrap:anywhere]">{error}</p>}
     </div>}
-    <div className="flex min-w-0 items-end gap-2">
-      <label htmlFor={inputId} className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-muted/60 text-muted-foreground transition-colors hover:bg-muted focus-within:ring-2 focus-within:ring-ring" title="Attach a file">
+    <div className="mx-auto flex w-full min-w-0 max-w-4xl items-end gap-2 rounded-2xl">
+      <label htmlFor={inputId} className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border border-border bg-card text-muted-foreground transition-colors hover:bg-muted focus-within:ring-2 focus-within:ring-ring" title="Attach a file">
         <Paperclip className="size-5" /><span className="sr-only">Attach a file</span>
         <input id={inputId} type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={busy} onChange={(event) => { setFile(event.target.files?.[0]); event.target.value = ""; }} />
       </label>
