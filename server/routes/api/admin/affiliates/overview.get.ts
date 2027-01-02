@@ -12,18 +12,18 @@ export default defineHandler(async (event) => {
   const { db } = await requireVerifiedWalletAdmin(event);
   try {
     const [applications, codes, attributions, ngnRewards, currencyRewards, withdrawals, settings, appSettings] = await Promise.all([
-      readAll((from, to) => db.from("affiliate_applications").select("id,user_id,status,applied_at,reviewed_at,decision_reason").order("applied_at", { ascending: false }).range(from, to)),
-      readAll((from, to) => db.from("referral_codes").select("code,owner_id,owner_email,active,created_at,label").order("active", { ascending: false }).order("created_at", { ascending: false }).range(from, to)),
-      readAll((from, to) => db.from("referral_attributions").select("referred_user_id,referrer_user_id,code,registered_at").order("registered_at", { ascending: false }).range(from, to)),
-      readAll((from, to) => db.from("referral_rewards").select("id,payment_reference,referrer_user_id,referred_user_id,commission_basis_points,recurring_charge,amount_kobo,available_kobo,transferred_kobo,reversed_kobo,debt_recovery_kobo,status,review_reason,reviewed_at,created_at").order("created_at", { ascending: false }).range(from, to)),
-      readAll((from, to) => db.from("wallet_currency_referral_rewards").select("id,payment_reference,referrer_user_id,referred_user_id,currency,commission_basis_points,recurring_charge,amount_minor,available_minor,transferred_minor,reversed_minor,debt_recovery_minor,status,review_reason,reviewed_at,created_at").order("created_at", { ascending: false }).range(from, to)),
-      readAll((from, to) => db.from("wallet_withdrawals").select("id,user_id,reference,requested_kobo,fee_kobo,net_kobo,bank_name,account_name,account_last4,status,transfer_reference,created_at,reviewed_at").order("created_at", { ascending: false }).range(from, to)),
+      readPage((from, to) => db.from("affiliate_applications").select("id,user_id,status,applied_at,reviewed_at,decision_reason").order("applied_at", { ascending: false }).range(from, to)),
+      readPage((from, to) => db.from("referral_codes").select("code,owner_id,active,created_at").order("active", { ascending: false }).order("created_at", { ascending: false }).range(from, to)),
+      readPage((from, to) => db.from("referral_attributions").select("referred_user_id,referrer_user_id,code,registered_at").order("registered_at", { ascending: false }).range(from, to)),
+      readPage((from, to) => db.from("referral_rewards").select("id,payment_reference,referrer_user_id,referred_user_id,commission_basis_points,recurring_charge,amount_kobo,available_kobo,reversed_kobo,debt_recovery_kobo,status,review_reason,reviewed_at,created_at").order("created_at", { ascending: false }).range(from, to)),
+      readPage((from, to) => db.from("wallet_currency_referral_rewards").select("id,payment_reference,referrer_user_id,referred_user_id,currency,commission_basis_points,recurring_charge,amount_minor,available_minor,reversed_minor,debt_recovery_minor,status,review_reason,reviewed_at,created_at").order("created_at", { ascending: false }).range(from, to)),
+      readPage((from, to) => db.from("wallet_withdrawals").select("id,user_id,reference,requested_kobo,fee_kobo,net_kobo,status,transfer_reference,created_at,reviewed_at").order("created_at", { ascending: false }).range(from, to)),
       db.from("wallet_referral_settings").select("commission_basis_points,recurring_commissions_enabled").eq("singleton", true).single(),
       db.from("affiliate_application_settings").select("reapply_after_days").eq("singleton", true).single(),
     ]);
     if (settings.error || appSettings.error) throw settings.error || appSettings.error;
     const ids = [...new Set([...applications.map((row: any) => row.user_id), ...codes.map((row: any) => row.owner_id), ...attributions.map((row: any) => row.referred_user_id), ...withdrawals.map((row: any) => row.user_id)])];
-    const profiles = ids.length ? await readAll((from, to) => db.from("profiles").select("id,full_name,first_name,last_name,email").in("id", ids).range(from, to)) : [];
+    const profiles = ids.length ? await readPage((from, to) => db.from("profiles").select("id,full_name,first_name,last_name,email").in("id", ids).range(from, to)) : [];
     const profileById = new Map(profiles.map((row: any) => [row.id, row]));
     const authUsers = new Map<string, any>();
     for (let start = 0; start < ids.length; start += 20) {
@@ -36,10 +36,10 @@ export default defineHandler(async (event) => {
     }
     const referredIds = [...new Set(attributions.map((row: any) => row.referred_user_id))];
     const [billing, subscriptions, pins, wallets] = await Promise.all([
-      referredIds.length ? readAll((from, to) => db.from("billing_history").select("user_id,provider,provider_invoice_id,amount_cents,currency,status,issued_at,created_at").in("user_id", referredIds).eq("status", "success").range(from, to)) : [],
-      referredIds.length ? readAll((from, to) => db.from("subscriptions").select("user_id,plan,status,provider,current_period_end").in("user_id", referredIds).range(from, to)) : [],
-      ids.length ? readAll((from, to) => db.from("wallet_pin_credentials").select("user_id").in("user_id", ids).range(from, to)) : [],
-      ids.length ? readAll((from, to) => db.from("wallets").select("user_id,withdrawable_balance_kobo").in("user_id", ids).range(from, to)) : [],
+      referredIds.length ? readPage((from, to) => db.from("billing_history").select("user_id,provider_invoice_id,amount_cents,currency,issued_at,created_at").in("user_id", referredIds).eq("status", "success").range(from, to)) : [],
+      referredIds.length ? readPage((from, to) => db.from("subscriptions").select("user_id,plan").in("user_id", referredIds).range(from, to)) : [],
+      ids.length ? readPage((from, to) => db.from("wallet_pin_credentials").select("user_id").in("user_id", ids).range(from, to)) : [],
+      ids.length ? readPage((from, to) => db.from("wallets").select("user_id,withdrawable_balance_kobo").in("user_id", ids).range(from, to)) : [],
     ]);
     const latestApplication = new Map<string, any>();
     for (const application of [...applications].reverse()) latestApplication.set(application.user_id, application);
