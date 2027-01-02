@@ -2,14 +2,10 @@ import { defineHandler } from "nitro";
 import { createError } from "nitro/h3";
 import { requireVerifiedWalletAdmin } from "../../../../utils/wallet-security";
 
-async function readAll(queryForPage: (from: number, to: number) => any) {
-  const rows: any[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await queryForPage(from, from + 999);
-    if (error) throw error;
-    rows.push(...(data || []));
-    if (!data || data.length < 1000) return rows;
-  }
+async function readPage(queryForPage: (from: number, to: number) => any) {
+  const { data, error } = await queryForPage(0, 99);
+  if (error) throw error;
+  return data || [];
 }
 
 export default defineHandler(async (event) => {

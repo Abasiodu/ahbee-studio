@@ -172,12 +172,7 @@ function bearerToken(event: any): string {
 }
 
 /**
- * TEMPORARY admin lock for integrations. Integrations are still being set
- * up by the owner, so every /api/integrations/* route is restricted to
- * the admin account until setup is finished. The gate lives in
- * server/middleware/integrations-admin.ts; this constant is the single
- * place the admin email is defined on the server. To unlock integrations
- * for everyone, delete that middleware file.
+ * Server-side administrator identity used by integration access checks.
  */
 export const ADMIN_EMAIL = "info@ahbeeagency.com";
 
