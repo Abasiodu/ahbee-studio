@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { getBillingStatus, verifyPaystackPayment } from "@/lib/billing";
@@ -68,6 +68,9 @@ export default function PricingPage() {
   const [statusLoading, setStatusLoading] = useState(false);
   const [checkoutPlan, setCheckoutPlan] = useState<PaystackPlanKey | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const checkoutLockRef = useRef(false);
+  const checkoutPopupRef = useRef<Window | null>(null);
+  const checkoutMonitorRef = useRef<number | null>(null);
 
   const checkoutResult = searchParams.get("checkout");
   const paymentReference = searchParams.get("reference") || searchParams.get("trxref");
@@ -115,16 +118,70 @@ export default function PricingPage() {
       navigate("/auth/login");
       return;
     }
+    if (checkoutLockRef.current) return;
+    checkoutLockRef.current = true;
     setCheckoutError(null);
     setCheckoutPlan(plan);
+    const popup = window.open("about:blank", "_blank", "popup,width=520,height=760");
+    checkoutPopupRef.current = popup;
     try {
       const authorizationUrl = await startPaystackCheckout(plan);
-      window.location.assign(authorizationUrl);
+      if (!popup) {
+        window.location.assign(authorizationUrl);
+        return;
+      }
+      popup.location.href = authorizationUrl;
+      checkoutMonitorRef.current = window.setInterval(() => {
+        if (popup.closed) {
+          if (checkoutMonitorRef.current !== null) window.clearInterval(checkoutMonitorRef.current);
+          checkoutMonitorRef.current = null;
+          checkoutPopupRef.current = null;
+          checkoutLockRef.current = false;
+          setCheckoutPlan(null);
+          void getBillingStatus().then((status) => setCurrentPlan(status.plan)).catch(() => undefined);
+          return;
+        }
+        try {
+          const callbackUrl = new URL(popup.location.href);
+          if (callbackUrl.origin !== window.location.origin || callbackUrl.pathname !== "/pricing") return;
+          const result = callbackUrl.searchParams.get("checkout");
+          if (result !== "success" && result !== "failed") return;
+          if (checkoutMonitorRef.current !== null) window.clearInterval(checkoutMonitorRef.current);
+          checkoutMonitorRef.current = null;
+          checkoutPopupRef.current = null;
+          popup.close();
+          checkoutLockRef.current = false;
+          setCheckoutPlan(null);
+          navigate(`/pricing?checkout=${result}`, { replace: true });
+          if (result === "success") {
+            void getBillingStatus().then((status) => setCurrentPlan(status.plan)).catch(() => undefined);
+          }
+        } catch {
+          return;
+        }
+      }, 500);
     } catch (error) {
+      if (popup && !popup.closed) popup.close();
+      checkoutPopupRef.current = null;
+      checkoutLockRef.current = false;
       setCheckoutError(error instanceof Error ? error.message : "Could not start Paystack checkout.");
       setCheckoutPlan(null);
     }
   };
+
+  useEffect(() => {
+    const restoreCheckoutState = () => {
+      if (checkoutPopupRef.current) return;
+      checkoutLockRef.current = false;
+      setCheckoutPlan(null);
+    };
+    window.addEventListener("pageshow", restoreCheckoutState);
+    return () => {
+      window.removeEventListener("pageshow", restoreCheckoutState);
+      if (checkoutMonitorRef.current !== null) window.clearInterval(checkoutMonitorRef.current);
+      checkoutPopupRef.current?.close();
+    };
+  }, []);
 
   return (
     <div className="mx-auto max-w-5xl space-y-8 py-4">
@@ -277,9 +334,7 @@ export default function PricingPage() {
       </div>
 
       <p className="text-center text-xs text-muted-foreground">
-        Secure checkout by Paystack. Subscriptions renew monthly and can be cancelled any
-        time from Settings. Access continues until the end of the paid period. By
-        subscribing you agree to our{" "}
+        Secure checkout by Paystack. By subscribing you agree to our{" "}
         <Link to="/terms" className="text-orange-600 hover:text-orange-500 underline underline-offset-2">
           Terms of Service
         </Link>

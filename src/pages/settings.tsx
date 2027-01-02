@@ -133,6 +133,9 @@ export default function SettingsPage() {
   const [subscription, setSubscription] = useState<Subscription>(null);
   const [billingHistory, setBillingHistory] = useState<BillingRow[]>([]);
   const [checkoutPlan, setCheckoutPlan] = useState<PlanKey | null>(null);
+  const checkoutLockRef = useRef(false);
+  const checkoutPopupRef = useRef<Window | null>(null);
+  const checkoutMonitorRef = useRef<number | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
   const load = useCallback(async () => {
@@ -171,6 +174,20 @@ export default function SettingsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const restoreCheckoutState = () => {
+      if (checkoutPopupRef.current) return;
+      checkoutLockRef.current = false;
+      setCheckoutPlan(null);
+    };
+    window.addEventListener("pageshow", restoreCheckoutState);
+    return () => {
+      window.removeEventListener("pageshow", restoreCheckoutState);
+      if (checkoutMonitorRef.current !== null) window.clearInterval(checkoutMonitorRef.current);
+      checkoutPopupRef.current?.close();
+    };
+  }, []);
 
   // Saves are queued so rapid toggles cannot race: each upsert waits for the
   // previous one, and the last queued snapshot always wins.
@@ -227,11 +244,48 @@ export default function SettingsPage() {
   };
 
   const handlePaystackCheckout = async (plan: PlanKey) => {
+    if (checkoutLockRef.current) return;
+    checkoutLockRef.current = true;
     setCheckoutPlan(plan);
+    const popup = window.open("about:blank", "_blank", "popup,width=520,height=760");
+    checkoutPopupRef.current = popup;
     try {
       const authorizationUrl = await startPaystackCheckout(plan);
-      window.location.assign(authorizationUrl);
+      if (!popup) {
+        window.location.assign(authorizationUrl);
+        return;
+      }
+      popup.location.href = authorizationUrl;
+      checkoutMonitorRef.current = window.setInterval(() => {
+        if (popup.closed) {
+          if (checkoutMonitorRef.current !== null) window.clearInterval(checkoutMonitorRef.current);
+          checkoutMonitorRef.current = null;
+          checkoutPopupRef.current = null;
+          checkoutLockRef.current = false;
+          setCheckoutPlan(null);
+          void load();
+          return;
+        }
+        try {
+          const callbackUrl = new URL(popup.location.href);
+          if (callbackUrl.origin !== window.location.origin || callbackUrl.pathname !== "/pricing") return;
+          const result = callbackUrl.searchParams.get("checkout");
+          if (result !== "success" && result !== "failed") return;
+          if (checkoutMonitorRef.current !== null) window.clearInterval(checkoutMonitorRef.current);
+          checkoutMonitorRef.current = null;
+          checkoutPopupRef.current = null;
+          popup.close();
+          checkoutLockRef.current = false;
+          setCheckoutPlan(null);
+          if (result === "success") void load();
+        } catch {
+          return;
+        }
+      }, 500);
     } catch (error) {
+      if (popup && !popup.closed) popup.close();
+      checkoutPopupRef.current = null;
+      checkoutLockRef.current = false;
       setCheckoutPlan(null);
       toast({
         title: "Could not start Paystack checkout",

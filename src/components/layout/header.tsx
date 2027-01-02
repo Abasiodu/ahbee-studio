@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useTheme } from "next-themes";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, Bell, User, LogOut, Settings, CreditCard } from "lucide-react";
+import { ArrowLeft, Bell, User, LogOut, Settings, CreditCard, Sun, Moon, Monitor } from "lucide-react";
 import { AhbeeLogo } from "@/components/ahbee-logo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -28,8 +29,10 @@ const pageTitles: Record<string, string> = {
 
 export function Header() {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+  const { theme, setTheme } = useTheme();
   const { user, profile, signOut } = useAuth();
 
   const title = pageTitles[location.pathname] || "Ahbee AI";
@@ -98,7 +101,63 @@ export function Header() {
 
           <div className="relative">
             <button
-              onClick={() => setUserMenuOpen(!userMenuOpen)}
+              type="button"
+              onClick={() => {
+                setThemeMenuOpen((open) => !open);
+                setUserMenuOpen(false);
+              }}
+              className="inline-flex size-10 items-center justify-center rounded-xl text-foreground/70 transition hover:bg-accent hover:text-foreground"
+              aria-label="Appearance settings"
+              aria-haspopup="menu"
+              aria-expanded={themeMenuOpen}
+              title="Appearance"
+            >
+              {theme === "dark" ? <Moon className="size-5" /> : theme === "light" ? <Sun className="size-5" /> : <Monitor className="size-5" />}
+            </button>
+            {themeMenuOpen && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Close appearance menu"
+                  className="fixed inset-0 z-10 cursor-default"
+                  onClick={() => setThemeMenuOpen(false)}
+                />
+                <div className="absolute right-0 top-full z-20 mt-2 w-52 rounded-2xl border border-border bg-popover p-2 text-popover-foreground shadow-xl" role="menu" aria-label="Appearance">
+                  <p className="px-3 pb-2 pt-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Appearance</p>
+                  {([
+                    { value: "light", label: "Light mode", icon: Sun },
+                    { value: "dark", label: "Dark mode", icon: Moon },
+                    { value: "system", label: "System default (automatic)", icon: Monitor },
+                  ] as const).map(({ value, label, icon: Icon }) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={theme === value}
+                      onClick={() => {
+                        setTheme(value);
+                        setThemeMenuOpen(false);
+                      }}
+                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition hover:bg-accent ${theme === value ? "bg-accent font-semibold text-foreground" : "text-foreground/75"}`}
+                    >
+                      <Icon className="size-4 shrink-0" />
+                      <span className="flex-1">{label}</span>
+                      {theme === value && <span className="size-1.5 rounded-full bg-orange-500" />}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setUserMenuOpen(!userMenuOpen);
+                setThemeMenuOpen(false);
+              }}
+              aria-label={`Profile menu for ${displayName}`}
               className="flex items-center gap-2 p-2 text-foreground/60 hover:text-foreground rounded-md transition-colors"
             >
               <Avatar className="h-8 w-8">

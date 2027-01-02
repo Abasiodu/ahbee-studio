@@ -423,15 +423,6 @@ export default function Dashboard() {
             You are on the {PLAN_LABELS[plan]} plan.
           </p>
         )}
-        {plan === "free" && (
-          <p className="mt-3 text-sm text-muted-foreground">
-            Email Campaign is a {PLAN_LABELS.growth} feature ({PLAN_PRICES.growth}/month).{" "}
-            <Link to="/pricing" className="font-medium text-orange-600 hover:underline">
-              Upgrade to {PLAN_LABELS.growth}
-            </Link>
-            .
-          </p>
-        )}
       </div>
     </div>
   );
