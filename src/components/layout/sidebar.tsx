@@ -84,7 +84,7 @@ export function SidebarNav() {
   useEffect(() => {
     let active = true;
     setIsAdmin(false);
-    if (user?.id) void supabase.rpc("is_chat_admin_verified").then(({ data }) => { if (active) setIsAdmin(data === true); }).catch(() => { if (active) setIsAdmin(false); });
+    if (user?.id) void Promise.resolve(supabase.rpc("is_chat_admin_verified")).then(({ data }) => { if (active) setIsAdmin(data === true); }).catch(() => { if (active) setIsAdmin(false); });
     return () => { active = false; };
   }, [user?.id]);
 

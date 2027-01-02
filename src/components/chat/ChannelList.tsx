@@ -26,6 +26,7 @@ import {
   Sparkles,
   Check,
   AlertCircle,
+  Lock,
 } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { AdminChannelDialog } from "@/components/chat/AdminChannelDialog";

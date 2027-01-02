@@ -13,7 +13,7 @@ type Person = { name: string; email: string; country: string | null; registeredA
 type Affiliate = { userId: string; name: string; email: string; country: string | null; registeredAt: string | null; applicationStatus: string; code: string | null; codeActive: boolean; walletActivated: boolean; referrals: number; paidReferrals: number; subscriptionRevenue: { NGN: number; USD: number }; commissionRate: number; earnings: { NGN: number; USD: number }; pendingCommissions: { NGN: number; USD: number }; availableEarnings: { NGN: number; USD: number }; withdrawalTotal: { NGN: number; USD: number } };
 type Application = { id: string; user_id: string; status: string; applied_at: string; reviewed_at: string | null; decision_reason: string; name: string; email: string; country: string | null; registeredAt: string | null };
 type Commission = { id: string; source: string; paymentReference: string; affiliateId: string; affiliate: Person; referredId: string; referred: Person; plan: string; paymentAmountMinor: number; paymentDate: string; currency: string; amountMinor: number; availableMinor: number; status: string; rate: number; recurring: boolean; reason: string; createdAt: string; reviewedAt: string | null };
-type Payout = { id: string; user_id: string; reference: string; requested_kobo: number; fee_kobo: number; net_kobo: number; bank_name: string; account_name: string; account_last4: string; status: string; transfer_reference: string | null; created_at: string; affiliate: Person; available_earnings_kobo: number; affiliate_name: string };
+type Payout = { id: string; user_id: string; reference: string; requested_kobo: number; fee_kobo: number; net_kobo: number; bank_name: string; account_name: string; account_last4: string; currency?: string; status: string; transfer_reference: string | null; created_at: string; affiliate: Person; available_earnings_kobo: number; affiliate_name: string };
 type Overview = { stats: { totalAffiliates: number; activeAffiliates: number; inactiveAffiliates: number; activatedWallets: number; totalReferrals: number; successfulPaidReferrals: number; totalCommissions: { NGN: number; USD: number }; pendingCommissions: { NGN: number; USD: number }; availableEarnings: { NGN: number; USD: number }; pendingWithdrawals: number; pendingWithdrawalAmount: { NGN: number; USD: number }; completedPayouts: number; completedPayoutAmount: { NGN: number; USD: number } }; affiliates: Affiliate[]; applications: Application[]; commissions: Commission[]; payouts: Payout[]; settings: { commissionBasisPoints: number; recurringCommissionsEnabled: boolean; reapplyAfterDays: number } };
 type Referral = { referredUserId: string; name: string; email: string; registeredAt: string; plan: string; payments: Array<{ reference: string; amountMinor: number; currency: string; paymentDate: string; plan: string; commissionMinor: number; commissionCurrency: string; commissionStatus: string; commissionReason: string }> };
 type Tab = "overview" | "applications" | "affiliates" | "referrals" | "commissions" | "payouts" | "reports";
@@ -31,7 +31,7 @@ const money = (minor: number, currency: string) => new Intl.NumberFormat(currenc
 const csvCell = (value: unknown) => {
   let text = String(value ?? "");
   if (/^[=+@\-]/.test(text)) text = `'${text}`;
-  return `"${text.replaceAll('"', '""')}"`;
+  return `"${text.replace(/"/g, '""')}"`;
 };
 function exportRows(name: string, rows: unknown[][]) {
   const body = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");

@@ -39,7 +39,7 @@ type Tab = "overview" | "activity" | "payouts" | "referrals" | "security" | "adm
 
 const n = (value: unknown) => Number(value || 0);
 const money = (minor: number, currency = "NGN") => new Intl.NumberFormat(currency === "NGN" ? "en-NG" : "en-US", { style: "currency", currency, maximumFractionDigits: 2 }).format(n(minor) / 100);
-const nice = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+const nice = (value: string) => value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 async function walletApi<T>(path: string, body?: Record<string, unknown>, method = body ? "POST" : "GET"): Promise<T> {
   const { data: { session } } = await supabase.auth.getSession();
@@ -208,7 +208,7 @@ export default function WalletPage() {
     catch { setError("Could not copy the affiliate link. Select and copy it manually."); }
   };
   const reviewReward = (rewardId: string, decision: "approve" | "reject") => run(() => walletApi("/api/wallet/admin/reward", { rewardId, decision }), `Referral reward ${decision === "approve" ? "approved" : "rejected"}.`);
-  const writeOffCase = (caseId: string, note: string) => run(() => walletApi("/api/wallet/admin/reconciliation", { caseId, note }), "Reconciliation write-off audited.");
+  const writeOffCase = async (caseId: string, note: string): Promise<void> => { await run(() => walletApi("/api/wallet/admin/reconciliation", { caseId, note }), "Reconciliation write-off audited."); };
   const saveAdminSettings = () => run(() => walletApi("/api/wallet/admin/settings", {
     minimumNaira: Math.round(n(adminSettings?.minimum_amount_kobo) / 100), fixedFeeNaira: Math.round(n(adminSettings?.fixed_fee_kobo) / 100),
     feeBasisPoints: n(adminSettings?.fee_basis_points), withdrawalsEnabled: !!adminSettings?.withdrawals_enabled,

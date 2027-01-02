@@ -19,7 +19,7 @@ type Totals = { code: string; registrations: number; confirmed: number; paid: nu
 const csvCell = (value: unknown) => {
   let text = String(value ?? "");
   if (/^[=+@\-]/.test(text)) text = `'${text}`;
-  return `"${text.replaceAll('"', '""')}"`;
+  return `"${text.replace(/"/g, '""')}"`;
 };
 
 export default function ReferralsPage() {
