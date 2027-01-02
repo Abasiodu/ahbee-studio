@@ -4,6 +4,8 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Paperclip, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Smile } from "lucide-react";
 import { uploadChatFile } from "@/lib/chat";
 import { VoiceRecorder } from "@/components/chat/VoiceRecorder";
 
@@ -45,6 +47,18 @@ export function MessageComposer({ scope, id, reply, clearReply, onSend }: {
     finally { setBusy(false); }
   }
 
+  const insertEmoji = (emoji: string) => {
+    const input = textareaRef.current;
+    const start = input?.selectionStart ?? text.length;
+    const end = input?.selectionEnd ?? text.length;
+    const next = `${text.slice(0, start)}${emoji}${text.slice(end)}`;
+    setText(next);
+    requestAnimationFrame(() => {
+      input?.focus();
+      input?.setSelectionRange(start + emoji.length, start + emoji.length);
+    });
+  };
+
   const handleVoiceNote = (voiceUrl: string, duration: number) => {
     setVoiceUrl(voiceUrl);
     setVoiceDuration(duration);
@@ -62,7 +76,8 @@ export function MessageComposer({ scope, id, reply, clearReply, onSend }: {
         <Paperclip className="size-5" /><span className="sr-only">Attach a file</span>
         <input id={inputId} type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={busy} onChange={(event) => { setFile(event.target.files?.[0]); event.target.value = ""; }} />
       </label>
-      <Textarea ref={textareaRef} className="min-h-11 max-h-[120px] min-w-0 flex-1 resize-none overflow-y-auto rounded-3xl border-border px-4 py-2.5 leading-5 shadow-sm" rows={1} aria-label="Message" placeholder="Message" maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} />
+      <Textarea ref={textareaRef} className="min-h-11 max-h-[120px] min-w-0 flex-1 resize-none overflow-y-auto rounded-3xl border-border px-4 py-2.5 text-base leading-5 shadow-sm" rows={1} aria-label="Message" placeholder="Message" maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} />
+      <Popover><PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="size-11 shrink-0 rounded-full" aria-label="Insert emoji"><Smile className="size-5" /></Button></PopoverTrigger><PopoverContent align="end" className="w-auto rounded-2xl p-1.5"><div className="grid grid-cols-6 gap-1">{["😀", "😂", "🥰", "😍", "👍", "👏", "🎉", "🔥", "🙏", "❤️", "🤔", "✨"].map((emoji) => <button type="button" key={emoji} onClick={() => insertEmoji(emoji)} className="grid size-9 place-items-center rounded-xl text-lg hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Insert ${emoji}`}>{emoji}</button>)}</div></PopoverContent></Popover>
       <VoiceRecorder scope={scope} id={id} onVoiceNote={handleVoiceNote} />
       <Button type="submit" aria-label="Send message" title="Send message" size="icon" className="size-11 shrink-0 rounded-full bg-primary text-primary-foreground shadow-sm hover:bg-primary/90" disabled={busy || (!text.trim() && !file && !voiceUrl)}>
         {busy ? <span className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent" /> : <Send className="size-4" />}

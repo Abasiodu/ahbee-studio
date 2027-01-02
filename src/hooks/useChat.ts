@@ -29,6 +29,7 @@ export function useChat(roomId: string | null) {
       const rows = (await fetchChatMessages(roomId, 50, before)).reverse();
       if (requestId !== requestRef.current) return;
       if (before) {
+        moreRef.current = rows.length === 50;
         setMessages((prev) => [...rows.filter((row) => !prev.some((item) => item.id === row.id)), ...prev]);
       } else if (background) {
         setMessages((prev) => {
@@ -154,13 +155,26 @@ export function useChat(roomId: string | null) {
     [messages, toast]
   );
 
-  const loadMore = useCallback(() => {
+  const loadMore = useCallback(async () => {
     if (!roomId || loading || !moreRef.current) return;
     const oldest = messages[0];
-    if (oldest) {
-      loadMessages(oldest.created_at);
-    }
+    if (oldest) await loadMessages(oldest.created_at);
   }, [roomId, loading, messages, loadMessages]);
+
+  const loadMessage = useCallback(async (messageId: string) => {
+    if (!roomId || messages.some((message) => message.id === messageId)) return;
+    const { data, error } = await supabase.from("chat_messages").select("created_at").eq("id", messageId).eq("room_id", roomId).maybeSingle();
+    if (error) throw error;
+    if (!data) return;
+    let cursor = messages[0]?.created_at;
+    while (cursor && cursor > data.created_at) {
+      const rows = (await fetchChatMessages(roomId, 50, cursor)).reverse();
+      if (!rows.length) break;
+      setMessages((prev) => [...rows.filter((row) => !prev.some((item) => item.id === row.id)), ...prev]);
+      if (rows.some((row) => row.id === messageId) || rows.length < 50) break;
+      cursor = rows[0].created_at;
+    }
+  }, [roomId, messages]);
 
   return {
     messages,
@@ -170,6 +184,7 @@ export function useChat(roomId: string | null) {
     sendMessage,
     toggleReaction,
     loadMore,
+    loadMessage,
     hasMore: moreRef.current,
     refresh: () => loadMessages(undefined, true),
   };

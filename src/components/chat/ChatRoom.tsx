@@ -54,6 +54,7 @@ export function ChatRoom() {
   const [room, setRoom] = useState<string | null>(null);
   const [conversation, setConversation] = useState<string | null>(null);
   const [username, setUsername] = useState("");
+  const [usernameSavedFor, setUsernameSavedFor] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const hasValidUsername = typeof profile?.username === "string" && /^[A-Za-z0-9_]{3,24}$/.test(profile.username);
@@ -84,7 +85,7 @@ export function ChatRoom() {
     return <div className="grid min-h-[60dvh] place-items-center p-4"><Card className="w-full max-w-md"><CardHeader><CardTitle>Profile temporarily unavailable</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm text-muted-foreground">Your account profile could not be loaded. Your username has not been changed.</p><Button onClick={() => void refreshProfile()}>Try again</Button></CardContent></Card></div>;
   }
 
-  if (!hasValidUsername) {
+  if (!hasValidUsername && usernameSavedFor !== user?.id) {
     return (
       <Card className="mx-auto mt-8 max-w-md">
         <CardHeader><CardTitle>Choose a community username</CardTitle></CardHeader>
@@ -98,7 +99,7 @@ export function ChatRoom() {
             const { error: saveError } = await supabase.from("profiles")
               .update({ username: cleanUsername }).eq("id", user?.id);
             if (saveError) setError(saveError.code === "23505" ? "That username is taken." : "Could not save your username.");
-            else await refreshProfile();
+            else { setUsernameSavedFor(user?.id ?? null); await refreshProfile(); }
             setSaving(false);
           }}>
             <p className="text-sm text-muted-foreground">Other members see your username, not your email address.</p>
@@ -144,8 +145,7 @@ export function ChatRoom() {
               <div className="flex min-h-0 flex-1 flex-col space-y-2 p-3"><h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Channels</h2><ChannelList selectedRoomId={room} onSelect={setRoom} /></div>
             </aside>
             <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-              {room && <Button className="m-2 lg:hidden" size="sm" variant="ghost" onClick={() => setRoom(null)}><ArrowLeft className="mr-1 size-4" />Back</Button>}
-              {room ? <MessageList key={room} roomId={room} /> : <p className="p-8 text-center text-muted-foreground">Choose a channel to start chatting.</p>}
+              {room ? <MessageList key={room} roomId={room} onBack={() => setRoom(null)} /> : <p className="p-8 text-center text-muted-foreground">Choose a channel to start chatting.</p>}
             </div>
           </div>}
           {tab === "messages" && <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex-row">

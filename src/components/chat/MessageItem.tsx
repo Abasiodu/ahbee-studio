@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { MoreHorizontal, Paperclip, Reply } from "lucide-react";
+import { MoreHorizontal, Paperclip, Reply, Share2 } from "lucide-react";
 import { AvatarWithUsername } from "@/components/chat/AvatarWithUsername";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { supabase } from "@/lib/supabase";
 import type { ChatMessage } from "@/lib/chat";
 import { VoiceNotePlayer } from "@/components/chat/VoiceNotePlayer";
@@ -21,13 +22,14 @@ function Attachment({ path, image }: { path: string; image: boolean }) {
   return image ? <img src={url} alt="Message attachment" className="mt-2 max-h-64 max-w-full rounded-xl object-contain" loading="lazy" /> : <a href={url} target="_blank" rel="noopener noreferrer" className="mt-2 flex items-center gap-1 underline"><Paperclip className="size-4" /> Open attachment</a>;
 }
 
-export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, onDelete, onBlockUser, reportScope, isAdmin = false }: {
+export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, onDelete, onShare, onBlockUser, reportScope, isAdmin = false }: {
   message: ChatMessage;
   currentUserId: string;
   onReply?: (message: ChatMessage) => void;
   onReact?: (message: ChatMessage, emoji: string) => void;
   onEdit?: (message: ChatMessage) => void;
   onDelete?: (message: ChatMessage) => void;
+  onShare?: (message: ChatMessage) => void;
   onBlockUser?: (userId: string) => void;
   reportScope?: "room" | "dm";
   isAdmin?: boolean;
@@ -42,7 +44,8 @@ export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, 
       <header className={`mb-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-tight ${own ? "justify-end" : ""}`}>
         <strong className="min-w-0 break-words font-semibold text-foreground [overflow-wrap:anywhere]">{own ? "You" : message.username || "Member"}</strong>
         <time className="shrink-0 text-[10px] text-muted-foreground" dateTime={message.created_at} title={new Date(message.created_at).toLocaleString()}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
-        {!message.deleted_at && ((own && (onEdit || onDelete)) || (isAdmin && onDelete) || (!own && reportScope)) && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-7 rounded-lg opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100" aria-label="Message options"><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent>
+        {!message.deleted_at && ((own && (onEdit || onDelete)) || (isAdmin && onDelete) || (!own && reportScope) || onShare) && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-7 rounded-lg opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100" aria-label="Message options"><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent>
+          {onShare && <DropdownMenuItem onClick={() => onShare(message)}><Share2 className="mr-2 size-4" />Share post</DropdownMenuItem>}
           {own && onEdit && <DropdownMenuItem onClick={() => onEdit(message)}>Edit message</DropdownMenuItem>}
           {onDelete && (own || isAdmin) && <DropdownMenuItem onClick={() => onDelete(message)}>Delete message</DropdownMenuItem>}
           {!own && reportScope && <DropdownMenuItem onClick={() => { setReportStatus(""); setReportOpen(true); }}>Report message</DropdownMenuItem>}
@@ -61,7 +64,7 @@ export function MessageItem({ message, currentUserId, onReply, onReact, onEdit, 
         </>}
       </div>
       {!message.deleted_at && (onReply || onReact) && <div className={`mt-0.5 flex flex-wrap items-center gap-1 ${own ? "justify-end" : ""}`}>
-        {onReact && <Button variant={message.user_reaction ? "secondary" : "ghost"} className="h-8 rounded-full px-2 text-xs" size="sm" aria-label="Like message" onClick={() => onReact(message, "👍")}>👍 {message.reaction_count || ""}</Button>}
+        {onReact && <Popover><PopoverTrigger asChild><Button variant={message.user_reaction ? "secondary" : "ghost"} className="h-8 rounded-full px-2 text-xs" size="sm" aria-label="Add reaction">{message.user_reaction || "☺"} {message.reaction_count || ""}</Button></PopoverTrigger><PopoverContent align={own ? "end" : "start"} className="w-auto rounded-2xl p-1.5"><div className="flex gap-1" aria-label="Choose reaction">{["👍", "❤️", "😂", "🎉", "🤔", "👏"].map((emoji) => <button type="button" key={emoji} aria-label={`React ${emoji}`} onClick={() => onReact(message, emoji)} className="grid size-9 place-items-center rounded-xl text-lg hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{emoji}</button>)}</div></PopoverContent></Popover>}
         {onReply && <Button variant="ghost" className="h-8 rounded-full px-2 text-xs" size="sm" onClick={() => onReply(message)}>Reply</Button>}
       </div>}
     </div>
