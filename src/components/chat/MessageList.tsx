@@ -11,7 +11,11 @@ import { MessageComposer } from "@/components/chat/MessageComposer";
 import { ChannelShareDialog } from "@/components/chat/ChannelShareDialog";
 import { AdminChannelDialog } from "@/components/chat/AdminChannelDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { ArrowDown, ArrowLeft, Hash, Megaphone, MoreHorizontal, Pencil, Search, Share2, Users } from "lucide-react";
+import { ArrowDown, ArrowLeft, Megaphone, MoreHorizontal, Pencil, Search, Share2, Users } from "lucide-react";
+
+function channelInitials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "A";
+}
 
 function dateLabel(value: string) {
   const date = new Date(value);
@@ -36,13 +40,10 @@ export function MessageList({ roomId, onBack }: { roomId: string; onBack?: () =>
   const [jumpTarget, setJumpTarget] = useState<string | null>(null);
   const messageScroller = useRef<HTMLDivElement>(null);
   const initialScrollDone = useRef(false);
-  const channel = useQuery({ queryKey: ["community-channel-info", roomId, user?.id], queryFn: async () => {
+  const channel = useQuery({ queryKey: ["community-channel-info", roomId, user?.id], refetchInterval: 15_000, queryFn: async () => {
     const [{ data }, admin] = await Promise.all([supabase.from("chat_rooms").select("*").eq("id", roomId).maybeSingle(), isChatAdmin()]);
-    const canShowFollowerCount = Boolean(admin || data?.is_default);
-    const memberResult = canShowFollowerCount
-      ? await supabase.from("chat_room_members").select("id", { count: "exact", head: true }).eq("room_id", roomId)
-      : null;
-    return { ...data, admin, followerCount: memberResult?.error ? null : memberResult?.count ?? null };
+    const { data: memberCount, error: memberCountError } = await supabase.rpc("get_chat_room_member_count", { p_room_id: roomId });
+    return { ...data, admin, followerCount: memberCountError ? null : memberCount };
   } });
   const result = useQuery({ queryKey: ["community-search", roomId, user?.id, query], enabled: !!query, queryFn: async () => {
     const { data, error } = await supabase.from("chat_messages").select("*,profiles:community_person(username,avatar_url)")
@@ -103,7 +104,7 @@ export function MessageList({ roomId, onBack }: { roomId: string; onBack?: () =>
   async function sharePost(message: ChatMessage) {
     const text = `${message.username ? `@${message.username}: ` : ""}${message.content}`;
     try {
-      if (navigator.share) await navigator.share({ title: `#${channel.data?.name || "Ahbee AI channel"}`, text });
+      if (navigator.share) await navigator.share({ title: channel.data?.name || "Ahbee AI channel", text });
       else {
         await navigator.clipboard.writeText(text);
         setActionError("Post text copied to clipboard.");
@@ -160,8 +161,8 @@ export function MessageList({ roomId, onBack }: { roomId: string; onBack?: () =>
       <header className="z-20 shrink-0 border-b border-border bg-background/95 px-3 py-2.5 backdrop-blur supports-[backdrop-filter]:bg-background/85 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
           {onBack && <Button variant="ghost" size="icon" className="size-9 shrink-0 rounded-xl" onClick={onBack} aria-label="Back to channels"><ArrowLeft className="size-4" /></Button>}
-          <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
-            {channel.data?.image_url ? <img src={channel.data.image_url} alt="" className="size-full object-cover" /> : <Hash className="size-5" />}
+          <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-primary/10 text-xs font-bold text-primary ring-1 ring-primary/15">
+            {channel.data?.image_url ? <img src={channel.data.image_url} alt="" className="size-full object-cover" /> : channelInitials(channel.data?.name || "Channel")}
           </div>
           <div className="min-w-0 flex-1">
             <h2 className="break-words text-sm font-bold tracking-tight [overflow-wrap:anywhere] sm:text-base">{channel.data?.name || "Channel"}</h2>
@@ -185,7 +186,7 @@ export function MessageList({ roomId, onBack }: { roomId: string; onBack?: () =>
       </button>}
       <div ref={messageScroller} onScroll={updateScrollState} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overscroll-contain scroll-smooth px-3 py-4 sm:px-5">
         {loading && !messages.length && <p className="py-6 text-center text-sm text-muted-foreground">Loading messages…</p>}
-        {!query && !loading && !messages.length && !error && <div className="mx-auto mt-8 max-w-sm rounded-3xl border border-dashed border-border bg-card/60 p-6 text-center"><div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary"><Hash className="size-5" /></div><p className="font-semibold">A fresh start</p><p className="mt-1 text-sm text-muted-foreground">Say hello and start the conversation.</p></div>}
+        {!query && !loading && !messages.length && !error && <div className="mx-auto mt-8 max-w-sm rounded-3xl border border-dashed border-border bg-card/60 p-6 text-center"><div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary"><Users className="size-5" /></div><p className="font-semibold">A fresh start</p><p className="mt-1 text-sm text-muted-foreground">Say hello and start the conversation.</p></div>}
         {!query && hasMore && messages.length > 0 && <div className="flex justify-center"><Button size="sm" variant="outline" className="rounded-full" onClick={() => void loadOlder()}>Load older messages</Button></div>}
         {query && result.isPending && <p className="text-sm text-muted-foreground">Searching…</p>}
         {query && result.isError && <p role="alert" className="text-sm text-destructive">Could not search this channel.</p>}

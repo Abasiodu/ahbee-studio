@@ -31,22 +31,21 @@ export function ChatRoom() {
     if (!viewport) return;
 
     const root = document.documentElement;
-    const syncViewportHeight = () => {
-      if (viewport.scale > 1) {
-        root.style.removeProperty("--chat-visual-viewport-height");
-        return;
-      }
-      const height = `${Math.round(viewport.height)}px`;
-      if (root.style.getPropertyValue("--chat-visual-viewport-height") !== height) {
-        root.style.setProperty("--chat-visual-viewport-height", height);
-      }
+    const syncViewport = () => {
+      root.style.setProperty("--chat-visual-viewport-height", `${Math.round(viewport.height)}px`);
+      root.style.setProperty("--chat-visual-viewport-top", `${Math.round(viewport.offsetTop)}px`);
     };
 
-    syncViewportHeight();
-    viewport.addEventListener("resize", syncViewportHeight);
+    syncViewport();
+    viewport.addEventListener("resize", syncViewport);
+    viewport.addEventListener("scroll", syncViewport);
+    window.addEventListener("resize", syncViewport);
     return () => {
-      viewport.removeEventListener("resize", syncViewportHeight);
+      viewport.removeEventListener("resize", syncViewport);
+      viewport.removeEventListener("scroll", syncViewport);
+      window.removeEventListener("resize", syncViewport);
       root.style.removeProperty("--chat-visual-viewport-height");
+      root.style.removeProperty("--chat-visual-viewport-top");
     };
   }, []);
 
@@ -121,7 +120,7 @@ export function ChatRoom() {
   );
 
   return (
-    <section className="flex h-dvh min-h-0 w-full min-w-0 flex-col bg-background lg:flex-row" style={{ height: "var(--chat-visual-viewport-height, 100dvh)" }}>
+    <section className="fixed left-0 right-0 z-40 flex min-h-0 w-full min-w-0 flex-col overflow-hidden bg-background lg:flex-row" style={{ top: "var(--chat-visual-viewport-top, 0px)", height: "var(--chat-visual-viewport-height, 100dvh)" }}>
       {!isMobile && <aside className="flex w-full flex-shrink-0 flex-row border-b border-border bg-background/50 lg:w-52 lg:flex-col lg:border-b-0 lg:border-r">
         <nav className="flex w-full items-center justify-around gap-1 p-2 lg:flex-col lg:items-stretch lg:justify-start lg:gap-2 lg:pt-4" aria-label="Chat sections">
           <button type="button" onClick={() => navigate("/dashboard")} className="flex items-center gap-2 rounded-lg p-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"><ArrowLeft className="size-4" />Back</button>

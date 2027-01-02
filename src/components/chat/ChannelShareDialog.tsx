@@ -106,7 +106,7 @@ export function ChannelShareDialog({
         <DialogHeader>
           <DialogTitle className="break-words [overflow-wrap:anywhere]">Share Channel</DialogTitle>
           <DialogDescription>
-            Invite people to #{room.name} with a shareable link. Anyone with the link can read messages; they’ll be asked to sign up to join the conversation.
+            Invite people to {room.name} with a shareable link. Anyone with the link can read messages; they’ll be asked to sign up to join the conversation.
           </DialogDescription>
         </DialogHeader>
 

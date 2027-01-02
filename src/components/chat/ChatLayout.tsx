@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Bell, Hash, MessageCircle } from "lucide-react";
+import { ArrowLeft, Bell, MessageCircle } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { fetchNotifications, markNotificationRead, type Notification } from "@/lib/chat";
@@ -54,7 +54,7 @@ export function ChatLayout() {
   return <section className="space-y-4">
     <div><h1 className="text-3xl font-bold">Chat Room</h1><p className="mt-1 text-muted-foreground">Talk with the Ahbee AI community.</p></div>
     <nav className="flex flex-wrap gap-2" aria-label="Community navigation">
-      <Button variant={tab === "channels" ? "default" : "outline"} onClick={() => { setTab("channels"); setRoom(null); }}><Hash className="mr-1 size-4" /> Channels</Button>
+      <Button variant={tab === "channels" ? "default" : "outline"} onClick={() => { setTab("channels"); setRoom(null); }}><MessageCircle className="mr-1 size-4" /> Channels</Button>
       <Button variant={tab === "messages" ? "default" : "outline"} onClick={() => { setTab("messages"); setConversation(null); }}><MessageCircle className="mr-1 size-4" /> Direct messages</Button>
       <Button variant={tab === "discussions" ? "default" : "outline"} onClick={() => setTab("discussions")}>Discussions</Button>
       <Button variant={tab === "notifications" ? "default" : "outline"} onClick={() => setTab("notifications")}><Bell className="mr-1 size-4" /> Notifications{unread ? ` (${unread})` : ""}</Button>

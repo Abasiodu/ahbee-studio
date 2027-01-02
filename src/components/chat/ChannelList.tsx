@@ -17,8 +17,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
-  Hash,
-  Lock,
   Plus,
   Shield,
   Edit2,
@@ -39,6 +37,10 @@ type ChannelListProps = {
   onSelect: (roomId: string) => void;
   selectedRoomId?: string | null;
 };
+
+function channelInitials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "A";
+}
 
 export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
   const { user } = useAuth();
@@ -254,12 +256,10 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="h-8 w-8 rounded-lg bg-muted flex items-center justify-center text-muted-foreground shrink-0 overflow-hidden">
+                  <div className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-primary/10 text-xs font-bold text-primary ring-1 ring-primary/15">
                     {room.image_url ? (
-                      <img src={room.image_url} alt={room.name} className="h-full w-full object-cover" />
-                    ) : (
-                      <Hash className="h-4 w-4 text-orange-600" />
-                    )}
+                      <img src={room.image_url} alt="" className="size-full object-cover" />
+                    ) : channelInitials(room.name)}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -346,14 +346,10 @@ export function ChannelList({ onSelect, selectedRoomId }: ChannelListProps) {
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="h-8 w-8 rounded-lg bg-muted flex items-center justify-center text-muted-foreground shrink-0 overflow-hidden">
+                    <div className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-primary/10 text-xs font-bold text-primary ring-1 ring-primary/15">
                       {room.image_url ? (
-                        <img src={room.image_url} alt={room.name} className="h-full w-full object-cover" />
-                      ) : isApprovalRequired ? (
-                        <Lock className="h-4 w-4 text-amber-600" />
-                      ) : (
-                        <Hash className="h-4 w-4 text-orange-600" />
-                      )}
+                        <img src={room.image_url} alt="" className="size-full object-cover" />
+                      ) : channelInitials(room.name)}
                     </div>
 
                     <div className="min-w-0 flex-1">
