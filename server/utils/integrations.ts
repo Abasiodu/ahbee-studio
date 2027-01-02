@@ -451,13 +451,7 @@ export function hasEncryptionKey(): boolean {
 export function encryptSecret(plaintext: string): string {
   const key = getEncryptionKey();
   if (!key) {
-    // No encryption key configured yet. Store with a clear prefix so the
-    // value can be upgraded to encrypted storage later without breaking
-    // reads. Set INTEGRATION_ENCRYPTION_KEY for full encryption at rest.
-    console.warn(
-      "[encryptSecret] INTEGRATION_ENCRYPTION_KEY is not set. Secrets are stored without encryption until it is configured."
-    );
-    return `plain:${Buffer.from(plaintext, "utf8").toString("hex")}`;
+    throw createError({ statusCode: 503, statusMessage: "Secure storage is not configured on the server." });
   }
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
@@ -467,9 +461,6 @@ export function encryptSecret(plaintext: string): string {
 }
 
 export function decryptSecret(stored: string): string {
-  if (stored.startsWith("plain:")) {
-    return Buffer.from(stored.slice("plain:".length), "hex").toString("utf8");
-  }
   const key = getEncryptionKey();
   if (!key) {
     throw createError({
@@ -491,20 +482,9 @@ export function decryptSecret(stored: string): string {
 export const encryptApiKey = encryptSecret;
 export const decryptApiKey = decryptSecret;
 
-/**
- * Read a stored token. New values are encrypted. Older rows written before
- * encryption was enabled hold plaintext and are returned as is so existing
- * connections keep working until they are refreshed or reconnected.
- */
+/** Read only authenticated encrypted values; plaintext legacy values fail closed. */
 export function decryptStoredSecret(stored: string | null | undefined): string | null {
   if (!stored) return null;
-  if (stored.startsWith("plain:")) {
-    try {
-      return decryptSecret(stored);
-    } catch {
-      return null;
-    }
-  }
   const parts = stored.split(":");
   const looksEncrypted =
     parts.length === 3 &&
@@ -512,7 +492,7 @@ export function decryptStoredSecret(stored: string | null | undefined): string |
     parts[0].length === 24 &&
     /^[0-9a-f]+$/i.test(parts[1]) &&
     /^[0-9a-f]*$/i.test(parts[2]);
-  if (!looksEncrypted) return stored;
+  if (!looksEncrypted) return null;
   try {
     return decryptSecret(stored);
   } catch {

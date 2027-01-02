@@ -16,7 +16,7 @@ export default defineHandler(async (event) => {
   const { db } = await requireVerifiedWalletAdmin(event);
   try {
     const [applications, codes, attributions, ngnRewards, currencyRewards, withdrawals, settings, appSettings] = await Promise.all([
-      readAll((from, to) => db.from("affiliate_applications").select("*").order("applied_at", { ascending: false }).range(from, to)),
+      readAll((from, to) => db.from("affiliate_applications").select("id,user_id,status,applied_at,reviewed_at,decision_reason").order("applied_at", { ascending: false }).range(from, to)),
       readAll((from, to) => db.from("referral_codes").select("code,owner_id,owner_email,active,created_at,label").order("active", { ascending: false }).order("created_at", { ascending: false }).range(from, to)),
       readAll((from, to) => db.from("referral_attributions").select("referred_user_id,referrer_user_id,code,registered_at").order("registered_at", { ascending: false }).range(from, to)),
       readAll((from, to) => db.from("referral_rewards").select("id,payment_reference,referrer_user_id,referred_user_id,commission_basis_points,recurring_charge,amount_kobo,available_kobo,transferred_kobo,reversed_kobo,debt_recovery_kobo,status,review_reason,reviewed_at,created_at").order("created_at", { ascending: false }).range(from, to)),
