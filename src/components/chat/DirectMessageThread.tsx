@@ -24,7 +24,16 @@ export function DirectMessageThread({ conversationId }: DirectMessageThreadProps
 
   async function react(message: ChatMessage, emoji: string) {
     const table = supabase.from("direct_message_reactions");
-    const { error } = await (message.user_reaction ? table.delete().eq("message_id", message.id).eq("user_id", user?.id) : table.insert({ message_id: message.id, emoji }));
+    if (message.user_reaction === emoji) {
+      const { error } = await table.delete().eq("message_id", message.id).eq("user_id", user?.id).eq("emoji", emoji);
+      if (error) setBlockError("Could not react to this message."); else void refresh();
+      return;
+    }
+    if (message.user_reaction) {
+      const { error } = await table.delete().eq("message_id", message.id).eq("user_id", user?.id).eq("emoji", message.user_reaction);
+      if (error) { setBlockError("Could not react to this message."); return; }
+    }
+    const { error } = await table.insert({ message_id: message.id, emoji });
     if (error) setBlockError("Could not react to this message."); else void refresh();
   }
 
@@ -80,17 +89,17 @@ export function DirectMessageThread({ conversationId }: DirectMessageThreadProps
   }
 
 
-  return <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-    <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2">
-      <h2 className="font-semibold">Direct message</h2>
-      <div className="flex flex-wrap items-center justify-end gap-2">
+  return <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+    <header className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-2 border-b border-border bg-background/95 px-3 py-2.5 backdrop-blur sm:px-4">
+      <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Direct message</p><h2 className="truncate text-sm font-semibold sm:text-base">{participantName}</h2></div>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
         {participant && <Button size="sm" variant="outline" onClick={async () => {
           setBlockError("");
           try { if (blocked) await unblockUser(participant); else await blockUser(participant); setBlocked(!blocked); }
           catch { setBlockError("Could not change the blocked status."); }
         }}>{blocked ? "Unblock user" : "Block user"}</Button>}
       </div>
-    </div>
+    </header>
     <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 sm:p-4">
       {loading && !messages.length && <p>Loading conversation…</p>}
       {!loading && !messages.length && !error && <p className="text-muted-foreground">No messages yet.</p>}
